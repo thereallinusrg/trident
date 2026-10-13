@@ -1,0 +1,8 @@
+# Placeholder — implemented in docs/PLAN.md §4 task 12. Manual trigger only until then.
+name: upstream-bump
+on: workflow_dispatch
+jobs:
+  placeholder:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "not implemented yet (PLAN.md §4 task 12)"

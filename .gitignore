@@ -1,0 +1,7 @@
+# Assembled upstream workspace (scripts/assemble.sh)
+/build/
+node_modules/
+# RPM build output
+RPMS/
+/dist/
+*.tgz
