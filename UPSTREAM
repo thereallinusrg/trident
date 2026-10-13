@@ -1,0 +1,5 @@
+# Pinned upstream threema-desktop release (git subtree in upstream/threema-desktop, --squash).
+# Updated by scripts/bump-upstream.sh.
+repo=https://github.com/threema-ch/threema-desktop.git
+tag=v2.0-beta66
+commit=93a6615c5567f0cf8371619dc1a5e888eed1d0b6

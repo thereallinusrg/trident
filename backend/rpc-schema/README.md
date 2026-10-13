@@ -1,0 +1,4 @@
+# rpc-schema/ — versioned JSON-RPC API
+
+Source of truth for the API between `trident-backend` and the Silica app. Bump the version on any
+breaking change and update `backend/` and `app/` in the same commit (docs/PLAN.md §4 task 7).

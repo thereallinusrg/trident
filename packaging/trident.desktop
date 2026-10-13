@@ -1,0 +1,11 @@
+# Placeholder — completed in docs/PLAN.md §4 task 11.
+[Desktop Entry]
+Type=Application
+Name=Trident
+Exec=trident
+Icon=trident
+
+[X-Sailjail]
+Permissions=Internet;Pictures;Downloads;Camera;Documents
+OrganizationName=org.trident
+ApplicationName=trident
