@@ -1,0 +1,259 @@
+# Trident — Project Plan
+
+Trident is a native Sailfish OS (Silica/QML) frontend for **Threema multi-device**. It runs as a
+**linked secondary device only**. The primary device is always a separate Android or iOS phone
+running Threema. Trident is never a standalone Threema client and never creates identities.
+
+Distribution target: **own CI on GitHub → GitHub Releases → OpenRepos (manual upload)**.
+Not targeting Harbour or Chum for now.
+
+Device target: **Jolla Phone (2026), Sailfish OS 5.2.x, aarch64**. Qt is 5.6 on Sailfish.
+
+---
+
+## 1. Core decision: reuse upstream's TypeScript backend, replace only the UI
+
+Upstream: `https://github.com/threema-ch/threema-desktop` (AGPL-3.0, branch `stable`).
+Baseline at time of planning: tag `v2.0-beta66`, commit `93a6615c5567f0cf8371619dc1a5e888eed1d0b6` (2026-09-14).
+
+Why not a pure Rust client on libthreema:
+
+- Desktop only uses libthreema for device linking (rendezvous), remote secret, identity creation and
+  Work properties.
+- The production messaging protocol is roughly 25k lines of TypeScript in
+  `apps/desktop/src/common/network/protocol/`. This covers CSP/D2M, reflection, group and contact
+  sync, polls, edits, reactions and more.
+- libthreema's incoming-message task still has TODOs for forward-security envelopes and group handling.
+
+**Therefore Trident runs upstream's backend worker unmodified under plain Node.js on the phone and
+puts a Silica UI in front of it.**
+
+### Runtime architecture (on device)
+
+```
+┌────────────────────────┐   JSON-RPC over Unix socket   ┌──────────────────────────────────┐
+│ trident (C++/QML)      │ ◄───────────────────────────► │ trident-backend (Node.js)        │
+│ Silica UI, QLocalSocket│                               │  bridge/  ← replaces app.ts      │
+│ QAbstractListModels    │                               │  host/    ← fakes Electron worker│
+└────────────────────────┘                               │  upstream backend-worker (as-is) │
+                                                         │  libthreema.wasm, native addons  │
+                                                         └──────────────────────────────────┘
+                                         started by systemd user service: trident-backend.service
+```
+
+- **host/**: provides the environment the backend expects. Upstream runs it as an Electron renderer
+  Web Worker with `nodeIntegrationInWorker: true`, so it uses `self`, `postMessage`, DOM `WebSocket`,
+  `node:fs`, and Electron settings loading. The host emulates this with `worker_threads`, Node 22's
+  global `WebSocket` and stubs for Electron-only pieces. Entry point to reuse:
+  `apps/desktop/src/worker/backend/electron/index.ts` → `~/worker/backend/backend-worker` `main()`.
+- **bridge/**: does the job of `apps/desktop/src/app/app.ts`:
+  - spawns the worker and constructs `BackendController` (`~/common/dom/backend/controller`)
+  - runs the unlock/password flow, key-storage migration and the linking wizard state machine
+  - subscribes to viewmodels (`~/common/viewmodel/*`) through upstream's modified Comlink
+    (`~/common/utils/endpoint.ts`)
+  - exposes a **small, versioned JSON-RPC API** to the UI.
+- **trident (app/)**: C++/QML Silica app. A thin RPC client turns events into Qt models. It also
+  owns notifications (Nemo notifications) and media preprocessing that upstream does with DOM APIs.
+- **Linking**: Trident displays the QR code and the separate primary phone scans it. This is the same
+  flow as desktop, so no special handling is needed.
+
+---
+
+## 2. Repository layout
+
+```
+trident/
+├── CLAUDE.md                          # working rules for Claude Code (see separate file)
+├── README.md                          # user-facing: what it is, install from OpenRepos, AGPL notice
+├── LICENSE                            # AGPL-3.0 (required: we bundle AGPL upstream code)
+├── UPSTREAM                           # pinned upstream tag + commit hash
+├── upstream/threema-desktop/          # git subtree, NEVER edited directly
+├── backend/                           # copied into upstream/apps/trident-backend at assembly time
+│   ├── package.json                   # name: trident-backend; deps "workspace:*" / "catalog:"
+│   ├── vite.config.ts                 # target node22; aliases ~/common, ~/worker → ../desktop/src/*
+│   ├── tsconfig.json                  # same path aliases for typechecking
+│   ├── src/host/                      # Electron-worker environment shim
+│   ├── src/bridge/                    # app.ts replacement + JSON-RPC server
+│   ├── src/media/                     # optional Node-side media helpers (or delegate to Qt)
+│   └── rpc-schema/                    # versioned API definition; source of truth for both sides
+├── app/                               # Silica frontend
+│   ├── trident.pro
+│   ├── src/main.cpp
+│   ├── src/rpcclient.{h,cpp}
+│   ├── src/models/
+│   ├── qml/trident.qml
+│   ├── qml/{pages,cover,components}/
+│   └── translations/
+├── native/                            # build recipes for better-sqlcipher + argon2 (Threema forks)
+├── packaging/
+│   ├── rpm/trident.spec
+│   ├── rpm/trident.changes
+│   ├── trident.desktop                # includes [X-Sailjail] section
+│   ├── systemd/trident-backend.service
+│   └── icons/{86x86,108x108,128x128,172x172}/
+├── docker/Dockerfile.sfos             # Sailfish platform SDK + aarch64 target + Node headers
+├── patches/                           # numbered patches against upstream; goal is ZERO
+├── pnpm-lock.yaml                     # lockfile for upstream workspace + trident-backend
+├── scripts/
+│   ├── assemble.sh                    # build/ = upstream copy + patches + backend/ → apps/trident-backend
+│   ├── bump-upstream.sh               # subtree pull to a new tag, update UPSTREAM, regen lockfile
+│   ├── build-backend.sh               # produce JS bundle + libthreema .wasm (arch-independent)
+│   └── build-rpm.sh                   # SDK build of app/ + packaging of all artifacts
+└── .github/workflows/
+    ├── ci.yml
+    ├── release.yml
+    └── upstream-bump.yml
+```
+
+### Upstream vendoring
+
+```sh
+git subtree add  --prefix upstream/threema-desktop https://github.com/threema-ch/threema-desktop.git v2.0-beta66 --squash
+git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch/threema-desktop.git <new-tag> --squash
+```
+
+- Upstream is a pnpm + Turborepo monorepo. Its `pnpm-workspace.yaml` globs `apps/*`, so copying
+  `backend/` to `apps/trident-backend/` in the assembled tree registers it automatically.
+- Use upstream's `catalog:` versions; do not introduce new versions of shared deps.
+- Upstream's pnpm config has `minimumReleaseAge: 10080` (strict). Any new dependency must be ≥7 days
+  old or install fails.
+- Our `pnpm-lock.yaml` replaces upstream's in the assembled tree. Regenerate on every bump with
+  `pnpm install --lockfile-only` and review the diff.
+- The backend core is **not** a package. It is only reachable via the `~/common/*`, `~/worker/*`
+  tsconfig aliases into `apps/desktop/src/`. Mirror those aliases in our tsconfig and vite config.
+
+---
+
+## 3. Build & CI
+
+### Toolchain pins (from upstream; re-read on every bump)
+
+- Node `22.17.0` (`upstream/.nvmrc`), pnpm via corepack, `engineStrict: true`.
+- Rust `1.94` + `wasm32-unknown-unknown`, `wasm-bindgen` (version must match libthreema's `Cargo.lock`), `wasm-opt` (binaryen).
+  - libthreema location: `packages/libthreema-wasm/libs/libthreema`
+  - build command: `pnpm run build:packages:libthreema-wasm`
+- Native Node addons (upstream `allowBuilds`): Threema forks of `better-sqlcipher` and `argon2`, fetched as
+  codeload tarballs. Upstream rebuilds them for Electron's ABI. **We must build them for plain Node 22 ABI.**
+
+### Workflows
+
+`ci.yml` (on push/PR):
+1. `scripts/assemble.sh`
+2. `pnpm install --frozen-lockfile`
+3. Typecheck `trident-backend` against upstream (this is our drift detector).
+4. Unit tests for host/ and bridge/.
+5. Build `app/` for x86_64 or lint QML (qmllint if available in the SDK image).
+
+`release.yml` (on tag `v*`):
+- **job backend-bundle** (ubuntu-24.04, x86):
+  1. Set up pnpm, Rust 1.94, wasm tools.
+  2. Run `assemble.sh` and `build-backend.sh`.
+  3. Upload the artifact: one JS bundle + `.wasm`. It is architecture-independent.
+- **job native-addons**: build `better-sqlcipher` + `argon2` **inside the Sailfish SDK aarch64 target**
+  (sb2). They must link against Sailfish's glibc/libstdc++. Do not use a generic arm64 runner.
+- **job rpm** (Sailfish SDK container from `docker/Dockerfile.sfos`):
+  1. Build `app/`.
+  2. Bundle the JS bundle, `.wasm`, `.node` addons, the pinned Node runtime and the systemd unit.
+  3. Produce the aarch64 RPM.
+- **publish**: GitHub Release with the RPM + full source tarball (includes subtree; satisfies AGPL).
+  OpenRepos upload is manual.
+
+`upstream-bump.yml` (scheduled, e.g. daily):
+1. Detect a new `v2.0-beta*` tag upstream.
+2. Run `bump-upstream.sh` on a branch: subtree pull, update `UPSTREAM`, regen lockfile.
+3. Run the CI typecheck.
+4. Open a PR. A failing typecheck = bridge needs updating.
+
+### Packaging
+
+- Install layout:
+  - `/usr/bin/trident`: the Qt app.
+  - `/usr/share/trident/`: QML, the backend bundle, `.wasm`, `.node` addons and a bundled Node runtime.
+  - `/usr/lib/systemd/user/trident-backend.service`
+- **Node runtime: bundle a pinned Node matching upstream `.nvmrc`.** Do not depend on the OpenRepos
+  nodejs package. Verify the binary's glibc requirement against Sailfish 5.2 on device.
+- `.desktop` declares `[X-Sailjail]` permissions (start with: Internet, Pictures, Downloads, Camera, Documents).
+- Use our own app ID, name, icon and data dir. No Threema name or logo (trademark).
+  The data dir must not collide with anything upstream uses.
+- The backend's `ClientInfo` must identify as Trident, not as the official desktop app.
+
+---
+
+## 4. Bootstrap tasks for Claude Code (in order)
+
+Each task ends with a verifiable acceptance check. Stop and report to the human at each ⏸.
+
+1. **Repo skeleton.** Create the layout above with placeholder files, `LICENSE` (AGPL-3.0), `README.md`,
+   `UPSTREAM`, `.gitignore` (ignore `build/`, `node_modules/`, `RPMS/`).
+   *Accept:* tree matches §2.
+2. **Vendor upstream.** `git subtree add` at `v2.0-beta66` with `--squash`. Write tag + commit to `UPSTREAM`.
+   *Accept:* `upstream/threema-desktop/package.json` exists; `git log` shows one squash commit.
+3. **assemble.sh.** Copy upstream to `build/`, apply `patches/*.patch` in order (none yet), copy
+   `backend/` → `build/apps/trident-backend/`, copy our `pnpm-lock.yaml` if it exists.
+   *Accept:* `cd build && pnpm install` succeeds; `pnpm ls --filter trident-backend` resolves.
+4. **trident-backend scaffold.**
+   - `package.json`, `tsconfig.json` with `~/common`, `~/worker`, `~/app` path aliases into `../desktop/src`, and a vite config with a node22 target.
+   - A `src/index.ts` that only imports `~/common/config` and logs `STATIC_CONFIG`.
+   - *Accept:* typecheck + build succeed; running the bundle with Node 22.17 prints config.
+5. ⏸ **Host shim spike (highest-risk item).**
+   - Run upstream `backend-worker` `main()` in a `worker_threads` worker under plain Node on x86 Linux.
+   - Provide `self`/`postMessage`/`addEventListener`, global `WebSocket`, file paths, settings and logging.
+   - Document every shim in `backend/src/host/README.md`.
+   - *Accept:* the backend initialises a fresh profile directory and its database without crashing. Report all Electron/DOM APIs hit.
+6. ⏸ **Bridge spike: linking.** Port the minimum of `app.ts` needed to:
+   - create the `BackendController`
+   - run the linking flow and print the QR payload to the terminal
+   - after a human links from a real primary phone, log incoming messages.
+
+   *Accept:* human confirms a message sent from the phone appears in the log.
+7. **RPC schema v0.**
+   - Define in `backend/rpc-schema/`: `getState`, `linking.start` / `linking.events`, `unlock`,
+     `conversations.list` / `conversations.events`, `messages.page` / `messages.events`, `messages.sendText`.
+   - Implement the server in the bridge over a Unix socket (line-delimited JSON).
+   - *Accept:* a Node test client can list conversations and send a text.
+8. **CI.** `ci.yml` as in §3 (x86 only).
+   *Accept:* green on PR.
+9. ⏸ **Sailfish SDK container + native addons.**
+   - `docker/Dockerfile.sfos` with the newest available aarch64 target (check if a 5.2 target exists; else newest).
+   - Cross-build `better-sqlcipher` + `argon2` for Node 22 ABI.
+   - *Accept:* `.node` files load in the bundled Node **on the device** (human tests via SSH).
+10. **Silica app skeleton.**
+    - `app/` with `main.cpp`, `RpcClient` (QLocalSocket, reconnect logic) and pages: Linking (shows QR), ConversationList, Conversation.
+    - *Accept:* builds in the SDK container.
+11. **Packaging + release.yml.** spec file, `.desktop`, systemd user unit, icons, `release.yml`.
+    *Accept:* tagged build produces an installable aarch64 RPM; ⏸ human installs on Jolla Phone and links.
+12. **upstream-bump.yml.**
+    *Accept:* manual dispatch against current tag yields a no-op PR or "already up to date".
+
+---
+
+## 5. Known risks / blockers (ordered by expected pain)
+
+1. **App↔backend boundary is internal, not an API.** Modified Comlink with custom transfer handlers;
+   viewmodels shaped for Svelte. ~1,100 files changed between beta61 and beta66. Mitigation: tiny,
+   versioned RPC surface; typecheck bridge on every upstream bump.
+2. **Electron worker emulation.** Upstream has a TODO (DESK-79) to disable `nodeIntegrationInWorker`.
+   If they do, Node-side code likely moves behind IPC and the host shim must follow.
+3. **Logic living in upstream's frontend must be reimplemented:**
+   - unlock/password, key-storage migration and the linking wizard
+   - notifications and i18n
+   - **media preprocessing** (thumbnails, image scaling, video frames use DOM APIs in
+     `common/dom/ui/media.ts`, `app/ui/modal/media-message/`). Plan to do this in Qt.
+4. **Native addons:** must be rebuilt per Node version, against Sailfish glibc. Mismatches show only on device.
+5. **Out of scope:**
+   - 1:1 and group calls (need Chromium WebRTC).
+   - Voice message sending (upstream doesn't support it on Linux either).
+6. **Battery/background:** a persistent Node + mediator connection. Measure idle drain early; consider a
+   periodic-connect mode. Check how long the mediator keeps messages for an offline linked device.
+7. **Sailjail vs systemd service:** the backend service is outside the app sandbox. Decide which process
+   owns the DB, socket path and data dir.
+8. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
+   clients. Contact opensource@threema.ch before any public release.
+
+## 6. Unverified assumptions (verify, don't trust)
+
+- The exact Node 22 global `WebSocket` behaviour vs what `common/dom/network/transport/websocket.ts` expects
+  (`binaryType`, protocols, close codes).
+- Whether a Sailfish SDK target for 5.2 is publicly available, or only older ones.
+- Glibc compatibility of official Node 22 linux-arm64 binaries with Sailfish 5.2.
+- Whether the backend touches further Electron APIs beyond those in `worker/backend/electron/index.ts`.
