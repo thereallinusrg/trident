@@ -252,8 +252,22 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
 
 ## 6. Unverified assumptions (verify, don't trust)
 
-- The exact Node 22 global `WebSocket` behaviour vs what `common/dom/network/transport/websocket.ts` expects
-  (`binaryType`, protocols, close codes).
-- Whether a Sailfish SDK target for 5.2 is publicly available, or only older ones.
-- Glibc compatibility of official Node 22 linux-arm64 binaries with Sailfish 5.2.
-- Whether the backend touches further Electron APIs beyond those in `worker/backend/electron/index.ts`.
+Findings come from the wayfinder map (GitHub issue #2); each research ticket links its findings file.
+
+- ~~The exact Node 22 global `WebSocket` behaviour vs what `common/dom/network/transport/websocket.ts` expects
+  (`binaryType`, protocols, close codes).~~ **Confirmed compatible (#8, Node 22.17 probes):**
+  `binaryType='arraybuffer'`, `bufferedAmount`, the protocols array and close-code rules behave as in browsers.
+  Still open: whether the mediator accepts Node's handshake (no `Origin` header, non-browser user agent).
+- ~~Whether a Sailfish SDK target for 5.2 is publicly available, or only older ones.~~ **Answered (#6):** no
+  official 5.2 target yet (newest official is 5.1.0.11). Community image
+  `coderus/sailfishos-platform-sdk-aarch64:5.2.0.15` has a working 5.2 aarch64 target and can be rebuilt for
+  5.2.0.20 from Jolla's public repos. Sailfish 5.2 ships glibc 2.41, GCC/libstdc++ 13.4.0, Qt 5.6.3. Rootless
+  podman needs a subuid range ≥524288; CI runs it with `--privileged`.
+- Glibc compatibility of official Node 22 linux-arm64 binaries with Sailfish 5.2. **Likely fine on paper (#6):**
+  Node 22 needs glibc ≥2.28 and kernel ≥4.18; glibc 2.41 meets that. Kernel version and an actual run on the
+  device are still open (#7).
+- ~~Whether the backend touches further Electron APIs beyond those in `worker/backend/electron/index.ts`.~~
+  **Partly disproven (#8):** the worker imports no `electron` module, but (a) it calls the app-side
+  `IFrontendElectronService` proxy (`BackendInit.electronEndpoint`), which the bridge must implement, and
+  (b) TLS certificate pinning is done by Electron main (`session.setCertificateVerifyProc`); under Node the
+  host must add it via an undici global dispatcher. libthreema's wasm `fetch(file:)` also fails under Node.
