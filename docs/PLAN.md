@@ -4,7 +4,8 @@ Trident is a native Sailfish OS (Silica/QML) frontend for **Threema multi-device
 **linked secondary device only**. The primary device is always a separate Android or iOS phone
 running Threema. Trident is never a standalone Threema client and never creates identities.
 
-Distribution target: **own CI on GitHub → GitHub Releases → OpenRepos (manual upload)**.
+Distribution target: **own CI on GitHub → GitHub Releases in the public repo.** Threema AG approved an
+unadvertised test build that is shown to them first (#4). No OpenRepos upload until Threema has reviewed it.
 Not targeting Harbour or Chum for now.
 
 Device target: **Jolla Phone (2026), Sailfish OS 5.2.x, aarch64**. Qt is 5.6 on Sailfish.
@@ -159,7 +160,7 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
   2. Bundle the JS bundle, `.wasm`, `.node` addons, the pinned Node runtime and the systemd unit.
   3. Produce the aarch64 RPM.
 - **publish**: GitHub Release with the RPM + full source tarball (includes subtree; satisfies AGPL).
-  OpenRepos upload is manual.
+  No OpenRepos upload until Threema has reviewed the test build (#4).
 
 `upstream-bump.yml` (scheduled, e.g. daily):
 1. Detect a new `v2.0-beta*` tag upstream.
@@ -178,7 +179,8 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
 - `.desktop` declares `[X-Sailjail]` permissions (start with: Internet, Pictures, Downloads, Camera, Documents).
 - Use our own app ID, name, icon and data dir. No Threema name or logo (trademark).
   The data dir must not collide with anything upstream uses.
-- The backend's `ClientInfo` must identify as Trident, not as the official desktop app.
+- `ClientInfo`: the test build keeps upstream's identity (`Threema Desktop/<v>`, platform code `Q`), as agreed
+  for now (#4). **Open question for Threema:** whether that may stay or what Trident should send instead.
 
 ---
 
@@ -251,7 +253,7 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
 7. **Sailjail vs systemd service:** the backend service is outside the app sandbox. Decide which process
    owns the DB, socket path and data dir.
 8. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
-   clients. Contact opensource@threema.ch before any public release.
+   clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
 
 ## 6. Unverified assumptions (verify, don't trust)
 
