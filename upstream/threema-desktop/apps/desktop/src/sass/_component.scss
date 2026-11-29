@@ -1,0 +1,7 @@
+@use './config';
+@forward './svelte-components/component' with (
+  $config: config.$config
+);
+@forward './mixins' with (
+  $-config: config.$config
+);

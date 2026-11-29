@@ -1,0 +1,17 @@
+{
+  "profile": {
+    "identity": "O006Y3FH",
+    "keyStoragePassword": "CHANGE_ME",
+    "privateKey": "90bed21bab42fe98d3750146efced184082360acf7c2b7e43ee0d5642575c8c6"
+  },
+  "serverGroup": "20",
+  "deviceIds": {
+    "d2mDeviceId": 123,
+    "cspDeviceId": 456
+  },
+  "deviceCookie": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+  "workData": {
+    "username": "desktop-endtoend-user1",
+    "password": "123456789"
+  }
+}

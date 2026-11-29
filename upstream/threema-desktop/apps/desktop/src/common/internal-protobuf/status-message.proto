@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+message ChatRestored {
+}
+
+// A general version where multiple members are removed or added to / from the group.
+message GroupMemberChanged {
+  // IDs that were added to the group (including the user).
+  repeated string added = 1;
+  // IDs that were removed from the group (including the user).
+  repeated string removed = 2;
+}
+
+// This is a more specific message where members leave the group.
+message GroupMembersLeft {
+  // IDs that left the group.
+  repeated string left = 1;
+}
+
+message GroupNameChanged {
+  // The old name of the group.
+  string old_name = 1;
+  // The new name of the group.
+  string new_name = 2;
+}
+
+message GroupUserStateChange {
+
+  // The states a user can have within a group.
+  //
+  // Note: Must be compatible with the `GroupUserState` enum.
+  enum GroupUserState {
+    // The user is a member (or creator) of the group.
+    MEMBER = 0;
+    // The user has been kicked from the group. Implies that the group has been
+    // marked as _left_.
+    KICKED = 1;
+    // The user left the group. Implies that the group has been marked as
+    // _left_.
+    LEFT = 2;
+  }
+  // The user's state within the group.
+  GroupUserState new_user_state = 1;
+  
+}
+
+enum ProfilePictureChange {
+  SET = 0;
+  REMOVED = 1;
+}
+  
+message GroupProfilePictureChanged {
+  // The change that a group profile picture underwent.
+  ProfilePictureChange change = 1;
+}
+
+message GroupCallStarted {
+  // Group Call ID identifying the group call, as defined by the Group Call
+  // protocol.
+  bytes call_id = 1;
+  // Group member (including the creator and the user) who started the group
+  // call.
+  string started_by = 2;
+}
+
+message GroupCallEnded {
+  // Group Call ID identifying the group call, as defined by the Group Call
+  // protocol.
+  bytes call_id = 1;
+  // Group member (including the creator and the user) who started the group
+  // call.
+  string started_by = 2;
+}

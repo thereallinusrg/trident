@@ -1,0 +1,170 @@
+{
+  "$schema": "https://v2-9-14.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "rebuild:dependencies": {
+      "cache": false,
+      "dependsOn": ["^build"]
+    },
+    "rebuild:electron": {
+      "cache": false,
+      "dependsOn": ["^build"]
+    },
+    "build": {
+      "cache": false,
+      "dependsOn": ["rebuild:electron"],
+      "env": [
+        "CUSTOM_CONFIG_*",
+        "GIT_REVISION",
+        "MINIDUMP_ENDPOINT",
+        "PLAYWRIGHT_*",
+        "SENTRY_DSN",
+        "TURBO_BUILD_ENVIRONMENT",
+        "TURBO_BUILD_MODE",
+        "TURBO_BUILD_VARIANT"
+      ],
+      "outputs": ["build/electron"]
+    },
+    "build:cli": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": ["build/cli/cli/bin.cjs"]
+    },
+    "clean:build": {
+      "dependsOn": ["clean:build:flatpak"]
+    },
+    "clean:build:flatpak": {
+      "cache": false
+    },
+    "coverage": {
+      "dependsOn": ["test:karma", "test:mocha"],
+      "env": ["GITLAB_CI", "TURBO_BUILD_ENVIRONMENT", "TURBO_BUILD_VARIANT"],
+      "outputs": ["coverage"]
+    },
+    "dist": {
+      "cache": false,
+      "env": [
+        "APPLE_TEAM_ID",
+        "CUSTOM_CONFIG_*",
+        "GIT_REVISION",
+        "MINIDUMP_ENDPOINT",
+        "PLAYWRIGHT_*",
+        "SENTRY_DSN",
+        "SKIP_LAUNCHER_BINARY",
+        "TURBO_BUILD_ENVIRONMENT",
+        "TURBO_BUILD_MODE",
+        "TURBO_BUILD_VARIANT"
+      ]
+    },
+    "dev": {
+      "dependsOn": ["rebuild:electron"],
+      "env": ["GIT_REVISION", "SFU_TOKEN", "TURBO_BUILD_ENVIRONMENT", "TURBO_BUILD_VARIANT"]
+    },
+    "dev:cli": {
+      "dependsOn": ["build:cli"],
+      "persistent": true
+    },
+    "generate:icons": {
+      "dependsOn": [
+        "generate:icons:flatpak",
+        "generate:icons:macos",
+        "generate:icons:web",
+        "generate:icons:windows"
+      ]
+    },
+    "generate:icons:flatpak": {
+      "cache": false
+    },
+    "generate:icons:macos": {
+      "cache": false
+    },
+    "generate:icons:macos:custom": {
+      "cache": false
+    },
+    "generate:icons:web": {
+      "cache": false
+    },
+    "generate:icons:web:custom": {
+      "cache": false
+    },
+    "generate:icons:windows": {
+      "cache": false
+    },
+    "generate:icons:windows:custom": {
+      "cache": false
+    },
+    "generate:licenses": {
+      "cache": false
+    },
+    "generate:protobuf": {
+      "cache": false
+    },
+    "generate:safe-enums": {
+      "cache": false
+    },
+    "generate:translations": {
+      "outputs": ["src/translations"]
+    },
+    "package": {
+      "cache": false,
+      "env": [
+        "APPLE_KEYCHAIN_PASSWORD",
+        "APPLE_KEYCHAIN",
+        "APPLE_NOTARIZE_KEYCHAIN_PROFILE",
+        "APPLE_TEAM_ID",
+        "APPLE_TEAM_NAME",
+        "CUSTOM_CONFIG_*",
+        "GIT_REVISION",
+        "GITLAB_CI",
+        "MINIDUMP_ENDPOINT",
+        "SENTRY_DSN",
+        "THREEMADESKTOP_FLATPAK_BRANCH",
+        "THREEMADESKTOP_FLATPAK_GPG_KEY",
+        "THREEMADESKTOP_FLATPAK_REPO_PATH",
+        "TURBO_BUILD_ENVIRONMENT",
+        "TURBO_BUILD_VARIANT",
+        "TURBO_PACKAGE_SIGNATURE",
+        "WIN_MAKEAPPX_EXE_PATH",
+        "WIN_MAKEPRI_EXE_PATH",
+        "WIN_SIGN_CERT_PATH",
+        "WIN_SIGN_CERT_SUBJECT",
+        "WIN_SIGN_CONTAINER_NAME",
+        "WIN_SIGN_CRYPTO_PROVIDER",
+        "WIN_SIGN_TOKEN_PASSWORD",
+        "WIN_SIGN_TOKEN_READER",
+        "WIN_SIGNTOOL_EXE_PATH"
+      ],
+      "outputs": [
+        "packaging/build/**",
+        "packaging/flatpak/.flatpak-builder/**",
+        "packaging/flatpak/build/**",
+        "packaging/flatpak/repo/**",
+        "packaging/flatpak/ch.threema.*-desktop.yml",
+        "packaging/flatpak/generated-cargo-sources.json"
+      ]
+    },
+    "test:karma": {
+      "dependsOn": ["rebuild:dependencies"],
+      "env": ["TURBO_BUILD_ENVIRONMENT", "TURBO_BUILD_VARIANT"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": [".nyc_output_karma", "junit/karma.xml"]
+    },
+    "test:mocha": {
+      "dependsOn": ["rebuild:dependencies"],
+      "env": ["GITLAB_CI", "TURBO_BUILD_ENVIRONMENT", "TURBO_BUILD_VARIANT"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": [".nyc_output_mocha", "junit/mocha.xml"]
+    },
+    "test:playwright": {
+      "dependsOn": ["dist"],
+      "env": [
+        "GITLAB_CI",
+        "PLAYWRIGHT_*",
+        "TURBO_BUILD_ENVIRONMENT",
+        "TURBO_BUILD_MODE",
+        "TURBO_BUILD_VARIANT"
+      ],
+      "inputs": ["$TURBO_DEFAULT$"]
+    }
+  }
+}

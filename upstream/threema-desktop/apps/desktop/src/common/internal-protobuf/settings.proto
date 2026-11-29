@@ -1,0 +1,304 @@
+// ## Settings
+//
+// The user settings. Each message corresponds roughly to a particular settings
+// screen.
+
+syntax = "proto3";
+
+message Unit {}
+
+// Container for a list of identities
+message Identities {
+  // List of identities
+  repeated string identities = 1;
+}
+
+// _Read_ receipt policy (when an unread message has been read)
+enum ReadReceiptPolicy {
+  // Send _read_ receipt when an unread message has been read
+  SEND_READ_RECEIPT = 0;
+  // Don't send _read_ receipts
+  DONT_SEND_READ_RECEIPT = 1;
+}
+
+// Typing indicator policy (signal _currently typing_)
+enum TypingIndicatorPolicy {
+  // Send _typing_ indicator when a message is being composed
+  SEND_TYPING_INDICATOR = 0;
+  // Don't send _typing_ indicators
+  DONT_SEND_TYPING_INDICATOR = 1;
+}
+
+// Profile settings
+message ProfileSettings {
+  // Nickname
+  optional string nickname = 1;
+  // Profile picture blob
+  optional bytes profile_picture_blob = 2;
+  // Profile picture blobID
+  optional bytes profile_picture_blobId = 4;
+  // The date the profile picture was last uploaded to the server
+  optional uint64 profile_picture_last_uploaded_at = 5;
+  // The symmetric key of the current profile picture
+  optional bytes profile_picture_key = 6;
+
+  message ProfilePictureShareWith {
+    oneof policy {
+      // Don't share
+      Unit nobody = 1;
+      // Share with everyone
+      Unit everyone = 2;
+      // Share only with explicitly listed contacts
+      //
+      // When the user selected _allow list_ but did not select any contacts,
+      // send an empty list. Do not fall back to `nobody`.
+      Identities allow_list = 3;
+    }
+  }
+  optional ProfilePictureShareWith profile_picture_share_with = 3;
+
+  message WorkAvailabilityStatus {
+    enum Category {
+      NONE = 0;
+      UNAVAILABLE = 1;
+      BUSY = 2;
+    }
+    Category category = 1;
+    optional string description = 2;
+  }
+  optional WorkAvailabilityStatus work_availability_status = 7;
+
+}
+
+// Privacy settings
+message PrivacySettings {
+  // Contact synchronisation policy
+  //
+  // Required towards a new device. Optional otherwise.
+  enum ContactSyncPolicy {
+    // Not synced
+    NOT_SYNCED = 0;
+    // Synced
+    SYNC = 1;
+  }
+  optional ContactSyncPolicy contact_sync_policy = 1;
+
+  // Unknown contacts policy
+  //
+  // Required towards a new device. Optional otherwise.
+  enum UnknownContactPolicy {
+    // Allowed to contact the user
+    ALLOW_UNKNOWN = 0;
+    // Will be blocked by the user
+    BLOCK_UNKNOWN = 1;
+  }
+  optional UnknownContactPolicy unknown_contact_policy = 2;
+
+  // _Read_ receipt policy (when an unread message has been read)
+  //
+  // Required towards a new device. Optional otherwise.
+  optional ReadReceiptPolicy read_receipt_policy = 3;
+
+  // Typing indicator policy (signal _currently typing_)
+  //
+  // Required towards a new device. Optional otherwise.
+  optional TypingIndicatorPolicy typing_indicator_policy = 4;
+
+  // Screenshot policy
+  //
+  // Required towards a new device. Optional otherwise.
+  enum ScreenshotPolicy {
+    // Allow taking screenshots
+    ALLOW_SCREENSHOT = 0;
+    // Deny taking screenshots, if possible
+    DENY_SCREENSHOT = 1;
+  }
+  optional ScreenshotPolicy screenshot_policy = 5;
+
+  // Keyboard data collection policy (e.g. for personalised suggestions)
+  //
+  // Required towards a new device. Optional otherwise.
+  enum KeyboardDataCollectionPolicy {
+    // Allow keyboard input data to be collected
+    ALLOW_DATA_COLLECTION = 0;
+    // Deny collecting of keyboard input data
+    DENY_DATA_COLLECTION = 1;
+  }
+  optional KeyboardDataCollectionPolicy keyboard_data_collection_policy = 6;
+
+  // List of Threema IDs whose messages are blocked
+  //
+  // Required towards a new device. Optional otherwise.
+  //
+  // An empty list is valid.
+  Identities blocked_identities = 7;
+
+  // Threema IDs to be excluded when syncing the contact list
+  //
+  // Required towards a new device. Optional otherwise.
+  //
+  // An empty list is valid.
+  Identities exclude_from_sync_identities = 8;
+
+  // Whether the screenshot prevention is enabled by the local user setting
+  optional bool local_screenshot_prevention = 9;
+}
+
+// Calls settings
+message CallsSettings {
+  // Threema Call policy
+  //
+  // Required towards a new device. Optional otherwise.
+  enum O2oCallPolicy {
+    // Allow creating/receiving Threema Calls
+    ALLOW_CALL = 0;
+    // Denied from creating/receiving any Threema Calls
+    DENY_CALL = 1;
+  }
+  optional O2oCallPolicy o2o_call_policy = 1;
+
+  // Threema Call connection policy
+  //
+  // Required towards a new device. Optional otherwise.
+  enum O2oCallConnectionPolicy {
+    // Allow direct (peer-to-peer) connections for Threema Calls
+    ALLOW_DIRECT = 0;
+    // Require relayed connections for Threema Calls
+    REQUIRE_RELAY = 1;
+  }
+  optional O2oCallConnectionPolicy o2o_call_connection_policy = 2;
+
+  // Threema Group Call policy
+  //
+  // Required towards a new device. Optional otherwise.
+  enum GroupCallPolicy {
+    // Allow creating/receiving Threema Group Calls
+    ALLOW_GROUP_CALL = 0;
+    // Denied from creating/receiving any Threema Group Calls
+    DENY_GROUP_CALL = 1;
+  }
+  optional GroupCallPolicy group_call_policy = 3;
+
+  // The name of the most recently selected camera device
+  optional string last_selected_camera = 4;
+
+  // The name of the most recently selected microphone device
+  optional string last_selected_microphone = 5;
+
+  // The name of the most recently selected speaker device
+  optional string last_selected_speakers = 6;
+}
+
+// Devices Settings
+message DevicesSettings {
+  // The name of the local device
+  optional string deviceName = 1;
+}
+
+// Appearance Settings
+message AppearanceSettings {
+  // Time format (12h vs 24h display)
+  enum TimeFormat {
+    TIME_24H = 0;
+    TIME_12H = 1;
+  }
+  optional TimeFormat time_format = 1;
+
+  // Whether to show or hide inactive contacts
+  enum HideInactive {
+    SHOW = 0;
+    HIDE = 1;
+  }
+  optional HideInactive inactive_contacts_policy = 2;
+}
+// Media Settings
+message MediaSettings {
+  // Whether or not to automatically download file and media content for
+  // incoming messages.
+  message AutoDownload {
+    message AutoDownloadOn {
+      Unit on = 1;
+      // If 0: No limit
+      uint32 limitInMb = 2;
+    }
+    oneof policy {
+      Unit off = 1;
+      AutoDownloadOn on = 2;
+    }
+  }
+  optional AutoDownload auto_download = 1;
+
+  // Whether or not to loop animated images.
+  enum AnimatedImageMode {
+    LOOP = 0;
+    DONT_LOOP = 1;
+  }
+  optional AnimatedImageMode animated_image_mode = 2;
+
+  // In which quality to send videos. Maps to https://mediabunny.dev/api/Quality
+  enum VideoQuality {
+    LOW = 0;
+    MEDIUM = 1;
+    HIGH = 2;
+  }
+  optional VideoQuality video_quality = 3;
+}
+message ChatSettings {
+  enum ComposeBarEnterMode {
+    SUBMIT = 0;
+    LINE_BREAK = 1;
+  }
+  optional ComposeBarEnterMode compose_bar_enter_mode = 1;
+}
+
+// Troubleshooting Settings
+message TroubleshootingSettings {
+  // Policy for recording of WebRTC call statistics (rtcstats) on this device
+  enum CallStatisticsPolicy {
+    // Don't record call statistics
+    DENY_RECORDING = 0;
+    // Record call statistics into a local database
+    RECORD_LOCALLY = 1;
+  }
+  optional CallStatisticsPolicy call_statistics_policy = 1;
+}
+
+// Work Settings
+message WorkSettings {
+  // A single MDM parameter.
+  message MdmParameter {
+    oneof value {
+      // String parameter
+      string string_value = 1;
+      // Integer parameter
+      uint64 integer_value = 3;
+      // Boolean parameter
+      bool boolean_value = 2;
+    }
+  }
+
+  message Logo {
+    // URL pointing a logo.
+    string url = 1;
+    // The logo as blob.
+    bytes blob = 2;
+  }
+
+  message ThemedLogos {
+    optional Logo light = 1;
+    optional Logo dark = 2;
+  }
+
+  // Logos to be displayed in the app.
+  ThemedLogos logo = 1;
+
+  // The name of the organisation.
+  optional string orgName = 2;
+
+  // Custom in-app support base URL.
+  optional string support = 3;
+
+  // A map of MDM parameters, originating from Threema App Configuration. The
+  // map key is the identifier of the MDM parameter (e.g. `th_nickname`).
+  map<string, MdmParameter> threema_mdm_parameters = 4;
+}
