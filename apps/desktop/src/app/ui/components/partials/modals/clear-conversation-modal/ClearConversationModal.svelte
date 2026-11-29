@@ -1,0 +1,104 @@
+<!--
+  @component Renders a modal with details about a message.
+-->
+<script lang="ts">
+  import Modal from '~/app/ui/components/hocs/modal/Modal.svelte';
+  import type {ClearConversationModalProps} from '~/app/ui/components/partials/modals/clear-conversation-modal/props';
+  import {i18n} from '~/app/ui/i18n';
+  import {svelteUnreachable, type SvelteNullableBinding} from '~/app/ui/utils/svelte';
+  import {assertUnreachable, unreachable} from '~/common/utils/assert';
+  import {truncate} from '~/common/utils/string';
+
+  const {conversation, onclose, receiver}: ClearConversationModalProps = $props();
+
+  let modalComponent = $state<SvelteNullableBinding<Modal>>(null);
+
+  function handleSubmit(): void {
+    conversation.clear().catch(assertUnreachable);
+    modalComponent?.close();
+  }
+
+  function getConfirmButtonLabel(receiverType: (typeof receiver)['type']): string {
+    switch (receiverType) {
+      case 'contact':
+        return $i18n.t(
+          'dialog--empty-conversation.action--contact-conversation-confirm',
+          'Empty Chat',
+        );
+
+      case 'group':
+        return $i18n.t(
+          'dialog--empty-conversation.action--group-conversation-confirm',
+          'Empty Group Chat',
+        );
+
+      case 'distribution-list':
+        return $i18n.t(
+          'dialog--empty-conversation.action--distribution-list-conversation-confirm',
+          'Empty Distribution List',
+        );
+      default:
+        return unreachable(receiverType);
+    }
+  }
+</script>
+
+<Modal
+  bind:this={modalComponent}
+  wrapper={{
+    type: 'card',
+    buttons: [
+      {
+        isFocused: true,
+        label: $i18n.t('dialog--common.action--cancel', 'Cancel'),
+        onclick: 'close',
+        type: 'naked',
+      },
+      {
+        label: getConfirmButtonLabel(receiver.type),
+        onclick: 'submit',
+        type: 'filled',
+      },
+    ],
+    title: $i18n.t('dialog--empty-conversation.label--title', 'Empty Chat'),
+    minWidth: 340,
+    maxWidth: 460,
+  }}
+  {onclose}
+  onsubmit={handleSubmit}
+  options={{
+    allowSubmittingWithEnter: true,
+  }}
+>
+  <div class="content">
+    {#if receiver.type === 'contact'}
+      {$i18n.t(
+        'dialog--empty-conversation.prose--contact-conversation-prompt',
+        'This will delete all messages including all media and documents in this chat with “{name}” on this device (but not on your other devices).',
+        {name: truncate(receiver.name, 80, 'end')},
+      )}
+    {:else if receiver.type === 'group'}
+      {$i18n.t(
+        'dialog--empty-conversation.prose--group-conversation-prompt',
+        'This will delete all messages including all media and documents in the “{name}” group chat on this device (but not on your other devices).',
+        {name: truncate(receiver.name, 80, 'end')},
+      )}
+    {:else if receiver.type === 'distribution-list'}
+      {$i18n.t(
+        'dialog--empty-conversation.prose--distribution-list-conversation-prompt',
+        'This will delete all messages including all media and documents in the “{name}” distribution list on this device (but not on your other devices).',
+        {n: conversation.totalMessagesCount, name: truncate(receiver.name, 80, 'end')},
+      )}
+    {:else}
+      {svelteUnreachable(receiver.type)}
+    {/if}
+  </div>
+</Modal>
+
+<style lang="scss">
+  @use 'component' as *;
+
+  .content {
+    padding: 0 rem(16px);
+  }
+</style>

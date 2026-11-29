@@ -1,0 +1,146 @@
+<!--
+  @component Renders an item of a `KeyValueList` that contains a dropdown with options to choose
+  from.
+-->
+<script lang="ts">
+  import ContextMenuProvider from '~/app/ui/components/hocs/context-menu-provider/ContextMenuProvider.svelte';
+  import type {ItemWithDropdownProps} from '~/app/ui/components/molecules/key-value-list/internal/item-with-dropdown/props';
+  import type Popover from '~/app/ui/generic/popover/Popover.svelte';
+  import type {AnchorPoint, Offset} from '~/app/ui/generic/popover/types';
+  import MdIcon from '~/app/ui/svelte-components/blocks/Icon/MdIcon.svelte';
+  import type {SvelteNullableBinding} from '~/app/ui/utils/svelte';
+
+  const {
+    children,
+    items,
+    key,
+    onclick,
+    onclickinfoicon,
+    options = {},
+  }: ItemWithDropdownProps = $props();
+
+  const anchorPoints: AnchorPoint = {
+    reference: {
+      horizontal: 'right',
+      vertical: 'bottom',
+    },
+    popover: {
+      horizontal: 'right',
+      vertical: 'top',
+    },
+  };
+
+  const offset: Offset = {
+    left: 0,
+    top: 4,
+  };
+
+  let referenceElement = $state<SvelteNullableBinding<HTMLElement>>(null);
+  let popover = $state<SvelteNullableBinding<Popover>>(null);
+
+  function handleClickItem(): void {
+    popover?.close();
+  }
+</script>
+
+<ContextMenuProvider
+  bind:popover
+  {anchorPoints}
+  {items}
+  {offset}
+  onclickitem={handleClickItem}
+  reference={referenceElement}
+  triggerBehavior="toggle"
+>
+  <button class="item" {onclick}>
+    <div class="left">
+      <div class="header">
+        <div class="key">{key}</div>
+        {#if options.showInfoIcon}
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="info" onclick={onclickinfoicon}>
+            <MdIcon theme="Outlined">info</MdIcon>
+          </div>
+        {/if}
+      </div>
+      <div class="value">
+        {@render children?.()}
+      </div>
+    </div>
+
+    <div class="right">
+      <span bind:this={referenceElement} class="icon">
+        <MdIcon theme="Outlined">expand_more</MdIcon>
+      </span>
+    </div>
+  </button>
+</ContextMenuProvider>
+
+<style lang="scss">
+  @use 'component' as *;
+
+  .item {
+    @extend %neutral-input;
+    cursor: pointer;
+    text-align: start;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: rem(16px);
+    padding: rem(10px) rem(16px);
+    width: 100%;
+
+    &:hover {
+      background-color: var(--cc-conversation-preview-background-color--hover);
+    }
+
+    &:active {
+      background-color: var(--cc-conversation-preview-background-color--active);
+    }
+
+    .left {
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: rem(4px);
+
+        .key {
+          @extend %font-small-400;
+
+          color: var(--t-text-e2-color);
+        }
+
+        .info {
+          @extend %neutral-input;
+
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          user-select: none;
+          color: var(--ic-list-element-color);
+          cursor: pointer;
+        }
+      }
+
+      .value {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+    }
+
+    .right {
+      .icon {
+        display: flex;
+        place-items: center;
+        font-size: rem(24px);
+        line-height: rem(24px);
+        color: var(--t-text-e2-color);
+        padding: rem(8px);
+      }
+    }
+  }
+</style>
