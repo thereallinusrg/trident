@@ -172,7 +172,7 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
   - `/usr/share/trident/`: QML, the backend bundle, `.wasm`, `.node` addons and a bundled Node runtime.
   - `/usr/lib/systemd/user/trident-backend.service`
 - **Node runtime: bundle a pinned Node matching upstream `.nvmrc`.** Do not depend on the OpenRepos
-  nodejs package. Verify the binary's glibc requirement against Sailfish 5.2 on device.
+  nodejs package. The official linux-arm64 tarball runs on Sailfish 5.2 (#7).
 - `.desktop` declares `[X-Sailjail]` permissions (start with: Internet, Pictures, Downloads, Camera, Documents).
 - Use our own app ID, name, icon and data dir. No Threema name or logo (trademark).
   The data dir must not collide with anything upstream uses.
@@ -247,8 +247,8 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
    - Voice message sending (upstream doesn't support it on Linux either).
 6. **Battery/background:** a persistent Node + mediator connection. Measure idle drain early; consider a
    periodic-connect mode. Check how long the mediator keeps messages for an offline linked device.
-7. **Sailjail vs systemd service:** the backend service is outside the app sandbox. Decide which process
-   owns the DB, socket path and data dir.
+7. **Sailjail vs systemd service:** decide which process owns the DB, socket path and data dir. A user unit
+   can run inside the app's sandbox via `sailjail -p` or `invoker` (#16, §6); a plain unit runs outside it.
 8. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
    clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
 
@@ -265,9 +265,18 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   `coderus/sailfishos-platform-sdk-aarch64:5.2.0.15` has a working 5.2 aarch64 target and can be rebuilt for
   5.2.0.20 from Jolla's public repos. Sailfish 5.2 ships glibc 2.41, GCC/libstdc++ 13.4.0, Qt 5.6.3. Rootless
   podman needs a subuid range ≥524288; CI runs it with `--privileged`.
-- Glibc compatibility of official Node 22 linux-arm64 binaries with Sailfish 5.2. **Likely fine on paper (#6):**
-  Node 22 needs glibc ≥2.28 and kernel ≥4.18; glibc 2.41 meets that. Kernel version and an actual run on the
-  device are still open (#7).
+- ~~Glibc compatibility of official Node 22 linux-arm64 binaries with Sailfish 5.2.~~ **Confirmed (#7, Jolla
+  Phone, Sailfish 5.2.0.22, glibc 2.41, kernel 6.12.38):** the official Node 22.17.0 tarball runs unmodified.
+  fs, `worker_threads`, wasm, a Unix socket and a TLS WebSocket all work, with and without the sandbox.
+- ~~How Sailjail treats our processes on 5.2.~~ **Answered (#16, same device):** sailjail 1.2.0, firejail
+  0.9.78. A desktop entry without the sandbox shows a "broad access" warning on launch. Inside the sandbox
+  (`Seccomp:2`, `NoNewPrivs:1`) V8, workers and wasm run; a node binary in `/usr/share/<app>` can be spawned;
+  `/bin/sh` cannot (`--private-bin`); `/run/user/$UID/*` is hidden, so the socket goes in
+  `~/.local/share/<Org>/<App>`, where it works. A systemd user unit is sandboxed when started through
+  `sailjail -p <app>.desktop` **or** plain `invoker --type=generic`; a bare `ExecStart` is not. Both sandboxed
+  units ran the probe to the end but never exited (stuck `activating` as `Type=oneshot`); cause unknown, so the
+  backend unit must not be `oneshot`. The user journal is volatile and showed no unit output; use
+  `StandardOutput=file:` when debugging. Not checked: `invoker -prestart` with a Qt booster.
 - ~~Whether the backend touches further Electron APIs beyond those in `worker/backend/electron/index.ts`.~~
   **Partly disproven (#8):** the worker imports no `electron` module, but (a) it calls the app-side
   `IFrontendElectronService` proxy (`BackendInit.electronEndpoint`), which the bridge must implement, and
