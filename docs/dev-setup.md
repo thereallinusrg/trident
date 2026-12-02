@@ -4,7 +4,7 @@ Two parts: a system change for podman and aarch64 emulation, and the repo's Nix 
 
 ## 1. NixOS system config
 
-Add this to the NixOS config (in mlenv), replacing `linusrg` with your user name, then `nixos-rebuild switch`:
+Add this to the NixOS system config (nixos-config, the host module; not mlenv, which is only a Home Manager module), replacing `linusrg` with your user name, then `nixos-rebuild switch`:
 
 ```nix
 {
