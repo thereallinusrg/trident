@@ -35,8 +35,6 @@ Page {
             createdAt: message.createdAt,
             status: message.status || "",
             // ListModel roles must exist with the same type in every item, so files are flattened.
-            fileWidth: file.width || 0,
-            fileHeight: file.height || 0,
             animated: !!file.animated || file.mediaType === "image/gif",
             sticker: !!file.sticker,
             hasThumbnail: !!file.hasThumbnail
@@ -151,15 +149,15 @@ Page {
                 id: thumbnail
 
                 Item {
-                    // Sized from the message's dimensions so the list doesn't jump when the thumbnail arrives.
-                    readonly property real maxWidth: page.width * (model.sticker ? 0.4 : 0.65)
-                    readonly property real ratio: model.fileWidth > 0 && model.fileHeight > 0
-                                                  ? model.fileHeight / model.fileWidth : 0.75
+                    // Like Whisperfish (AttachmentsLoader.qml): a fixed square, the image cropped to fill it; the
+                    // viewer shows all of it. Stickers are smaller and never cropped.
                     readonly property string path: model.hasThumbnail && media.revision >= 0
                                                    ? media.path(page.conversationId, model.id, "thumbnail") : ""
 
-                    width: Math.min(maxWidth, page.height * 0.5 / ratio)
-                    height: width * ratio
+                    width: model.sticker ? Theme.itemSizeExtraLarge * 1.5
+                                         : Math.min(2 * Theme.itemSizeExtraLarge, page.width * 0.6)
+                    height: width
+                    clip: true
 
                     Rectangle {
                         anchors.fill: parent
@@ -170,10 +168,9 @@ Page {
                     Image {
                         id: image
                         anchors.fill: parent
-                        fillMode: Image.PreserveAspectFit
+                        fillMode: model.sticker ? Image.PreserveAspectFit : Image.PreserveAspectCrop
                         asynchronous: true
                         autoTransform: true
-                        sourceSize.width: width
                         source: parent.path !== "" ? "file://" + parent.path : ""
                     }
                     Image {
