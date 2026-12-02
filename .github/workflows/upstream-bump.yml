@@ -1,8 +1,90 @@
-# Placeholder — implemented in docs/PLAN.md §4 task 12. Manual trigger only until then.
+# Daily: look for a newer upstream v2.0-beta* tag, run scripts/bump-upstream.sh on a branch, check the backend
+# against it, and open a PR with the result (docs/PLAN.md §3). A failing check means the bridge needs updating;
+# the PR is opened either way. By hand: optionally name the tag; the current one ends with "already up to date".
 name: upstream-bump
-on: workflow_dispatch
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Upstream tag (default: the newest v2.0-beta*)'
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
-  placeholder:
+  bump:
     runs-on: ubuntu-24.04
     steps:
-      - run: echo "not implemented yet (PLAN.md §4 task 12)"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git subtree needs the history
+      - name: Pick the tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          repo="$(sed -n 's/^repo=//p' UPSTREAM)"
+          current="$(sed -n 's/^tag=//p' UPSTREAM)"
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ]; then
+            tag="$(git ls-remote --tags "$repo" 'v2.0-beta*' | grep -v '\^{}$' | sed 's#.*refs/tags/##' | sort -V | tail -n 1)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$tag" = "$current" ]; then
+            echo "already up to date ($current)" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif git ls-remote --exit-code --heads origin "upstream/$tag" > /dev/null; then
+            echo "Branch upstream/$tag exists already; its PR is open or was closed on purpose." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "bump=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: cachix/install-nix-action@v31
+        if: steps.tag.outputs.bump
+      - name: Bump
+        if: steps.tag.outputs.bump
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -b "upstream/$TAG"
+          scripts/bump-upstream.sh "$TAG"
+      - name: Check the backend against the new upstream
+        id: check
+        if: steps.tag.outputs.bump
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          {
+            nix develop -c sh -c 'cd build && pnpm install --frozen-lockfile'
+            nix develop -c scripts/build-backend.sh
+            nix develop -c sh -c 'cd build/apps/trident-backend && pnpm test'
+          } 2>&1 | tee check.log
+      - name: Open the PR
+        if: steps.tag.outputs.bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          CHECK: ${{ steps.check.outcome }}
+        run: |
+          git push origin "upstream/$TAG"
+          {
+            echo "Moves the vendored upstream to \`$TAG\` with \`scripts/bump-upstream.sh\`."
+            echo
+            if [ "$CHECK" = success ]; then
+              echo "**Backend check: passed** (install, typecheck and build, tests)."
+            else
+              echo "**Backend check: failed.** The bridge needs updating for this release. Errors:"
+              echo
+              echo '```'
+              grep -E 'error TS|error:|ERROR|not ok|# fail' check.log | head -n 40 || tail -n 40 check.log
+              echo '```'
+            fi
+            echo
+            echo "Run on ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. PRs opened by this"
+            echo "workflow do not start CI; push a commit (or close and reopen the PR) to run it."
+          } > pr.md
+          gh pr create --base main --head "upstream/$TAG" --title "Upstream: $TAG" --body-file pr.md
