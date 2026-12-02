@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One conversation: messages.page, updates from messages.events (conversations.open), and messages.sendText.
+// Long press: react (👍 👎, More…), quote, copy, save; what's offered follows the message's `can` (RPC v1).
 // Media follow Whisperfish (qml/components/attachment/): images and videos as a cropped thumbnail that opens a viewer,
 // audio as an inline player, other files as icon + name that open from Downloads. Locations open in the browser.
 import QtQuick 2.5 // autoTransform
@@ -26,6 +27,96 @@ Page {
 
     ListModel { id: messages }
 
+    // The message being quoted in the next text, if any (Desktop: "Quote").
+    property string quoteId
+    property string quoteSender
+    property string quoteText
+
+    readonly property string ownIdentity: rpc.state.identity || ""
+
+    // A short text for a message in a quote: its text or caption, else what it is.
+    function previewText(type, text) {
+        if (type === "deleted") {
+            return qsTr("This message was deleted")
+        }
+        if (text) {
+            return text
+        }
+        switch (type) {
+        case "image": return qsTr("Photo")
+        case "video": return qsTr("Video")
+        case "audio": return qsTr("Audio")
+        case "file": return qsTr("File")
+        case "poll": return qsTr("Poll")
+        default: return ""
+        }
+    }
+
+    // Reactions grouped by emoji, in order of first use (Whisperfish: grouped_reactions.rs).
+    function groupReactions(reactions) {
+        var groups = []
+        var byEmoji = {}
+        for (var i = 0; i < reactions.length; i++) {
+            var reaction = reactions[i]
+            var group = byEmoji[reaction.emoji]
+            if (!group) {
+                group = {emoji: reaction.emoji, count: 0, own: false}
+                byEmoji[reaction.emoji] = group
+                groups.push(group)
+            }
+            group.count++
+            if (reaction.senderIdentity === ownIdentity) {
+                group.own = true
+            }
+        }
+        return groups
+    }
+
+    function ownReactions(reactionsJson) {
+        var own = []
+        var groups = JSON.parse(reactionsJson)
+        for (var i = 0; i < groups.length; i++) {
+            if (groups[i].own) {
+                own.push(groups[i].emoji)
+            }
+        }
+        return own
+    }
+
+    // Tapping an emoji you already reacted with withdraws it, like Desktop. The bridge refuses what the receiver
+    // can't take (e.g. withdrawing from an old app) and says why.
+    function react(messageId, emoji, reactionsJson) {
+        var withdraw = ownReactions(reactionsJson).indexOf(emoji) >= 0
+        rpc.call("messages.react", {conversationId: conversationId, messageId: messageId, emoji: emoji,
+                                    withdraw: withdraw}, function (error) {
+            if (error) {
+                Notices.show(error.message, Notice.Short)
+            }
+        })
+    }
+
+    function startQuote(messageId, sender, text) {
+        quoteId = messageId
+        quoteSender = sender
+        quoteText = text
+        input.forceActiveFocus()
+    }
+
+    function clearQuote() {
+        quoteId = ""
+        quoteSender = ""
+        quoteText = ""
+    }
+
+    function jumpTo(messageId) {
+        for (var i = messages.count - 1; i >= 0; i--) {
+            if (messages.get(i).id === messageId) {
+                list.positionViewAtIndex(i, ListView.Center)
+                return
+            }
+        }
+    }
+
     readonly property var shownTypes: ["text", "image", "video", "audio", "file", "deleted"]
 
     function formatDuration(seconds) {
@@ -36,10 +127,14 @@ Page {
     function update(message) {
         var file = message.file || {}
         var location = message.location
+        var quote = message.quote
+        var can = message.can || {}
+        var outbound = message.direction === "outbound"
         var item = {
             id: message.id,
             type: message.type,
-            outbound: message.direction === "outbound",
+            outbound: outbound,
+            senderName: outbound ? qsTr("You") : message.senderName || message.senderIdentity || "",
             // Text messages: the text; media: the caption; locations: shown as a card instead.
             text: location ? "" : message.text || (shownTypes.indexOf(message.type) >= 0 ? "" : "[" + message.type + "]"),
             createdAt: message.createdAt,
@@ -55,7 +150,18 @@ Page {
             hasLocation: !!location,
             lat: location ? location.lat : 0,
             lon: location ? location.lon : 0,
-            locationLabel: location && location.label ? location.label : ""
+            locationLabel: location && location.label ? location.label : "",
+            reactionsJson: JSON.stringify(groupReactions(message.reactions || [])),
+            canReact: can.react || "none",
+            canQuote: !!can.quote,
+            edited: !!message.editedAt,
+            hasQuote: !!quote,
+            quoteId: quote && quote !== "not-found" ? quote.id : "",
+            quoteSender: !quote || quote === "not-found" ? ""
+                         : quote.senderIdentity === ownIdentity ? qsTr("You")
+                         : quote.senderName || quote.senderIdentity,
+            quoteText: !quote ? "" : quote === "not-found" ? qsTr("This message could not be found")
+                                                           : previewText(quote.type, quote.text)
         }
         for (var i = messages.count - 1; i >= 0; i--) {
             if (messages.get(i).id === item.id) {
@@ -113,7 +219,7 @@ Page {
             top: parent.top
             left: parent.left
             right: parent.right
-            bottom: input.top
+            bottom: quoteBar.top
         }
         clip: true
         model: messages
@@ -128,8 +234,16 @@ Page {
             readonly property string saveName: model.fileName !== "" ? model.fileName
                                               : model.id + "." + (model.mediaType.split("/")[1] || "bin")
 
+            // For the reaction buttons, which sit in a Repeater with its own `model`.
+            readonly property string msgId: model.id
+            readonly property string reactions: model.reactionsJson
+            readonly property string reactMode: model.canReact
+            readonly property var reactionGroups: JSON.parse(model.reactionsJson)
+
             contentHeight: bubble.height + Theme.paddingMedium
-            menu: model.type === "file" || item.isVisual ? saveMenu : null
+            readonly property bool canSave: model.type === "file" || isVisual || model.type === "audio"
+            menu: model.type !== "deleted" && (model.canReact !== "none" || model.canQuote || model.text !== "" || canSave)
+                  ? messageMenu : null
             onClicked: {
                 if (model.type === "image") {
                     pageStack.push(Qt.resolvedUrl("ViewImagePage.qml"), {conversationId: page.conversationId,
@@ -146,9 +260,60 @@ Page {
             }
 
             Component {
-                id: saveMenu
+                id: messageMenu
                 ContextMenu {
+                    id: contextMenu
+
+                    // Desktop's quick reactions, cut to 👍 👎 (docs/messaging.md); More… only where any emoji works.
+                    Row {
+                        visible: model.canReact !== "none"
+                        x: Theme.horizontalPageMargin
+                        height: Theme.itemSizeSmall
+
+                        Repeater {
+                            model: ["👍", "👎"]
+                            BackgroundItem {
+                                width: Theme.itemSizeMedium
+                                height: parent.height
+                                highlighted: down || page.ownReactions(item.reactions).indexOf(modelData) >= 0
+                                onClicked: {
+                                    page.react(item.msgId, modelData, item.reactions)
+                                    contextMenu.close()
+                                }
+
+                                Label {
+                                    anchors.centerIn: parent
+                                    font.pixelSize: Theme.fontSizeLarge
+                                    text: modelData
+                                }
+                            }
+                        }
+                        IconButton {
+                            visible: item.reactMode === "emoji"
+                            height: parent.height
+                            icon.source: "image://theme/icon-m-add"
+                            onClicked: {
+                                contextMenu.close()
+                                pageStack.push(Qt.resolvedUrl("ReactionPage.qml"), {
+                                    conversationId: page.conversationId, messageId: item.msgId,
+                                    ownReactions: page.ownReactions(item.reactions)})
+                            }
+                        }
+                    }
                     MenuItem {
+                        visible: model.canQuote
+                        text: qsTr("Quote")
+                        onClicked: page.startQuote(model.id, model.senderName,
+                                                   page.previewText(model.type, model.hasLocation ? model.locationLabel
+                                                                                                  : model.text))
+                    }
+                    MenuItem {
+                        visible: model.text !== ""
+                        text: qsTr("Copy")
+                        onClicked: Clipboard.text = model.text
+                    }
+                    MenuItem {
+                        visible: item.canSave
                         text: qsTr("Save to Downloads")
                         onClicked: media.save(page.conversationId, model.id, item.saveName, false)
                     }
@@ -158,7 +323,54 @@ Page {
             Column {
                 id: bubble
                 x: model.outbound ? parent.width - width - Theme.horizontalPageMargin : Theme.horizontalPageMargin
-                width: attachment.item ? attachment.width : Math.min(body.implicitWidth, page.width * 0.75)
+                width: attachment.item ? attachment.width
+                                       : Math.min(Math.max(body.implicitWidth, quote.implicitWidth, reactionRow.implicitWidth),
+                                                  page.width * 0.75)
+
+                // The quoted message (Whisperfish: QuotedMessagePreview.qml); tapping it shows it in the list.
+                BackgroundItem {
+                    id: quote
+                    visible: model.hasQuote
+                    width: parent.width
+                    height: visible ? quoteColumn.height + Theme.paddingSmall : 0
+                    implicitWidth: visible ? Math.max(quoteSenderLabel.implicitWidth, quoteTextLabel.implicitWidth)
+                                             + 2 * Theme.paddingMedium : 0
+                    enabled: model.quoteId !== ""
+                    onClicked: page.jumpTo(model.quoteId)
+
+                    Rectangle {
+                        width: Theme.paddingSmall / 2
+                        height: quoteColumn.height
+                        color: Theme.secondaryHighlightColor
+                    }
+                    Column {
+                        id: quoteColumn
+                        x: Theme.paddingMedium
+                        width: parent.width - x
+
+                        Label {
+                            id: quoteSenderLabel
+                            width: parent.width
+                            visible: text !== ""
+                            truncationMode: TruncationMode.Fade
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            font.bold: true
+                            color: Theme.secondaryHighlightColor
+                            text: model.quoteSender
+                        }
+                        Label {
+                            id: quoteTextLabel
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            font.italic: model.quoteId === ""
+                            color: Theme.secondaryColor
+                            text: model.quoteText
+                        }
+                    }
+                }
 
                 Loader {
                     id: attachment
@@ -179,12 +391,50 @@ Page {
                     font.italic: model.type === "deleted"
                     text: model.type === "deleted" ? qsTr("Message deleted") : model.text
                 }
+                // Reactions grouped by emoji, own ones highlighted; tapping one adds or withdraws your own.
+                Flow {
+                    id: reactionRow
+                    visible: item.reactionGroups.length > 0
+                    width: parent.width
+                    layoutDirection: model.outbound ? Qt.RightToLeft : Qt.LeftToRight
+                    spacing: Theme.paddingSmall
+                    // Flow has no useful implicitWidth: the sum of its chips.
+                    implicitWidth: {
+                        var sum = 0
+                        for (var i = 0; i < reactionRepeater.count; i++) {
+                            var chip = reactionRepeater.itemAt(i)
+                            sum += (chip ? chip.width : 0) + spacing
+                        }
+                        return sum
+                    }
+
+                    Repeater {
+                        id: reactionRepeater
+                        model: item.reactionGroups
+                        BackgroundItem {
+                            width: chipLabel.implicitWidth + 2 * Theme.paddingSmall
+                            height: chipLabel.implicitHeight + Theme.paddingSmall
+                            enabled: item.reactMode !== "none"
+                            highlighted: down || modelData.own
+                            onClicked: page.react(item.msgId, modelData.emoji, item.reactions)
+
+                            Label {
+                                id: chipLabel
+                                anchors.centerIn: parent
+                                font.pixelSize: Theme.fontSizeSmall
+                                text: modelData.emoji + (modelData.count > 1 ? " " + modelData.count : "")
+                            }
+                        }
+                    }
+                }
+
                 Label {
                     width: parent.width
                     horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryColor
                     text: Format.formatDate(new Date(model.createdAt), Formatter.TimeValue)
+                          + (model.edited ? " · " + qsTr("edited") : "")
                           + (model.status ? " · " + model.status : "")
                 }
             }
@@ -390,6 +640,55 @@ Page {
         VerticalScrollDecorator {}
     }
 
+    // The message being quoted, above the text field (Desktop's compose bar quote).
+    Item {
+        id: quoteBar
+        anchors.bottom: input.top
+        width: parent.width
+        height: page.quoteId !== "" ? quoteBarColumn.height + Theme.paddingMedium : 0
+        visible: page.quoteId !== ""
+        clip: true
+
+        Rectangle {
+            x: Theme.horizontalPageMargin
+            width: Theme.paddingSmall / 2
+            height: quoteBarColumn.height
+            color: Theme.highlightColor
+        }
+        Column {
+            id: quoteBarColumn
+            x: Theme.horizontalPageMargin + Theme.paddingMedium
+            width: parent.width - x - cancelQuote.width
+
+            Label {
+                width: parent.width
+                truncationMode: TruncationMode.Fade
+                font.pixelSize: Theme.fontSizeExtraSmall
+                font.bold: true
+                color: Theme.highlightColor
+                text: page.quoteSender
+            }
+            Label {
+                width: parent.width
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: page.quoteText
+            }
+        }
+        IconButton {
+            id: cancelQuote
+            anchors {
+                right: parent.right
+                verticalCenter: quoteBarColumn.verticalCenter
+            }
+            icon.source: "image://theme/icon-m-clear"
+            onClicked: page.clearQuote()
+        }
+    }
+
     TextField {
         id: input
         anchors.bottom: parent.bottom
@@ -400,11 +699,20 @@ Page {
         EnterKey.iconSource: "image://theme/icon-m-enter-accept"
         EnterKey.onClicked: {
             var message = text
+            var params = {conversationId: page.conversationId, text: message}
+            var quote = {id: page.quoteId, sender: page.quoteSender, text: page.quoteText}
+            if (quote.id !== "") {
+                params.quotedMessageId = quote.id
+            }
             text = ""
-            rpc.call("messages.sendText", {conversationId: page.conversationId, text: message}, function (error) {
+            page.clearQuote()
+            rpc.call("messages.sendText", params, function (error) {
                 if (error) {
                     input.text = message
-                    console.warn("messages.sendText failed:", error.message)
+                    if (quote.id !== "") {
+                        page.startQuote(quote.id, quote.sender, quote.text)
+                    }
+                    Notices.show(error.message, Notice.Short)
                 }
             })
         }

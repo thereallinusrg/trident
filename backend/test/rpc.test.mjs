@@ -90,6 +90,8 @@ test('methods that need a ready backend are refused while unlinked', async () =>
         ['conversations.list', undefined],
         ['unlock', {password: 'x'}],
         ['messages.sendText', {conversationId: '1', text: 'x'}],
+        ['messages.sendText', {conversationId: '1', text: 'x', quotedMessageId: '2'}],
+        ['messages.react', {conversationId: '1', messageId: '2', emoji: '👍'}],
         ['conversations.open', {conversationId: '1'}],
         ['conversations.markRead', {conversationId: '1'}],
         ['contacts.list', undefined],

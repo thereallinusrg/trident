@@ -33,9 +33,16 @@ import type {Logger, LoggerFactory} from '~/common/logging';
 import type {Conversation} from '~/common/model';
 import type {RemoteModelStore} from '~/common/model/utils/model-store';
 import type {DbConversationUid} from '~/common/db';
-import {isDeviceName, isIdentityString, type MessageId} from '~/common/network/types';
+import {
+    ensureEmojiReaction,
+    FEATURE_MASK_FLAG,
+    isDeviceName,
+    isIdentityString,
+    type MessageId,
+} from '~/common/network/types';
 import {randomMessageId} from '~/common/network/protocol/utils';
 import type {RemoteProxy} from '~/common/utils/endpoint';
+import {isSingleUnicodeEmoji} from '~/common/utils/emoji';
 import type {FileBytesAndMediaType} from '~/common/utils/file';
 import type {ReadableStore} from '~/common/utils/store';
 import {WritableStore} from '~/common/utils/store';
@@ -53,14 +60,17 @@ import {
     type Location,
     type MediaPart,
     type Message as MessageDto,
+    type MessageActions,
     type Notifications,
     type Profile,
     type Qr,
+    type Quote,
     type State,
 } from '../../rpc-schema/v1';
 import {WorkerEndpoint} from '../host/worker-endpoint';
 
 import type {CachedMedia, MediaCache} from './media-cache';
+import {canQuote, reactionAction, reactMode, type ReceiverState} from './message-rules';
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createStubServices} from './stub-services';
 
@@ -72,6 +82,18 @@ type LastMessageStore = Awaited<
     ReturnType<ReturnType<ConversationStore['get']>['controller']['lastMessageStore']>
 >;
 type MessageStore = NonNullable<ReturnType<LastMessageStore['get']>>;
+type ConversationViewModelStore = NonNullable<
+    Awaited<ReturnType<BackendController['viewModel']['conversation']>>
+>['viewModelStore'];
+
+/** What `can` is computed from: upstream's conversation view model (Desktop's UI reads the same). */
+interface ConversationContext {
+    readonly receiver: ReceiverState;
+    readonly emojiReactions: boolean;
+}
+
+/** Desktop shortens quotes to 250 characters (RegularMessage.svelte, getTextContent). */
+const MAX_QUOTE_LENGTH = 250;
 
 const CONNECTION_STATE_NAMES: Record<ConnectionState, ConnectionStateName> = {
     [ConnectionState.CONNECTING]: 'connecting',
@@ -113,7 +135,17 @@ const contactName = v
     .optional();
 const ADD_CONTACT_PARAMS = v.object({identity: v.string(), firstName: contactName, lastName: contactName});
 const RENAME_DEVICE_PARAMS = v.object({name: v.string()});
-const SEND_TEXT_PARAMS = v.object({conversationId: v.string(), text: v.string()});
+const SEND_TEXT_PARAMS = v.object({
+    conversationId: v.string(),
+    text: v.string(),
+    quotedMessageId: v.string().optional(),
+});
+const REACT_PARAMS = v.object({
+    conversationId: v.string(),
+    messageId: v.string(),
+    emoji: v.string(),
+    withdraw: v.boolean().optional(),
+});
 const CONVERSATION_PARAMS = v.object({conversationId: v.string()});
 const MEDIA_PARAMS = v.object({
     conversationId: v.string(),
@@ -142,6 +174,23 @@ interface FileMessageController {
     readonly thumbnailBlob: () => Promise<FileBytesAndMediaType | undefined>;
 }
 
+/** The parts of a message view the bridge reads for reactions, quotes and edits (deleted messages lack them). */
+interface CommonMessageView {
+    readonly reactions?: readonly {readonly reaction: string; readonly senderIdentity: string; readonly reactionAt: Date}[];
+    readonly history?: readonly {readonly editedAt: Date; readonly text: string}[];
+    readonly lastEditedAt?: Date;
+    readonly quotedMessageId?: MessageId;
+}
+
+/** Reaction methods of a non-deleted message's controller, as the endpoint delivers them. */
+interface ReactionController {
+    readonly addReaction: {readonly fromLocal: (reaction: string, reactedAt: Date) => Promise<void>};
+    readonly withdrawReaction: {
+        readonly fromLocal: (reaction: string) => Promise<void>;
+        readonly direct: (reaction: string, sender: string) => Promise<void>;
+    };
+}
+
 function fileInfo(view: FileMessageView): FileInfo {
     return {
         mediaType: view.mediaType,
@@ -168,6 +217,49 @@ function parseLocation(text: string): Location | undefined {
     const [, label = '', lat = '', lon = ''] = match;
     // Without a name or address, upstream puts the coordinates in the label.
     return {lat: Number(lat), lon: Number(lon), ...(label !== `${lat},${lon}` ? {label} : {})};
+}
+
+/** `can` inputs from upstream's conversation view model; `undefined` once the conversation is gone. */
+function conversationContext(
+    viewModel: ReturnType<ConversationViewModelStore['get']>,
+): ConversationContext | undefined {
+    if (viewModel === undefined) {
+        return undefined;
+    }
+    const {receiver} = viewModel;
+    let state: ReceiverState;
+    switch (receiver.type) {
+        case 'contact':
+            state = {type: 'contact', isDisabled: receiver.isDisabled, isBlocked: receiver.isBlocked};
+            break;
+        case 'group':
+            state = {type: 'group', isDisabled: receiver.isDisabled, isLeft: receiver.isLeft};
+            break;
+        default:
+            state = {type: 'distribution-list'};
+            break;
+    }
+    return {
+        receiver: state,
+        emojiReactions: viewModel.supportedFeatures.get(FEATURE_MASK_FLAG.EMOJI_REACTION_SUPPORT)?.supported ?? false,
+    };
+}
+
+function messageActions(
+    context: ConversationContext,
+    direction: 'inbound' | 'outbound',
+    deleted: boolean,
+): MessageActions {
+    return {
+        react: reactMode(context.receiver, direction, context.emojiReactions, deleted),
+        quote: canQuote(context.receiver, deleted),
+    };
+}
+
+/** At most `max` characters (code points, so emojis aren't cut in half). */
+function shorten(text: string, max: number): string {
+    const chars = [...text];
+    return chars.length <= max ? text : chars.slice(0, max).join('');
 }
 
 function parseParams<T>(schema: v.Type<T>, params: unknown): T {
@@ -226,6 +318,12 @@ function onChange<T>(
     });
 }
 
+interface OpenConversation {
+    count: number;
+    release?: () => void;
+    viewModel?: ConversationViewModelStore;
+}
+
 export class BridgeSession {
     private _state: BridgeState = 'locked';
     private _identity: string | undefined;
@@ -248,8 +346,11 @@ export class BridgeSession {
      * subscriptions) once this thread garbage-collects it, so the bridge must hold on to them.
      */
     private readonly _retained: unknown[] = [];
-    /** Conversations opened with `conversations.open`: how often, and how to stop watching their messages. */
-    private readonly _open = new Map<string, {count: number; release?: () => void}>();
+    /**
+     * Conversations opened with `conversations.open`: how often, how to stop watching their messages, and their
+     * view model (kept up to date by the endpoint while held).
+     */
+    private readonly _open = new Map<string, OpenConversation>();
 
     public constructor(
         private readonly _appPath: string,
@@ -282,6 +383,7 @@ export class BridgeSession {
             'messages.page': async (params) => await this._pageMessages(parseParams(PAGE_PARAMS, params)),
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
+            'messages.react': async (params) => await this._react(parseParams(REACT_PARAMS, params)),
             'media.fetch': async (params) => await this._fetchMedia(parseParams(MEDIA_PARAMS, params)),
         };
     }
@@ -521,7 +623,7 @@ export class BridgeSession {
                 if (message === undefined) {
                     return;
                 }
-                void this._messageDto(message, id).then(
+                void this._messageDto(message, id, conversation).then(
                     (dto) => this._notify('messages.events', {message: dto}),
                     (error: unknown) => this._log.error('Message update failed:', error),
                 );
@@ -557,23 +659,33 @@ export class BridgeSession {
             ...(receiver.type === ReceiverType.CONTACT ? {identity: receiver.view.identity} : {}),
             unreadCount: view.unreadMessageCount,
             ...(view.lastUpdate !== undefined ? {lastUpdate: view.lastUpdate.toISOString()} : {}),
-            ...(lastMessage !== undefined ? {lastMessage: await this._messageDto(lastMessage, id)} : {}),
+            ...(lastMessage !== undefined ? {lastMessage: await this._messageDto(lastMessage, id, conversation)} : {}),
         };
     }
 
-    private async _messageDto(store: MessageStore, conversationId: string): Promise<MessageDto> {
+    /**
+     * `context` defaults to the open conversation's (see `conversations.open`), so that every event about a message
+     * of an open conversation carries `can`.
+     */
+    private async _messageDto(
+        store: MessageStore,
+        conversationId: string,
+        conversation: ConversationStore,
+        context: ConversationContext | undefined = this._openContext(conversationId),
+    ): Promise<MessageDto> {
         const message = store.get();
         const {view} = message;
+        const common = view as CommonMessageView;
         const text = 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
         const location = message.type === 'text' && text !== undefined ? parseLocation(text) : undefined;
         let directional: Partial<MessageDto>;
         if (message.ctx === MessageDirection.INBOUND) {
-            // Only inbound controllers have `sender()`; `ctx` does not narrow the remote controller type.
-            const controller = message.controller as unknown as {
-                sender: () => Promise<{get: () => {view: {identity: string}}}>;
+            const sender = await this._sender(store);
+            directional = {
+                direction: 'inbound',
+                senderIdentity: sender.identity,
+                ...(sender.name !== undefined ? {senderName: sender.name} : {}),
             };
-            const sender = (await controller.sender()).get();
-            directional = {direction: 'inbound', senderIdentity: sender.view.identity};
         } else {
             const status =
                 view.readAt !== undefined
@@ -585,6 +697,9 @@ export class BridgeSession {
                         : 'pending';
             directional = {direction: 'outbound', status};
         }
+        const quote =
+            common.quotedMessageId !== undefined ? await this._quoteDto(conversation, common.quotedMessageId) : undefined;
+        const direction = message.ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound';
         return {
             id: String(view.id),
             conversationId,
@@ -594,7 +709,91 @@ export class BridgeSession {
             ...directional,
             ...(FILE_MESSAGE_TYPES.has(message.type) ? {file: fileInfo(view as unknown as FileMessageView)} : {}),
             ...(location !== undefined ? {location} : {}),
+            reactions: (common.reactions ?? []).map((reaction) => ({
+                emoji: reaction.reaction,
+                senderIdentity: reaction.senderIdentity,
+                at: reaction.reactionAt.toISOString(),
+            })),
+            ...(quote !== undefined ? {quote} : {}),
+            ...(common.lastEditedAt !== undefined
+                ? {
+                      editedAt: common.lastEditedAt.toISOString(),
+                      history: (common.history ?? []).map((entry) => ({
+                          editedAt: entry.editedAt.toISOString(),
+                          text: entry.text,
+                      })),
+                  }
+                : {}),
+            ...(context !== undefined ? {can: messageActions(context, direction, message.type === 'deleted')} : {}),
         } as MessageDto;
+    }
+
+    /** The sender of a message: the contact for inbound messages, the user for outbound ones (no name). */
+    private async _sender(store: MessageStore): Promise<{identity: string; name?: string}> {
+        const message = store.get();
+        if (message.ctx !== MessageDirection.INBOUND) {
+            return {identity: this._identity!};
+        }
+        // Only inbound controllers have `sender()`; `ctx` does not narrow the remote controller type.
+        const controller = message.controller as unknown as {
+            sender: () => Promise<{get: () => {view: {identity: string; displayName: string}}}>;
+        };
+        const {view} = (await controller.sender()).get();
+        return {identity: view.identity, name: view.displayName};
+    }
+
+    /** Like upstream's getMessageQuote (`ud/common/viewmodel/conversation/main/message/regular-message/store`). */
+    private async _quoteDto(conversation: ConversationStore, quotedMessageId: MessageId): Promise<Quote | 'not-found'> {
+        const store = await conversation.get().controller.getMessage(quotedMessageId);
+        if (store === undefined) {
+            return 'not-found';
+        }
+        const {type, view} = store.get();
+        const text =
+            type === 'deleted' ? undefined : 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
+        const sender = await this._sender(store);
+        return {
+            id: String(view.id),
+            type,
+            senderIdentity: sender.identity,
+            ...(sender.name !== undefined ? {senderName: sender.name} : {}),
+            ...(text !== undefined ? {text: shorten(text, MAX_QUOTE_LENGTH)} : {}),
+        };
+    }
+
+    private _openContext(conversationId: string): ConversationContext | undefined {
+        const viewModel = this._open.get(conversationId)?.viewModel;
+        return viewModel === undefined ? undefined : conversationContext(viewModel.get());
+    }
+
+    /** Desktop's conversation view model; the worker caches it per conversation. */
+    private async _conversationViewModel(conversation: ConversationStore): Promise<ConversationViewModelStore> {
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const lookup = await conversation.get().controller.receiverLookup;
+        const bundle = await this._readyBackend().viewModel.conversation(lookup);
+        if (bundle === undefined) {
+            throw new RpcError(ErrorCode.NOT_FOUND, 'The conversation is gone');
+        }
+        return bundle.viewModelStore;
+    }
+
+    private async _context(conversationId: string, conversation: ConversationStore): Promise<ConversationContext> {
+        const context =
+            this._openContext(conversationId) ??
+            conversationContext((await this._conversationViewModel(conversation)).get());
+        if (context === undefined) {
+            throw new RpcError(ErrorCode.NOT_FOUND, `The conversation is gone: ${conversationId}`);
+        }
+        return context;
+    }
+
+    private async _getMessage(conversation: ConversationStore, messageId: string): Promise<MessageStore> {
+        const id = parseId(messageId, 'messageId') as MessageId;
+        const store = await conversation.get().controller.getMessage(id);
+        if (store === undefined) {
+            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${messageId}`);
+        }
+        return store;
     }
 
     private async _listConversations(): Promise<ConversationDto[]> {
@@ -719,7 +918,10 @@ export class BridgeSession {
             }
         }
         const page = all.slice(Math.max(0, end - limit), end);
-        return await Promise.all(page.map(async ({store}) => await this._messageDto(store, params.conversationId)));
+        const context = await this._context(params.conversationId, conversation);
+        return await Promise.all(
+            page.map(async ({store}) => await this._messageDto(store, params.conversationId, conversation, context)),
+        );
     }
 
     /** Push `messages.events` for every message of the conversation, not just its last one. */
@@ -729,10 +931,13 @@ export class BridgeSession {
             open.count++;
             return {};
         }
-        const entry: {count: number; release?: () => void} = {count: 1};
+        const entry: OpenConversation = {count: 1};
         this._open.set(conversationId, entry);
         try {
             const conversation = await this._getConversation(conversationId);
+            // Held while open, so `can` follows changes (e.g. a contact gets blocked).
+            entry.viewModel = await this._conversationViewModel(conversation);
+            const unsubscribeViewModel = entry.viewModel.subscribe(() => undefined) as () => void;
             const messages = await conversation.get().controller.getAllMessages();
             const watched = new Map<MessageStore, () => void>();
             const unsubscribeSet = messages.subscribe((set) => {
@@ -742,7 +947,7 @@ export class BridgeSession {
                             store,
                             // The value isn't used; the union of store types defeats inference.
                             onChange(store as {subscribe: (subscriber: (value: unknown) => void) => unknown}, () =>
-                                void this._messageDto(store, conversationId).then(
+                                void this._messageDto(store, conversationId, conversation).then(
                                     (dto) => this._notify('messages.events', {message: dto}),
                                     (error: unknown) => this._log.error('Message update failed:', error),
                                 ),
@@ -752,6 +957,7 @@ export class BridgeSession {
                 }
             }) as () => void;
             entry.release = () => {
+                unsubscribeViewModel();
                 unsubscribeSet();
                 for (const unsubscribe of watched.values()) {
                     unsubscribe();
@@ -777,7 +983,7 @@ export class BridgeSession {
         return {};
     }
 
-    private _release(conversationId: string, entry: {release?: () => void}): void {
+    private _release(conversationId: string, entry: OpenConversation): void {
         this._open.delete(conversationId);
         entry.release?.();
     }
@@ -795,12 +1001,7 @@ export class BridgeSession {
         part: MediaPart;
     }): Promise<CachedMedia> {
         const conversation = await this._getConversation(params.conversationId);
-        const id = parseId(params.messageId, 'messageId') as MessageId;
-        const store = await conversation.get().controller.getMessage(id);
-        if (store === undefined) {
-            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${params.messageId}`);
-        }
-        const message = store.get();
+        const message = (await this._getMessage(conversation, params.messageId)).get();
         if (!FILE_MESSAGE_TYPES.has(message.type)) {
             throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, `Not a file message: ${params.messageId}`);
         }
@@ -819,11 +1020,24 @@ export class BridgeSession {
         });
     }
 
-    private async _sendText(params: {conversationId: string; text: string}): Promise<{messageId: string}> {
+    private async _sendText(params: {
+        conversationId: string;
+        text: string;
+        quotedMessageId?: string;
+    }): Promise<{messageId: string}> {
         if (params.text.trim() === '') {
             throw new RpcError(ErrorCode.INVALID_PARAMS, 'Empty text');
         }
         const conversation = await this._getConversation(params.conversationId);
+        let quotedMessageId: MessageId | undefined;
+        if (params.quotedMessageId !== undefined) {
+            const quoted = (await this._getMessage(conversation, params.quotedMessageId)).get();
+            const context = await this._context(params.conversationId, conversation);
+            if (!canQuote(context.receiver, quoted.type === 'deleted')) {
+                throw new RpcError(ErrorCode.NOT_ALLOWED, 'This message can not be quoted');
+            }
+            quotedMessageId = quoted.view.id;
+        }
         const id: MessageId = randomMessageId({randomBytes: (buffer) => crypto.getRandomValues(buffer)});
         await conversation.get().controller.addMessage.fromLocal({
             direction: MessageDirection.OUTBOUND,
@@ -831,7 +1045,47 @@ export class BridgeSession {
             createdAt: new Date(),
             type: 'text',
             text: params.text,
+            ...(quotedMessageId !== undefined ? {quotedMessageId} : {}),
         });
         return {messageId: String(id)};
+    }
+
+    /**
+     * Like Desktop's reaction handling (MessageList.svelte, validateAndApplyLegacyOrEmojiReaction, and
+     * ConversationRegularMessageViewModelController): emoji reactions, or 👍/👎 as agree/disagree.
+     */
+    private async _react(params: {
+        conversationId: string;
+        messageId: string;
+        emoji: string;
+        withdraw?: boolean;
+    }): Promise<object> {
+        if (!isSingleUnicodeEmoji(params.emoji)) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, `Not a single emoji: ${params.emoji}`);
+        }
+        const conversation = await this._getConversation(params.conversationId);
+        const message = (await this._getMessage(conversation, params.messageId)).get();
+        const context = await this._context(params.conversationId, conversation);
+        const direction = message.ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound';
+        const mode = reactMode(context.receiver, direction, context.emojiReactions, message.type === 'deleted');
+        const action = reactionAction(mode, params.emoji, params.withdraw ?? false);
+        const controller = message.controller as unknown as ReactionController;
+        switch (action.type) {
+            case 'refused':
+                throw new RpcError(ErrorCode.NOT_ALLOWED, action.reason);
+            case 'add':
+                await controller.addReaction.fromLocal(ensureEmojiReaction(action.emoji), new Date());
+                break;
+            case 'withdraw':
+                await controller.withdrawReaction.fromLocal(ensureEmojiReaction(action.emoji));
+                break;
+            case 'legacy':
+                await controller.withdrawReaction.direct(ensureEmojiReaction(action.opposite), this._identity!);
+                await controller.addReaction.fromLocal(ensureEmojiReaction(action.emoji), new Date());
+                break;
+            default:
+                break;
+        }
+        return {};
     }
 }

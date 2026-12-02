@@ -44,10 +44,47 @@ export interface Message {
     readonly type: string;
     readonly text?: string;
     readonly senderIdentity?: string;
+    /** Inbound messages: the sender's display name. */
+    readonly senderName?: string;
     readonly createdAt: string;
     readonly status?: 'pending' | 'sent' | 'delivered' | 'read';
     readonly file?: FileInfo;
     readonly location?: Location;
+    /** Oldest first. */
+    readonly reactions: readonly Reaction[];
+    /** The message this one quotes; `'not-found'` if it isn't on this device. */
+    readonly quote?: Quote | 'not-found';
+    /** Set once the message was edited; `history` holds the earlier texts, oldest first. */
+    readonly editedAt?: string;
+    readonly history?: readonly {readonly editedAt: string; readonly text: string}[];
+    /** What the user may do with the message. Only on `messages.page` results and on `messages.events` of open
+     *  conversations (`conversations.open`). */
+    readonly can?: MessageActions;
+}
+
+export interface Reaction {
+    /** Usually a single emoji; may be one this device doesn't know. */
+    readonly emoji: string;
+    readonly senderIdentity: string;
+    readonly at: string;
+}
+
+export interface Quote {
+    readonly id: string;
+    /** The quoted message's type, `deleted` if it was deleted for everyone. */
+    readonly type: string;
+    readonly senderIdentity: string;
+    /** The sender's display name; absent for the user's own messages. */
+    readonly senderName?: string;
+    /** Text or caption, at most 250 characters. */
+    readonly text?: string;
+}
+
+export interface MessageActions {
+    /** `emoji`: any single emoji, own reactions can be withdrawn. `legacy`: only 👍/👎, no withdrawing (the
+     *  recipient's app is too old). `none`: no reactions. */
+    readonly react: 'emoji' | 'legacy' | 'none';
+    readonly quote: boolean;
 }
 
 /** A received location. Upstream turns location messages into text (`text` keeps it); this is parsed from that. */
@@ -127,8 +164,17 @@ export interface Methods {
         result: readonly Message[];
     };
     readonly 'messages.sendText': {
-        params: {readonly conversationId: string; readonly text: string};
+        params: {readonly conversationId: string; readonly text: string; readonly quotedMessageId?: string};
         result: {readonly messageId: string};
+    };
+    readonly 'messages.react': {
+        params: {
+            readonly conversationId: string;
+            readonly messageId: string;
+            readonly emoji: string;
+            readonly withdraw?: boolean;
+        };
+        result: object;
     };
     readonly 'media.fetch': {
         params: {readonly conversationId: string; readonly messageId: string; readonly part: MediaPart};
@@ -153,4 +199,5 @@ export const ErrorCode = {
     NOT_FOUND: -32002,
     BACKEND_ERROR: -32003,
     MEDIA_UNAVAILABLE: -32004,
+    NOT_ALLOWED: -32005,
 } as const;

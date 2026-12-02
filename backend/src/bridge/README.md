@@ -17,6 +17,7 @@ node tools/rpc-client.mjs <socket> linking.start
 node tools/rpc-client.mjs <socket> unlock '{"password":"…"}'
 node tools/rpc-client.mjs <socket> conversations.list
 node tools/rpc-client.mjs <socket> messages.sendText '{"conversationId":"1","text":"Hi"}'
+node tools/rpc-client.mjs <socket> messages.react '{"conversationId":"1","messageId":"…","emoji":"👍"}'
 ```
 
 Two things to know about upstream's endpoint layer:

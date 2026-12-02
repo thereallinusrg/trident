@@ -255,8 +255,16 @@ All with zero upstream patches. Notifications and background operation (#30) com
 
 **C. Reactions, quotes, edits, deletes**
 
+Message actions are the priority (2026-12-02): React, Quote, Copy first, then Forward (35), Edit/Delete, Details. The
+bridge sends `can` per message; the rules copied from upstream's UI are in `backend/src/bridge/message-rules.ts`.
+
 20. **Reactions** (👍 👎 + "More…", legacy rule). *Accept:* ⏸ react/withdraw both ways; 👍 to an old client arrives as ack.
-21. **Quotes and reply.** *Accept:* ⏸ replies show as quotes in both directions.
+21. **Quotes and reply.** Desktop calls it "Quote"; there is no separate reply. *Accept:* ⏸ replies show as quotes in
+    both directions.
+35. **Forward** (pulled forward from "Later", 2026-12-02): `messages.forward {conversationId, messageId,
+    toConversationIds}` over the receiver list's `forwardMessage`, and a conversation picker page. Desktop's rule:
+    not polls, not deleted, files only once synced. *Accept:* ⏸ a text and a photo forwarded from the Jolla arrive in
+    another chat on the phone.
 22. **Edit and delete** (remorse, 6-hour rule). *Accept:* ⏸ edit and delete-for-everyone reach the phone; the
     6-hour rule is unit-tested with a mocked clock.
 23. **Message details page.** *Accept:* timestamps, edit history, reactions with names.
