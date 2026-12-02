@@ -17,6 +17,7 @@ Whisperfish (`github.com/whisperfish/whisperfish`, `main`) is the reference for 
 | Whisperfish QML | May be copied and adapted (AGPL-3.0-or-later files). Keep their `SPDX-FileCopyrightText` lines, mark the file `AGPL-3.0-or-later` and modified, credit them in About. |
 | Relink keeping messages | Not now. "Remove this device" (unlink) is enough. |
 | Add contact by QR | Later (#39). |
+| Message actions (2026-12-02) | First priority: React, Quote, Copy; then Forward (moved up from "Later"), Edit/Delete, Details. |
 
 ## Findings that shape the work
 
@@ -87,7 +88,7 @@ image, text selection.
 | Chat list pull-down | New chat (contact picker), New contact by ID, New group, Contacts, Settings | Search, archived chats |
 | Chat list item ContextMenu | Pin/unpin, empty chat, delete chat, delete left group | Archive |
 | Conversation | details as attached page, attach buttons, create poll, empty chat, pin | — |
-| Message ContextMenu | React, Reply, Copy text, Edit, Delete, Details, Save | Forward, copy link |
+| Message ContextMenu | React, Quote, Copy text, Forward, Edit, Delete, Details, Save | copy link |
 | Contact details | ID, name, verification (read-only) | edit names, per-contact receipts/typing, block, notifications |
 | Group details | members, rename, edit members, remove member, leave, dissolve, delete | group picture |
 | Settings | Profile (ID), Media (auto-download), Security (change password + Secrets copy, forget saved password), Devices (**Remove this device**), About (version, licenses, source link, credits) | nickname, profile picture, privacy settings, device name, logs |

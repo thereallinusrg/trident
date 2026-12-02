@@ -8,7 +8,7 @@
         "build": "cd ../desktop && vite build -m production -c ../trident-backend/vite.config.ts",
         "lint:tsc": "tsc --noEmit -p tsconfig.json",
         "start": "node dist/index.cjs",
-        "test": "node --test test/*.test.mjs"
+        "test": "node --experimental-strip-types --test test/*.test.mjs"
     },
     "dependencies": {
         "@badrap/valita": "catalog:",
