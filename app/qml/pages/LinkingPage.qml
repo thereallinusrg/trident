@@ -7,7 +7,6 @@ import "../components"
 Page {
     readonly property var linking: window.linking
     readonly property string step: linking.state || ""
-    property string callError
 
     SilicaFlickable {
         anchors.fill: parent
@@ -100,18 +99,16 @@ Page {
                 visible: step === "waiting-for-password"
                 enabled: password.text !== "" && repeat.text === password.text
                 text: qsTr("Set password")
-                onClicked: window.unlock(password.text, remember.checked, false, function (error) {
-                    callError = error ? error.message : ""
-                })
+                onClicked: window.unlock(password.text, remember.checked, false)
             }
 
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
-                visible: callError !== ""
+                visible: window.unlockError !== ""
                 wrapMode: Text.Wrap
                 color: Theme.errorColor
-                text: callError
+                text: window.unlockError
             }
         }
     }

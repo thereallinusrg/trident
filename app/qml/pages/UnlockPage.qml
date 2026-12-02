@@ -4,23 +4,11 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 
 Page {
-    property bool busy
+    readonly property bool busy: window.unlocking
 
-    Component.onCompleted: {
-        if (window.autoUnlockTried) {
-            return
-        }
-        window.autoUnlockTried = true
-        busy = true
-        passwordStore.load(function (saved) {
-            if (saved === "") {
-                busy = false
-                return
-            }
-            window.unlock(saved, false, true, function () {
-                busy = false
-            })
-        })
+    Connections {
+        target: window
+        onUnlockFailed: password.text = ""
     }
 
     SilicaFlickable {
@@ -57,15 +45,7 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 enabled: password.text !== "" && !busy
                 text: qsTr("Unlock")
-                onClicked: {
-                    busy = true
-                    window.unlock(password.text, remember.checked, false, function (error) {
-                        busy = false
-                        if (error) {
-                            password.text = ""
-                        }
-                    })
-                }
+                onClicked: window.unlock(password.text, remember.checked, false)
             }
 
             BusyIndicator {

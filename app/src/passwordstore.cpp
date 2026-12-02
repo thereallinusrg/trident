@@ -15,7 +15,8 @@ using namespace Sailfish::Secrets;
 
 namespace {
 
-// A standalone secret, readable only by this app once the phone has been unlocked after boot.
+// A standalone secret, readable only by this app once the phone has been unlocked after boot. Requests never ask
+// for interaction: the device lock already unlocks it, and if not, the user types the password instead.
 Secret::Identifier passwordId()
 {
     return Secret::Identifier(QStringLiteral("password"), QString(), SecretManager::DefaultStoragePluginName);
@@ -51,21 +52,24 @@ bool PasswordStore::isSaved() const
     return m_saved;
 }
 
-void PasswordStore::load(const QJSValue &callback)
+void PasswordStore::load()
 {
     StoredSecretRequest *request = new StoredSecretRequest(this);
     request->setManager(&m_manager);
     request->setIdentifier(passwordId());
-    request->setUserInteractionMode(SecretManager::SystemInteraction);
-    run(request, [this, request, callback](const Result &result) {
+    request->setUserInteractionMode(SecretManager::PreventInteraction);
+    run(request, [this, request](const Result &result) {
         QString password;
         if (result.code() == Result::Succeeded) {
             password = QString::fromUtf8(request->secret().data());
-        } else if (!isMissing(result)) {
+            qInfo() << "Saved password found";
+        } else if (isMissing(result)) {
+            qInfo() << "No saved password";
+        } else {
             qWarning() << "Loading the saved password failed:" << result.errorMessage();
         }
         setSaved(!password.isEmpty());
-        QJSValue(callback).call(QJSValueList() << password);
+        emit loaded(password);
     });
 }
 
@@ -75,7 +79,7 @@ void PasswordStore::save(const QString &password)
     DeleteSecretRequest *remove = new DeleteSecretRequest(this);
     remove->setManager(&m_manager);
     remove->setIdentifier(passwordId());
-    remove->setUserInteractionMode(SecretManager::SystemInteraction);
+    remove->setUserInteractionMode(SecretManager::PreventInteraction);
     run(remove, [this, password](const Result &) {
         Secret secret(passwordId());
         secret.setType(Secret::TypeBlob);
@@ -87,7 +91,7 @@ void PasswordStore::save(const QString &password)
         store->setDeviceLockUnlockSemantic(SecretManager::DeviceLockKeepUnlocked);
         store->setAccessControlMode(SecretManager::OwnerOnlyMode);
         store->setEncryptionPluginName(SecretManager::DefaultEncryptionPluginName);
-        store->setUserInteractionMode(SecretManager::SystemInteraction);
+        store->setUserInteractionMode(SecretManager::PreventInteraction);
         store->setSecret(secret);
         run(store, [this](const Result &result) {
             if (result.code() == Result::Succeeded) {
@@ -105,7 +109,7 @@ void PasswordStore::forget()
     DeleteSecretRequest *request = new DeleteSecretRequest(this);
     request->setManager(&m_manager);
     request->setIdentifier(passwordId());
-    request->setUserInteractionMode(SecretManager::SystemInteraction);
+    request->setUserInteractionMode(SecretManager::PreventInteraction);
     run(request, [this](const Result &result) {
         if (result.code() == Result::Succeeded || isMissing(result)) {
             setSaved(false);

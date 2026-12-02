@@ -2,7 +2,6 @@
 // Keeps the backend's key storage password in Sailfish Secrets, behind the device lock (#13).
 #pragma once
 
-#include <QJSValue>
 #include <QObject>
 
 #include <Sailfish/Secrets/secretmanager.h>
@@ -18,13 +17,14 @@ public:
 
     bool isSaved() const;
 
-    // `callback(password)` gets the saved password, or "" if there is none or Secrets fails.
-    Q_INVOKABLE void load(const QJSValue &callback);
+    // Emits `loaded` with the saved password, or "" if there is none or Secrets fails.
+    Q_INVOKABLE void load();
     Q_INVOKABLE void save(const QString &password);
     Q_INVOKABLE void forget();
 
 signals:
     void savedChanged();
+    void loaded(const QString &password);
 
 private:
     void setSaved(bool saved);
