@@ -284,4 +284,11 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   **Partly disproven (#8):** the worker imports no `electron` module, but (a) it calls the app-side
   `IFrontendElectronService` proxy (`BackendInit.electronEndpoint`), which the bridge must implement, and
   (b) TLS certificate pinning is done by Electron main (`session.setCertificateVerifyProc`); under Node the
-  host must add it via an undici global dispatcher. libthreema's wasm `fetch(file:)` also fails under Node.
+  host must add it via an undici global dispatcher. ~~libthreema's wasm `fetch(file:)` also fails under Node.~~
+  Not an issue (#9): vite's library mode inlines the wasm as a `data:` URL.
+- ~~Whether upstream's backend worker runs under plain Node at all.~~ **Confirmed (#9, Node 22.17.0, x86_64,
+  0 patches):** the unchanged Electron worker entry runs in a `worker_threads` worker behind 5 small shims
+  (`backend/src/host/README.md`) and creates a fresh profile: argon2 key storage plus the SQLCipher database
+  with all migrations. `argon2` and `better-sqlcipher` load inside the worker thread; `mediabunny` imports
+  without DOM globals. Still open: TLS pinning (shim 4), the mediator handshake from undici (task 6), and
+  the argon2 key-storage cost on the phone (the benchmark picked `m=512M t=5` on the laptop).
