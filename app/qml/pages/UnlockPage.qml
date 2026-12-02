@@ -17,10 +17,7 @@ Page {
                 busy = false
                 return
             }
-            rpc.call("unlock", {password: saved}, function (error) {
-                if (error && error.code === -32001) { // WRONG_PASSWORD
-                    passwordStore.forget()
-                }
+            window.unlock(saved, false, true, function () {
                 busy = false
             })
         })
@@ -62,13 +59,7 @@ Page {
                 text: qsTr("Unlock")
                 onClicked: {
                     busy = true
-                    // The page is replaced while unlocking, so read it now, not in the callback.
-                    var typed = password.text
-                    var keep = remember.checked
-                    rpc.call("unlock", {password: typed}, function (error) {
-                        if (!error && keep) {
-                            passwordStore.save(typed)
-                        }
+                    window.unlock(password.text, remember.checked, false, function (error) {
                         busy = false
                         if (error) {
                             password.text = ""

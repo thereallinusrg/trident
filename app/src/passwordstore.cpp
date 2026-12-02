@@ -90,7 +90,9 @@ void PasswordStore::save(const QString &password)
         store->setUserInteractionMode(SecretManager::SystemInteraction);
         store->setSecret(secret);
         run(store, [this](const Result &result) {
-            if (result.code() != Result::Succeeded) {
+            if (result.code() == Result::Succeeded) {
+                qInfo() << "Password saved";
+            } else {
                 qWarning() << "Saving the password failed:" << result.errorMessage();
             }
             setSaved(result.code() == Result::Succeeded);

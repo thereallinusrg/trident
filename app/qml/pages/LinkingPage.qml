@@ -100,16 +100,9 @@ Page {
                 visible: step === "waiting-for-password"
                 enabled: password.text !== "" && repeat.text === password.text
                 text: qsTr("Set password")
-                onClicked: {
-                    var typed = password.text
-                    var keep = remember.checked
-                    rpc.call("unlock", {password: typed}, function (error) {
-                        if (!error && keep) {
-                            passwordStore.save(typed)
-                        }
-                        callError = error ? error.message : ""
-                    })
-                }
+                onClicked: window.unlock(password.text, remember.checked, false, function (error) {
+                    callError = error ? error.message : ""
+                })
             }
 
             Label {
