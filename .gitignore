@@ -5,3 +5,5 @@ node_modules/
 RPMS/
 /dist/
 *.tgz
+# Nix devShell (corepack shims)
+/.devshell/

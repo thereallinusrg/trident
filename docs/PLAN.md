@@ -131,6 +131,9 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
 
 - Node `22.17.0` (`upstream/.nvmrc`), pnpm via corepack, `engineStrict: true`.
 - Rust `1.94` + `wasm32-unknown-unknown`, `wasm-bindgen` (version must match libthreema's `Cargo.lock`), `wasm-opt` (binaryen).
+- binaryen `124` (only in upstream `.devcontainer/start.sh`), protoc `35.1` (`packages/protocol/package.json` `pins.protoc`;
+  libthreema's build needs it).
+- `flake.nix` reads all of these from the subtree; see `docs/dev-setup.md`.
   - libthreema location: `packages/libthreema-wasm/libs/libthreema`
   - build command: `pnpm run build:packages:libthreema-wasm`
 - Native Node addons (upstream `allowBuilds`): Threema forks of `better-sqlcipher` and `argon2`, fetched as
