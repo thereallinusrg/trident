@@ -39,7 +39,7 @@ puts a Silica UI in front of it.**
 └────────────────────────┘                               │  upstream backend-worker (as-is) │
                                                          │  libthreema.wasm, native addons  │
                                                          └──────────────────────────────────┘
-                                         started by systemd user service: trident-backend.service
+                                         started by systemd user service: harbour-trident-backend.service
 ```
 
 - **host/**: provides the environment the backend expects. Upstream runs it as an Electron renderer
@@ -82,15 +82,15 @@ trident/
 │   ├── src/main.cpp
 │   ├── src/rpcclient.{h,cpp}
 │   ├── src/models/
-│   ├── qml/trident.qml
+│   ├── qml/harbour-trident.qml
 │   ├── qml/{pages,cover,components}/
 │   └── translations/
 ├── native/                            # build recipes for better-sqlcipher + argon2 (Threema forks)
 ├── packaging/
-│   ├── rpm/trident.spec
-│   ├── rpm/trident.changes
-│   ├── trident.desktop                # includes [X-Sailjail] section
-│   ├── systemd/trident-backend.service
+│   ├── rpm/harbour-trident.spec
+│   ├── rpm/harbour-trident.changes
+│   ├── harbour-trident.desktop        # includes [X-Sailjail] section
+│   ├── systemd/harbour-trident-backend.service
 │   └── icons/{86x86,108x108,128x128,172x172}/
 ├── docker/Dockerfile.sfos             # Sailfish platform SDK + aarch64 target + Node headers
 ├── patches/                           # numbered patches against upstream; goal is ZERO
@@ -171,13 +171,17 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
 ### Packaging
 
 - Install layout:
-  - `/usr/bin/trident`: the Qt app.
-  - `/usr/share/trident/`: QML, the backend bundle, `.wasm`, `.node` addons and a bundled Node runtime.
-  - `/usr/lib/systemd/user/trident-backend.service`
+  - `/usr/bin/harbour-trident`: the Qt app.
+  - `/usr/share/harbour-trident/`: QML, the backend bundle, `.wasm`, `.node` addons and a bundled Node runtime.
+  - `/usr/lib/systemd/user/harbour-trident-backend.service`
 - **Node runtime: bundle a pinned Node matching upstream `.nvmrc`.** Do not depend on the OpenRepos
   nodejs package. The official linux-arm64 tarball runs on Sailfish 5.2 (#7).
 - `.desktop` declares `[X-Sailjail]` permissions (start with: Internet, Pictures, Downloads, Camera, Documents).
 - Use our own app ID, name, icon and data dir. No Threema name or logo (trademark).
+- **Names (decided):** package, binary, `.desktop`, icon and `/usr/share` dir are `harbour-trident` (Sailfish
+  convention against clashes; Jolla's store requires it). `[X-Sailjail]`: `OrganizationName=ch.linusrg` (reverse
+  domain name, per the sailjail-permissions README; the maintainer's domain), `ApplicationName=trident`. Data dir
+  and backend profile: `~/.local/share/ch.linusrg/trident/`. The visible name is "Trident".
   The data dir must not collide with anything upstream uses.
 - `ClientInfo`: the test build keeps upstream's identity (`Threema Desktop/<v>`, platform code `Q`), as agreed
   for now (#4). **Open question for Threema:** whether that may stay or what Trident should send instead.
