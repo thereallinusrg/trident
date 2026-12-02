@@ -577,7 +577,8 @@ export class BridgeSession {
                     if (!watched.has(store)) {
                         watched.set(
                             store,
-                            onChange(store, () =>
+                            // The value isn't used; the union of store types defeats inference.
+                            onChange(store as {subscribe: (subscriber: (value: unknown) => void) => unknown}, () =>
                                 void this._messageDto(store, conversationId).then(
                                     (dto) => this._notify('messages.events', {message: dto}),
                                     (error: unknown) => this._log.error('Message update failed:', error),
