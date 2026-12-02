@@ -1,27 +1,80 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Host shim spike (PLAN.md §4 task 5): run upstream's backend worker in a worker thread and let it
-// create a fresh profile (key storage + database) from test data. No network.
+// Linking spike (PLAN.md §4 task 6): upstream's BackendController with a terminal linking wizard. On first
+// run it links as a new device (QR code in the terminal and as PNG); afterwards it unlocks the profile.
+// Logs the last message of every conversation as it changes.
 //
-//   node dist/index.cjs [profile-dir]
+//   node dist/index.cjs <profile-dir>
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import {Worker as NodeWorker} from 'node:worker_threads';
 
-import type {BackendCreator} from '~/common/dom/backend';
+import {ResettableDelayed} from '@threema/ts-utils/delayed/resettable-delayed';
+
+import type {ServicesForBackendController} from '~/common/backend';
+import type {BackendCreator, CertificatePinRecoveryHandle, LoadingState} from '~/common/dom/backend';
+import {BackendController} from '~/common/dom/backend/controller';
 import {createEndpointService, ensureEndpoint} from '~/common/dom/utils/endpoint';
 import type {SystemInfo} from '~/common/electron-ipc';
-import {CONSOLE_LOGGER, TagLogger} from '~/common/logging';
-import {getClientInfo} from '~/common/network/protocol/task/libthreema/utils';
-import {parseTestData} from '~/common/test-data';
+import {MessageDirection} from '~/common/enum';
+import {CONSOLE_LOGGER, type Logger, TagLogger} from '~/common/logging';
+import type {RemoteProxy} from '~/common/utils/endpoint';
+import {WritableStore} from '~/common/utils/store';
 
-import {assembleStubBackendInit} from './bridge/stub-services';
+import {createStubServices} from './bridge/stub-services';
+import {createTerminalLinkingWizard} from './bridge/terminal-linking-wizard';
 import {installMainThreadGlobals, WorkerEndpoint} from './host/worker-endpoint';
 
 installMainThreadGlobals();
 
+/** Spike only: a random key storage password kept next to the profile. */
+function loadOrCreatePassword(profileDir: string): string {
+    const file = path.join(profileDir, 'spike-password');
+    if (!fs.existsSync(file)) {
+        fs.writeFileSync(file, crypto.randomBytes(24).toString('base64url'), {mode: 0o600});
+    }
+    return fs.readFileSync(file, 'utf8');
+}
+
+/** Log the last message of each conversation whenever it changes. */
+async function logMessages(backend: BackendController, log: Logger): Promise<void> {
+    const watched = new Set<unknown>();
+    const conversations = await backend.model.conversations.getAll();
+    conversations.subscribe((set) => {
+        for (const conversation of set) {
+            if (watched.has(conversation)) {
+                continue;
+            }
+            watched.add(conversation);
+            void conversation
+                .get()
+                .controller.lastMessageStore()
+                .then((lastMessage) =>
+                    lastMessage.subscribe((message) => {
+                        if (message === undefined) {
+                            return;
+                        }
+                        const {type, ctx, view} = message.get();
+                        const direction = ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound';
+                        const text = 'text' in view ? view.text : '';
+                        log.info(
+                            `[conversation ${conversation.get().ctx}] ${direction} ${type} message at ${view.createdAt.toISOString()}: ${text}`,
+                        );
+                    }),
+                );
+        }
+    });
+}
+
 async function main(): Promise<void> {
-    const appPath = path.resolve(process.argv[2] ?? fs.mkdtempSync(path.join(os.tmpdir(), 'trident-')));
+    const profileDir = process.argv[2];
+    if (profileDir === undefined) {
+        throw new Error('Usage: node dist/index.cjs <profile-dir>');
+    }
+    const appPath = path.resolve(profileDir);
+    fs.mkdirSync(appPath, {recursive: true, mode: 0o700});
+    const password = loadOrCreatePassword(appPath);
+
     const logging = TagLogger.styled(CONSOLE_LOGGER, 'bridge', 'color: white; background: #1d5b8f;');
     const log = logging.logger('spike');
 
@@ -40,46 +93,42 @@ async function main(): Promise<void> {
     log.info(`Worker ready, profile directory: ${appPath}`);
 
     const endpoint = createEndpointService({logging});
-    const creator = endpoint.wrap<BackendCreator>(
-        ensureEndpoint(workerEndpoint as never),
-        logging.logger('com.backend-creator'),
-    );
-
-    log.info(`hasIdentity before: ${await creator.hasIdentity()}`);
-
     const systemInfo: SystemInfo = {os: 'linux', arch: process.arch, locale: 'en', isSafeStorageAvailable: false};
-    const testData = parseTestData(
-        JSON.stringify({
-            profile: {
-                identity: 'ZZZZZZZZ',
-                keyStoragePassword: 'trident-spike',
-                privateKey: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),
-            },
-            serverGroup: '00',
-            deviceIds: {d2mDeviceId: 123, cspDeviceId: 567},
-            deviceCookie: '00'.repeat(16),
-        }),
-    );
-    await creator.fromTestConfiguration(
-        assembleStubBackendInit(endpoint, systemInfo, logging.logger('stub')),
-        getClientInfo({systemInfo}),
-        testData,
-    );
+    const services: ServicesForBackendController = {
+        ...createStubServices(logging.logger('stub')),
+        endpoint,
+        logging,
+        systemInfo,
+    };
+    const loadingStateStore = new WritableStore<LoadingState>({state: 'pending'});
+    loadingStateStore.subscribe((state) => log.info(`Loading state: ${state.state}`));
 
-    log.info(`hasIdentity after: ${await creator.hasIdentity()}`);
-    for (const entry of fs.readdirSync(appPath, {recursive: true, withFileTypes: true})) {
-        if (entry.isFile()) {
-            const file = path.join(entry.parentPath, entry.name);
-            log.info(`  ${path.relative(appPath, file)} (${fs.statSync(file).size} bytes)`);
-        }
-    }
-    await worker.terminate();
+    const [backend, identityIsReady] = await BackendController.create(
+        undefined,
+        services,
+        endpoint.wrap<BackendCreator>(
+            ensureEndpoint(workerEndpoint as never),
+            logging.logger('com.backend-creator'),
+        ) as unknown as RemoteProxy<BackendCreator>,
+        loadingStateStore,
+        undefined,
+        password,
+        new ResettableDelayed<RemoteProxy<CertificatePinRecoveryHandle>>('CertificatePinRecoveryHandle'),
+        new WritableStore<boolean>(false),
+        createTerminalLinkingWizard(appPath, password, logging.logger('linking')),
+        async () => await Promise.resolve(password),
+        async () => await Promise.resolve(false),
+        async () => await Promise.reject(new Error('Work credentials are not supported')),
+        async () => await Promise.reject(new Error('OnPrem is not supported')),
+        async () => await Promise.reject(new Error('Key storage migration failed')),
+        async () => await Promise.resolve(false),
+    );
+    log.info(`Backend ready (identity ready: ${identityIsReady}), user ${backend.user.identity}`);
+    backend.connectionState.subscribe((state) => log.info(`Connection state: ${state}`));
+    await logMessages(backend, log);
 }
 
-main().then(
-    () => process.exit(0),
-    (error: unknown) => {
-        CONSOLE_LOGGER.error('Spike failed:', error);
-        process.exit(1);
-    },
-);
+main().catch((error: unknown) => {
+    CONSOLE_LOGGER.error('Spike failed:', error);
+    process.exit(1);
+});

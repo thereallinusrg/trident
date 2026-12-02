@@ -27,10 +27,15 @@ export default function defineConfig(env: ConfigEnv): UserConfig {
                 },
                 formats: ['cjs'],
             },
+            rollupOptions: {
+                ...config.build?.rollupOptions,
+                // Node-only packages: bundled, vite swaps their `util`/`fs` for browser polyfills.
+                external: ['qrcode', 'undici'],
+            },
         },
         resolve: {
             // Upstream's tsconfig-paths plugin only covers its own sources, not ours.
-            alias: [{find: /^~\/(common|worker)\//u, replacement: `${DESKTOP_SRC}/$1/`}],
+            alias: [{find: /^~\/(app|common|worker)\//u, replacement: `${DESKTOP_SRC}/$1/`}],
         },
     };
 }
