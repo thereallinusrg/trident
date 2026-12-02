@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Shown while the backend is not reachable, starting, unlinked, unlocking or failed.
+import QtQuick 2.0
+import Sailfish.Silica 1.0
+
+Page {
+    readonly property string backendState: rpc.state.state || "connecting"
+    property string callError
+
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: column.height
+
+        Column {
+            id: column
+            width: parent.width
+            spacing: Theme.paddingLarge
+
+            PageHeader { title: "Trident" }
+
+            BusyIndicator {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: BusyIndicatorSize.Large
+                running: backendState === "connecting" || backendState === "unlocking"
+                visible: running
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                color: Theme.highlightColor
+                text: {
+                    switch (backendState) {
+                    case "connecting":
+                        return qsTr("Connecting to the backend…")
+                    case "unlocking":
+                        return qsTr("Unlocking…")
+                    case "unlinked":
+                        return qsTr("This device is not linked yet. Link it to your account on your phone.")
+                    case "error":
+                        return qsTr("The backend stopped with an error:\n%1").arg(rpc.state.error || "")
+                    default:
+                        return backendState
+                    }
+                }
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: backendState === "unlinked"
+                text: qsTr("Link this device")
+                onClicked: rpc.call("linking.start", {}, function (error) {
+                    callError = error ? error.message : ""
+                })
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                visible: callError !== ""
+                wrapMode: Text.Wrap
+                color: Theme.errorColor
+                text: callError
+            }
+        }
+    }
+}

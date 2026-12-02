@@ -1,3 +1,62 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Placeholder — QLocalSocket JSON-RPC client, implemented in docs/PLAN.md §4 task 10.
+// JSON-RPC client for the backend's RPC v0 (backend/rpc-schema/v0.md) over a QLocalSocket.
 #pragma once
+
+#include <QHash>
+#include <QJSValue>
+#include <QLocalSocket>
+#include <QObject>
+#include <QTimer>
+#include <QVariantMap>
+
+class QJSEngine;
+
+class RpcClient : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool connected READ isConnected NOTIFY connectedChanged)
+    // The backend's `State` (getState / state.events). While there is no connection: {state: 'connecting'}.
+    Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)
+
+public:
+    static const int RpcVersion = 0;
+
+    RpcClient(const QString &socketPath, QJSEngine *engine, QObject *parent = nullptr);
+
+    bool isConnected() const;
+    QVariantMap state() const;
+
+    // Calls `method`; `callback(error, result)` gets `error` = {code, message} or null.
+    Q_INVOKABLE void call(const QString &method, const QVariantMap &params = QVariantMap(),
+                          const QJSValue &callback = QJSValue());
+
+public slots:
+    void start();
+
+signals:
+    void connectedChanged();
+    void stateChanged();
+    // Every notification except state.events, which updates `state`.
+    void notification(const QString &method, const QVariantMap &params);
+
+private:
+    int send(const QString &method, const QVariantMap &params);
+    void onConnected();
+    void onDisconnected();
+    void onReadyRead();
+    void handleMessage(const QVariantMap &message);
+    void scheduleReconnect();
+    void setState(const QVariantMap &state);
+    void finish(int id, const QVariant &error, const QVariant &result);
+
+    QString m_socketPath;
+    QJSEngine *m_engine;
+    QLocalSocket m_socket;
+    QTimer m_reconnectTimer;
+    int m_reconnectDelay;
+    QByteArray m_buffer;
+    int m_nextId;
+    int m_stateRequest; // id of the getState call after connecting, or 0
+    QHash<int, QJSValue> m_callbacks;
+    QVariantMap m_state;
+};

@@ -41,8 +41,14 @@ export interface Conversation {
     readonly lastMessage?: Message;
 }
 
+/** A QR code: `size` × `size` modules, row by row, `'1'` = dark. */
+export interface Qr {
+    readonly size: number;
+    readonly modules: string;
+}
+
 export type LinkingEvent =
-    | {readonly state: 'waiting-for-handshake'; readonly joinUri: string}
+    | {readonly state: 'waiting-for-handshake'; readonly joinUri: string; readonly qr: Qr}
     | {readonly state: 'nominated'; readonly emojis: readonly string[]}
     | {readonly state: 'syncing'; readonly phase: string}
     | {readonly state: 'waiting-for-password'}

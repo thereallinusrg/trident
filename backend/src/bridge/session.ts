@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import {Worker as NodeWorker} from 'node:worker_threads';
 
 import * as v from '@badrap/valita';
+import qrcode from 'qrcode';
 import {ResettableDelayed} from '@threema/ts-utils/delayed/resettable-delayed';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 
@@ -38,6 +39,7 @@ import {
     type LinkingEvent,
     type Message as MessageDto,
     type Notifications,
+    type Qr,
     type State,
 } from '../../rpc-schema/v0';
 import {WorkerEndpoint} from '../host/worker-endpoint';
@@ -99,6 +101,12 @@ function rphEmojis(rph: Iterable<number>): string[] {
                 .map((codepoint) => String.fromCodePoint(parseInt(codepoint, 16)))
                 .join(''),
         );
+}
+
+/** `text` as QR modules for the app to draw (Qt 5.6 has no QR library). */
+function qrModules(text: string): Qr {
+    const {modules} = qrcode.create(text, {errorCorrectionLevel: 'L'});
+    return {size: modules.size, modules: Array.from(modules.data, (dark) => (dark ? '1' : '0')).join('')};
 }
 
 /**
@@ -273,7 +281,7 @@ export class BridgeSession {
             let event: LinkingEvent | undefined;
             switch (state.state) {
                 case 'waiting-for-handshake':
-                    event = {state: state.state, joinUri: state.joinUri};
+                    event = {state: state.state, joinUri: state.joinUri, qr: qrModules(state.joinUri)};
                     break;
                 case 'nominated':
                     event = {state: state.state, emojis: rphEmojis(state.rph)};
