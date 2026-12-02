@@ -755,6 +755,12 @@ importers:
       better-sqlcipher:
         specifier: threema-ch/better-sqlcipher#12.10.0-sqlcipher4.16.0-bearssl0.6
         version: https://codeload.github.com/threema-ch/better-sqlcipher/tar.gz/e74f8b8d8fa5d000071f3e433adbd255fde84a4a
+      qrcode:
+        specifier: ^1.5.3
+        version: 1.5.4
+      undici:
+        specifier: 6.25.0
+        version: 6.25.0
     devDependencies:
       '@threema/ts-config':
         specifier: workspace:*
@@ -768,6 +774,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.17.2
+      '@types/qrcode':
+        specifier: ^1.5.5
+        version: 1.5.5
       typescript:
         specifier: 'catalog:'
         version: 5.9.3

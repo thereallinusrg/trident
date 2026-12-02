@@ -40,5 +40,29 @@ class DedicatedWorkerScope extends WorkerGlobalScope {
     }
 }
 
+/**
+ * In a real worker `self === globalThis`, and code such as wasm-bindgen's `js_sys::global()` looks
+ * globals up on `self` first (libthreema's `web-time` needs `self.performance`). So everything the
+ * scope does not define itself falls back to `globalThis`.
+ */
+function withGlobalFallback(scope: DedicatedWorkerScope): DedicatedWorkerScope {
+    return new Proxy(scope, {
+        get: (target, prop) => {
+            if (prop in target) {
+                // Bound so inherited EventTarget methods pass Node's brand check.
+                const value: unknown = Reflect.get(target, prop, target);
+                return typeof value === 'function' ? value.bind(target) : value;
+            }
+            // Not bound: globals like `WebSocket` must keep their statics, and Node's global
+            // functions don't depend on `this`.
+            return Reflect.get(globalThis, prop);
+        },
+        has: (target, prop) => prop in target || prop in globalThis,
+    });
+}
+
 installEndpointGlobals();
-Object.defineProperty(globalThis, 'self', {value: new DedicatedWorkerScope(), configurable: true});
+Object.defineProperty(globalThis, 'self', {
+    value: withGlobalFallback(new DedicatedWorkerScope()),
+    configurable: true,
+});
