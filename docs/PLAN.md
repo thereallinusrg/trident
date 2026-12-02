@@ -245,6 +245,9 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
    - **media preprocessing** (thumbnails, image scaling, video frames use DOM APIs in
      `common/dom/ui/media.ts`, `app/ui/modal/media-message/`). Plan to do this in Qt.
 4. **Native addons:** must be rebuilt per Node version, against Sailfish glibc. Mismatches show only on device.
+   **Done for Node 22.17.0 (task 9):** `scripts/build-addons.sh` builds both in the 5.2.0.15 aarch64 target;
+   they load on the Jolla Phone (5.2.0.22) and need at most GLIBC_2.38 / GLIBCXX_3.4.31. Rebuild on every
+   Node bump.
 5. **Out of scope:**
    - 1:1 and group calls (need Chromium WebRTC).
    - Voice message sending (upstream doesn't support it on Linux either).
