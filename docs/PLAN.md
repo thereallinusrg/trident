@@ -299,7 +299,8 @@ All with zero upstream patches. Notifications and background operation (#30) com
    If they do, Node-side code likely moves behind IPC and the host shim must follow.
 3. **Logic living in upstream's frontend must be reimplemented:**
    - unlock/password, key-storage migration and the linking wizard. Unlock (#13): the app keeps the password
-     in Sailfish Secrets behind the device lock ("Remember password", on by default) and calls `unlock` itself.
+     in Sailfish Secrets behind the device lock ("Remember password", on by default) and calls `unlock` itself; after
+     a boot, Sailfish asks for the device lock code once (§6).
    - notifications and i18n
    - **media preprocessing** (thumbnails, image scaling, video frames use DOM APIs in
      `common/dom/ui/media.ts`, `app/ui/modal/media-message/`). Plan to do this in Qt.
@@ -369,8 +370,12 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   from the phone was received. wasm-bindgen looks globals up on `self` before `globalThis`, so the worker's
   `self` shim must fall back to `globalThis`. The updater asks for a `manual-app-update` dialog on start; the
   bridge must drop it.
-- Whether a sandboxed app can keep the key-storage password in Sailfish Secrets (#13). The sailjail permission
-  `Secrets` exists (`sailjail-permissions/permissions/Secrets.permission`: session-bus name
-  `org.sailfishos.secrets.daemon.discovery` and the p2p socket dir `${RUNUSER}/sailfishsecretsd`). Not yet
-  checked: that libsailfishsecrets is in the 5.2 SDK target, and that a DeviceLock-protected collection works
-  for a sandboxed app on the Jolla Phone.
+- ~~Whether a sandboxed app can keep the key-storage password in Sailfish Secrets (#13).~~ **Confirmed (Jolla
+  Phone, 5.2.0.22):** with the sailjail permission `Secrets`, the app stores and reads a standalone DeviceLock secret
+  (`OwnerOnlyMode`); `libsailfishsecrets-devel` installs into the 5.2.0.15 SDK target. **But** unlocking the phone
+  does not unlock Secrets: after each boot a read fails with "Collection is locked and requires device lock
+  authentication" until the device lock code is entered once in the system's prompt (`SystemInteraction`), which
+  sends the app to the background meanwhile. So the app reads with `SystemInteraction` (one prompt per boot) and
+  saves/deletes with `PreventInteraction`. A missing secret is `InvalidSecretError`; a standalone secret can't be
+  overwritten (delete first). In Qt 5.6, a C++ or RPC callback into a page that was destroyed meanwhile can quit the
+  app: the unlock flow lives in the window.
