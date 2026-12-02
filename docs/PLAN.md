@@ -282,11 +282,14 @@ All with zero upstream patches. Notifications and background operation (#30) com
 31. **New group + group details** (members, rename, edit members, leave, dissolve, delete).
     *Accept:* ⏸ a group created on the Jolla shows on the phone; rename and leave work.
 32. **Conversation options** (pin, empty, delete). *Accept:* ⏸ pin survives a restart and syncs.
-33. **Settings and profile** (ID; auto-download; change password incl. the Secrets copy, forget saved password; About
+33. **Settings and profile** (auto-download; change password incl. the Secrets copy, forget saved password; About
     with licenses, source link and Whisperfish credits). *Accept:* ⏸ password change works; auto-download off stops
-    full downloads.
-34. **Remove this device** (`device.unlink`: self-kick, stop worker, delete the profile, back to `unlinked`; the app
-    forgets the saved password). *Accept:* ⏸ the phone no longer lists Trident; linking from scratch works.
+    full downloads. The own ID and the device name moved to the **Linked account** page (34).
+34. **Linked account page** (pulled forward, 2026-12-02): own ID, rename this device (`device.rename`), **Remove ID and
+    data** (`device.unlink`: self-kick, stop worker, delete the profile, back to `unlinked`; the app forgets the
+    saved password). No Relink: Desktop's keeps a backup and restores it after linking again, which the bridge
+    doesn't do; Remove already ends at the linking screen. *Accept:* ⏸ the phone shows the new device name; after
+    Remove the phone no longer lists Trident and linking from scratch works.
 
 ---
 
