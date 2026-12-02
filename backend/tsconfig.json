@@ -1,9 +1,10 @@
 {
     "extends": "../desktop/src/tsconfig.base.json",
     "compilerOptions": {
-        "lib": ["esnext"],
+        // Same as upstream's worker/backend/electron/tsconfig.json.
+        "lib": ["esnext", "webworker"],
         "types": ["node"],
         "noEmit": true
     },
-    "include": ["../desktop/src/common/vite-client.d.ts", "src/**/*.ts"]
+    "include": ["../desktop/src/common/dom/vite-client.d.ts", "src/**/*.ts"]
 }

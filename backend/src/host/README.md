@@ -1,6 +1,21 @@
 # host/ — Electron-worker environment shim
 
-Emulates the Electron renderer Web Worker environment (`self`, `postMessage`, DOM `WebSocket`, settings,
-logging) that upstream's backend worker expects, using plain Node.js `worker_threads`.
+Emulates the Electron renderer Web Worker environment that upstream's backend worker expects, using plain
+Node.js `worker_threads`. Upstream's worker entry (`~/worker/backend/electron/backend-worker`) runs
+unchanged; `backend-worker.ts` only installs the shims first.
 
-Every shim must be documented here (docs/PLAN.md §4 task 5).
+Numbering follows the research in issue #8. Checked by the spike in `src/index.ts` (PLAN.md §4 task 5,
+issue #9) on Node 22.17.0, x86_64 Linux, upstream v2.0-beta66.
+
+| # | Shim | Where | Status |
+|---|---|---|---|
+| 1 | `self` as a `DedicatedWorkerGlobalScope` look-alike that forwards `postMessage`/`addEventListener`/`removeEventListener` to `parentPort`, with `crypto` and `navigator`. It must not be `parentPort` itself: upstream closes endpoints whose constructor is named `MessagePort` on release. | `worker-scope.ts` | in use |
+| 1b | Globals `Worker` and `WorkerGlobalScope`, because upstream's `ensureEndpoint()` tests `instanceof` against them and Node has neither. | `globals.ts` | in use |
+| 2 | `self.navigator.onLine = true`. Node has no `onLine`, and upstream would log "Currently offline" on every connect. `userAgent` stays `Node.js/22`, which upstream reports as browser `Unknown 0.0.0`. | `worker-scope.ts` | in use |
+| 3 | `fetch()` of libthreema's `file:` wasm URL. | — | **not needed**: vite's library mode inlines the wasm as a `data:` URL, which Node's `fetch` accepts |
+| 4 | TLS SPKI pinning (`TLS_CERTIFICATE_PINS`), done by Electron main upstream. Plan: undici global dispatcher. | — | **open**, required before any network use (task 6) |
+| 5 | App-side services in `BackendInit` (electron, media, notification, systemDialog, webRtc). | `../bridge/stub-services.ts` | logged no-op stubs; none were called while creating a profile |
+| 6 | Main thread: an `EventTarget` around the Node `Worker` that is `instanceof` the global `Worker`. Main-thread `self = globalThis` for `getClientInfo()`. | `worker-endpoint.ts` | in use |
+
+Not a shim, but needed: `argon2` and `better-sqlcipher` are external to the bundle (as upstream), so
+`trident-backend` depends on the same Threema forks. Both load inside the worker thread.
