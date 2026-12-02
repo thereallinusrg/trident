@@ -3,5 +3,25 @@
     "version": "0.0.0",
     "private": true,
     "license": "AGPL-3.0-only",
-    "description": "Placeholder — filled in by docs/PLAN.md §4 task 4"
+    "type": "module",
+    "scripts": {
+        "build": "cd ../desktop && vite build -m production -c ../trident-backend/vite.config.ts",
+        "lint:tsc": "tsc --noEmit -p tsconfig.json",
+        "start": "node dist/index.cjs"
+    },
+    "dependencies": {
+        "@threema/crypto": "workspace:*",
+        "@threema/libthreema-wasm": "workspace:*",
+        "@threema/protocol": "workspace:*",
+        "@threema/ts-utils": "workspace:*",
+        "@threema/webrtc": "workspace:*"
+    },
+    "devDependencies": {
+        "@threema/ts-config": "workspace:*",
+        "@threema/vite-plugin-commonjs-externals": "workspace:*",
+        "@threema/vite-plugin-subresource-integrity": "workspace:*",
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:"
+    }
 }

@@ -1,3 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Placeholder — node22 target + ~/common, ~/worker aliases added in docs/PLAN.md §4 task 4.
-export {};
+// Reuses upstream's CLI build config, so import.meta.env.* is injected exactly as upstream does it.
+// Runs with cwd = apps/desktop (see the build script): upstream's config reads ./package.json and ./src.
+import * as path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+import type {ConfigEnv, UserConfig} from 'vite';
+
+import upstreamConfig from '../desktop/config/vite.config';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DESKTOP_SRC = path.join(HERE, '../desktop/src');
+
+export default function defineConfig(env: ConfigEnv): UserConfig {
+    process.env.VITE_MAKE ??= 'cli,cli,consumer,live';
+    const config = upstreamConfig(env);
+    return {
+        ...config,
+        build: {
+            ...config.build,
+            target: 'node22',
+            outDir: path.join(HERE, 'dist'),
+            lib: {entry: path.join(HERE, 'src/index.ts'), formats: ['cjs']},
+        },
+        resolve: {
+            // Upstream's tsconfig-paths plugin only covers its own sources, not ours.
+            alias: [{find: /^~\/(common|worker)\//u, replacement: `${DESKTOP_SRC}/$1/`}],
+        },
+    };
+}
