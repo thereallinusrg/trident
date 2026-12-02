@@ -1,0 +1,306 @@
+<!--
+  @component Renders a modal with details about a message.
+-->
+<script lang="ts">
+  import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
+
+  import Prose from '~/app/ui/components/atoms/prose/Prose.svelte';
+  import Text from '~/app/ui/components/atoms/text/Text.svelte';
+  import Modal from '~/app/ui/components/hocs/modal/Modal.svelte';
+  import KeyValueList from '~/app/ui/components/molecules/key-value-list';
+  import type {MessageDetailsModalProps} from '~/app/ui/components/partials/conversation/internal/message-list/internal/message-details-modal/props';
+  import {i18n} from '~/app/ui/i18n';
+  import {formatDateLocalized} from '~/app/ui/utils/timestamp';
+  import {isMessageId, isStatusMessageId} from '~/common/network/types';
+
+  const {
+    direction,
+    file,
+    id,
+    history,
+    onclose,
+    services,
+    status,
+    statusMessageType,
+  }: MessageDetailsModalProps = $props();
+
+  const {
+    settings: {
+      views: {appearance},
+    },
+  } = services;
+
+  const sortedHistory = $derived<MessageDetailsModalProps['history']>(
+    [...history].sort((a, b) => (a.at < b.at ? 1 : -1)),
+  );
+  const use24hTime = $derived($appearance.use24hTime);
+</script>
+
+<Modal
+  {onclose}
+  wrapper={{
+    type: 'card',
+    actions: [
+      {
+        iconName: 'close',
+        onclick: 'close',
+      },
+    ],
+    maxWidth: 460,
+    title: $i18n.t('dialog--message-details.label--title', 'Message Details'),
+  }}
+>
+  <div class="content">
+    <KeyValueList>
+      <KeyValueList.Section>
+        <KeyValueList.Item key={$i18n.t('dialog--message-details.label--created-date', 'Created')}>
+          <Text
+            text={formatDateLocalized(status.created.at, $i18n, 'extended', use24hTime)}
+            selectable
+          />
+        </KeyValueList.Item>
+        {#if status.received !== undefined}
+          <KeyValueList.Item
+            key={$i18n.t('dialog--message-details.label--received-date', 'Received')}
+          >
+            <Text
+              text={formatDateLocalized(status.received.at, $i18n, 'extended', use24hTime)}
+              selectable
+            />
+          </KeyValueList.Item>
+        {/if}
+        {#if status.sent !== undefined}
+          <KeyValueList.Item key={$i18n.t('dialog--message-details.label--sent-date', 'Sent')}>
+            <Text
+              text={formatDateLocalized(status.sent.at, $i18n, 'extended', use24hTime)}
+              selectable
+            />
+          </KeyValueList.Item>
+        {/if}
+        {#if status.delivered !== undefined}
+          <KeyValueList.Item
+            key={$i18n.t('dialog--message-details.label--delivered-date', 'Delivered')}
+          >
+            <Text
+              text={formatDateLocalized(status.delivered.at, $i18n, 'extended', use24hTime)}
+              selectable
+            />
+          </KeyValueList.Item>
+        {/if}
+        {#if status.read !== undefined}
+          <KeyValueList.Item key={$i18n.t('dialog--message-details.label--read-date', 'Read')}>
+            <Text
+              text={formatDateLocalized(status.read.at, $i18n, 'extended', use24hTime)}
+              selectable
+            />
+          </KeyValueList.Item>
+        {/if}
+        {#if status.edited !== undefined}
+          <KeyValueList.Item
+            key={$i18n.t('dialog--message-details.label--last-edited-date', 'Last Edited')}
+          >
+            <Text
+              text={formatDateLocalized(status.edited.at, $i18n, 'extended', use24hTime)}
+              selectable
+            />
+          </KeyValueList.Item>
+        {/if}
+        {#if status.deleted !== undefined}
+          <KeyValueList.Item
+            key={$i18n.t('dialog--message-details.label--deleted-date', 'Deleted')}
+          >
+            <Text
+              text={formatDateLocalized(status.deleted.at, $i18n, 'extended', use24hTime)}
+              selectable
+            />
+          </KeyValueList.Item>
+        {/if}
+      </KeyValueList.Section>
+      {#if isMessageId(id)}
+        <KeyValueList.Section>
+          <KeyValueList.Item
+            key={$i18n.t('dialog--message-details.label--message-id', 'Message ID')}
+          >
+            <Text text={u64ToHexLe(id)} selectable />
+          </KeyValueList.Item>
+        </KeyValueList.Section>
+      {/if}
+      {#if file !== undefined}
+        <KeyValueList.Section>
+          <KeyValueList.Item key={$i18n.t('dialog--message-details.label--file-name', 'File Name')}>
+            <Text text={file.name.raw ?? file.name.default} selectable />
+          </KeyValueList.Item>
+
+          <KeyValueList.Item key={$i18n.t('dialog--message-details.label--file-size', 'File Size')}>
+            <Text text={`${(file.sizeInBytes / 1000).toFixed(0)} kB`} selectable />
+          </KeyValueList.Item>
+
+          <KeyValueList.Item
+            key={$i18n.t('dialog--message-details.label--media-type', 'Media Type')}
+          >
+            <Text text={file.mediaType} selectable />
+          </KeyValueList.Item>
+        </KeyValueList.Section>
+      {/if}
+      {#if sortedHistory.length > 0}
+        <KeyValueList.Section
+          title={$i18n.t('dialog--message-details.label--history', 'Edit History')}
+          options={{
+            disableItemInset: true,
+          }}
+        >
+          <div class="history">
+            <!-- Key not required because existing history entries should not change. -->
+            <!-- eslint-disable-next-line svelte/require-each-key -->
+            {#each sortedHistory as historyEntry, index}
+              <div class="version">
+                <div class="badge">
+                  <Text
+                    color="mono-high"
+                    text={`v${sortedHistory.length - index}`}
+                    size="meta"
+                    wrap={false}
+                  />
+                </div>
+
+                <div class="detail">
+                  <KeyValueList.Item
+                    key={formatDateLocalized(historyEntry.at, $i18n, 'extended', use24hTime)}
+                  >
+                    {#if historyEntry.text === undefined}
+                      <Text
+                        color="mono-low"
+                        text={$i18n.t('dialog--message-details.prose--empty-caption', 'No caption')}
+                      />
+                    {:else}
+                      <Prose content={{sanitizedHtml: historyEntry.text}} />
+                    {/if}
+                  </KeyValueList.Item>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </KeyValueList.Section>
+      {/if}
+      {#if import.meta.env.DEBUG || import.meta.env.BUILD_ENVIRONMENT === 'sandbox'}
+        <KeyValueList.Section title="Debug 🐞" options={{disableItemInset: true}}>
+          {#if isStatusMessageId(id)}
+            <KeyValueList.Item key="Status Message ID">
+              <Text text={id} selectable />
+            </KeyValueList.Item>
+          {/if}
+          {#if statusMessageType !== undefined}
+            <KeyValueList.Item key="Status Message Type">
+              <Text text={statusMessageType} selectable />
+            </KeyValueList.Item>
+          {/if}
+          <KeyValueList.Item key="Direction">
+            <Text text={direction ?? 'None'} selectable />
+          </KeyValueList.Item>
+          {#if file !== undefined}
+            <KeyValueList.Item key="File Type">
+              <Text text={file.type} selectable />
+            </KeyValueList.Item>
+
+            <KeyValueList.Item key="File Sync State">
+              <Text text={file.sync.state} selectable />
+            </KeyValueList.Item>
+
+            <KeyValueList.Item key="Media Types">
+              <Text
+                text={`File: ${file.mediaType}, Thumbnail: ${file.thumbnail?.mediaType}`}
+                selectable
+              />
+            </KeyValueList.Item>
+
+            {#if file.thumbnail?.expectedDimensions !== undefined}
+              <KeyValueList.Item key="Dimensions (reported)">
+                <Text
+                  text={`${file.thumbnail.expectedDimensions.width}x${file.thumbnail.expectedDimensions.height}`}
+                  selectable
+                />
+              </KeyValueList.Item>
+            {/if}
+
+            {#if file.duration !== undefined}
+              <KeyValueList.Item key="Duration (reported)">
+                <Text text={`${file.duration.toFixed(2)} s`} selectable />
+              </KeyValueList.Item>
+            {/if}
+
+            {#if file.imageRenderingType !== undefined}
+              <KeyValueList.Item key="Image Rendering Type">
+                <Text text={file.imageRenderingType} selectable />
+              </KeyValueList.Item>
+            {/if}
+          {/if}
+        </KeyValueList.Section>
+      {/if}
+    </KeyValueList>
+  </div>
+</Modal>
+
+<style lang="scss">
+  @use 'component' as *;
+
+  .content {
+    .history {
+      display: grid;
+      grid-template-columns: [badge] min-content [detail] 1fr;
+
+      padding: 0 0 0 rem(16px);
+
+      .version {
+        grid-column: span 2;
+
+        display: grid;
+        // Use CSS Subgrid to ensure all cells of the first column grow equally.
+        grid-template-columns: subgrid;
+        align-items: center;
+        position: relative;
+
+        &:not(:first-child) .badge::before {
+          display: block;
+          height: calc(50% - rem(12px));
+          top: 0;
+        }
+
+        &:not(:last-child) .badge::after {
+          display: block;
+          height: calc(50% - rem(12px));
+          bottom: 0;
+        }
+
+        .badge {
+          grid-area: badge;
+          justify-self: center;
+
+          display: flex;
+          align-items: center;
+          justify-content: center;
+
+          min-width: rem(24px);
+          height: rem(24px);
+          border-radius: rem(12px);
+          background-color: var(--cc-conversation-preview-background-color--active);
+          white-space: nowrap;
+
+          &::before,
+          &::after {
+            display: none;
+
+            content: '';
+            position: absolute;
+            width: rem(1px);
+
+            background-color: var(--ic-divider-background-color);
+          }
+        }
+
+        .detail {
+          grid-area: detail;
+        }
+      }
+    }
+  }
+</style>

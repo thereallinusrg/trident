@@ -1,0 +1,7 @@
+[book]
+authors = ["Threema Desktop Developers"]
+language = "en"
+src = "src"
+title = "Threema Desktop Developer Docs"
+
+[preprocessor.plantuml]

@@ -1,0 +1,23 @@
+import * as v from '@badrap/valita';
+import {common} from '@threema/protocol/protobuf';
+
+import {creator, type ProtobufInstanceOf, validator} from '~/common/network/protobuf/utils';
+import {ensureIdentityString} from '~/common/network/types';
+
+/** Validates {@link common.Identities} */
+export const SCHEMA = validator(
+    common.Identities,
+    v
+        .object({
+            identities: v.array(v.string().map(ensureIdentityString)),
+        })
+        .rest(v.unknown()),
+);
+
+export function serialize(validatedMessage: Type): ProtobufInstanceOf<typeof common.Identities> {
+    return creator(common.Identities, {
+        identities: validatedMessage.identities,
+    });
+}
+
+export type Type = v.Infer<typeof SCHEMA>;

@@ -1,0 +1,34 @@
+{
+  "name": "@threema/eslint-plugin-threema",
+  "description": "Custom ESLint rules used in Threema projects",
+  "author": "Threema AG",
+  "license": "AGPL-3.0+",
+  "version": "0.0.2",
+  "type": "module",
+  "types": "./build/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./build/index.js",
+      "types": {
+        "import": "./build/index.d.ts"
+      }
+    }
+  },
+  "files": [
+    "build",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "clean:build": "rm -rf build",
+    "lint:tsc": "tsc --noEmit",
+    "test": "node --test 'build/tests/*.js'"
+  },
+  "devDependencies": {
+    "@threema/ts-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@typescript-eslint/rule-tester": "catalog:",
+    "@typescript-eslint/utils": "catalog:",
+    "typescript": "catalog:"
+  }
+}

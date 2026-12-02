@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "bradlc.vscode-tailwindcss",
+    "dbaeumer.vscode-eslint",
+    "dnut.rewrap-revived",
+    "esbenp.prettier-vscode",
+    "meganrogge.template-string-converter",
+    "ms-playwright.playwright",
+    "nick-lvov-dev.typescript-explicit-types",
+    "redhat.vscode-yaml",
+    "rust-lang.rust-analyzer",
+    "svelte.svelte-vscode",
+    "yoavbls.pretty-ts-errors",
+    "zxh404.vscode-proto3"
+  ]
+}

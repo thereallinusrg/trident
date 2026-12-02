@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["esnext"],
+    "types": []
+  },
+
+  // Note: The schema declares the imports that are available to the generated module, so type
+  // checking it also checks the imported modules, which reference Vite's `import.meta` types.
+  "include": ["../common/vite-client.d.ts", "**/*.ts"]
+}
