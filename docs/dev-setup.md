@@ -72,3 +72,20 @@ nix shell nixpkgs#podman nixpkgs#file -c env \
 
 Without `/etc/containers`, podman also needs a signature policy, e.g. `CONTAINERS_POLICY_JSON` pointing to
 `{"default":[{"type":"insecureAcceptAnything"}]}`; the base image is pinned by digest.
+
+## 4. RPM
+
+Full order after a fresh checkout (each step needs the ones before it; `assemble.sh` keeps the outputs of
+the container builds, but deletes the backend bundle):
+
+```sh
+scripts/assemble.sh
+nix develop -c sh -c 'cd build && pnpm install --frozen-lockfile'
+nix develop -c scripts/build-backend.sh
+scripts/build-addons.sh                       # CONTAINER=… as in section 3
+nix develop -c env VERSION=0.1.0 scripts/build-rpm.sh   # → build/rpm/out/harbour-trident-0.1.0-1.aarch64.rpm
+```
+
+`.github/workflows/release.yml` runs the same steps; on a `v*` tag it publishes the RPM and a source tarball as
+a GitHub release. Launcher icons: edit `app/icons/harbour-trident.svg`, then `nix shell nixpkgs#librsvg -c
+scripts/render-icons.sh`.

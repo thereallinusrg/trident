@@ -1,8 +1,42 @@
-# Placeholder — implemented in docs/PLAN.md §4 task 11. Manual trigger only until then.
+# Build the aarch64 RPM and the source tarball (docs/PLAN.md §3, §4 task 11).
+# On a v* tag: publish both as a GitHub release. By hand (workflow_dispatch): build only, as workflow artifacts.
 name: release
-on: workflow_dispatch
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
-  placeholder:
+  rpm:
     runs-on: ubuntu-24.04
     steps:
-      - run: echo "not implemented yet (PLAN.md §4 task 11)"
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version=0.0.0; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Assemble build/ and install dependencies
+        run: |
+          scripts/assemble.sh
+          nix develop -c sh -c 'cd build && pnpm install --frozen-lockfile'
+      - name: Backend bundle
+        run: nix develop -c scripts/build-backend.sh
+      - name: Native addons (Sailfish SDK image)
+        run: CONTAINER=docker scripts/build-addons.sh
+      - name: RPM
+        run: nix develop -c env CONTAINER=docker scripts/build-rpm.sh
+      - name: Source tarball (AGPL; includes the upstream subtree)
+        run: git archive --format=tar.gz --prefix="trident-$VERSION/" -o "build/rpm/out/trident-$VERSION-source.tar.gz" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trident-${{ env.VERSION }}
+          path: build/rpm/out/*
+      - name: GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/rpm/out/* --title "Trident $VERSION" --generate-notes
