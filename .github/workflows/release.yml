@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   rpm:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       # The Nix toolchain, node_modules, the Rust build and the 3 GB SDK image do not fit the runner's free disk.
       - name: Free disk space
