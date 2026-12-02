@@ -2,10 +2,10 @@
 [Desktop Entry]
 Type=Application
 Name=Trident
-Exec=trident
-Icon=trident
+Exec=harbour-trident
+Icon=harbour-trident
 
 [X-Sailjail]
 Permissions=Internet;Pictures;Downloads;Camera;Documents
-OrganizationName=org.trident
+OrganizationName=ch.linusrg
 ApplicationName=trident

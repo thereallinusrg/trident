@@ -14,8 +14,9 @@
 int main(int argc, char *argv[])
 {
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
-    // Sailjail's data dir is ~/.local/share/<org>/<app>; the backend uses it as its profile dir.
-    app->setOrganizationName(QStringLiteral("org.trident"));
+    // Must match [X-Sailjail] in harbour-trident.desktop: the data dir is ~/.local/share/<org>/<app>, and the
+    // backend uses it as its profile dir. OrganizationName is a reverse domain name (sailjail-permissions).
+    app->setOrganizationName(QStringLiteral("ch.linusrg"));
     app->setApplicationName(QStringLiteral("trident"));
 
     QString socketPath = QString::fromLocal8Bit(qgetenv("TRIDENT_SOCKET")); // Qt 5.6: no qEnvironmentVariable
