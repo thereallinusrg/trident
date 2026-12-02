@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// conversations.list, kept up to date by conversations.events; newest first.
+import QtQuick 2.0
+import Sailfish.Silica 1.0
+
+Page {
+    id: page
+
+    ListModel { id: conversations }
+
+    function preview(message) {
+        if (!message) {
+            return ""
+        }
+        var text = message.type === "text" ? message.text : "[" + message.type + "]"
+        return message.direction === "outbound" ? qsTr("You: %1").arg(text) : text
+    }
+
+    function update(conversation) {
+        var item = {
+            id: conversation.id,
+            name: conversation.name || conversation.identity || "",
+            unreadCount: conversation.unreadCount,
+            lastUpdate: conversation.lastUpdate || "",
+            preview: preview(conversation.lastMessage)
+        }
+        for (var i = 0; i < conversations.count; i++) {
+            if (conversations.get(i).id === item.id) {
+                conversations.remove(i)
+                break
+            }
+        }
+        // ISO timestamps sort as strings.
+        var at = 0
+        while (at < conversations.count && conversations.get(at).lastUpdate > item.lastUpdate) {
+            at++
+        }
+        conversations.insert(at, item)
+    }
+
+    function reload() {
+        rpc.call("conversations.list", {}, function (error, result) {
+            if (error) {
+                console.warn("conversations.list failed:", error.message)
+                return
+            }
+            conversations.clear()
+            for (var i = 0; i < result.length; i++) {
+                update(result[i])
+            }
+        })
+    }
+
+    Component.onCompleted: reload()
+
+    Connections {
+        target: rpc
+        onNotification: {
+            if (method === "conversations.events") {
+                page.update(params.conversation)
+            }
+        }
+        onConnectedChanged: {
+            if (rpc.connected) {
+                page.reload()
+            }
+        }
+    }
+
+    SilicaListView {
+        anchors.fill: parent
+        model: conversations
+
+        header: PageHeader {
+            title: qsTr("Chats")
+            description: rpc.state.connection && rpc.state.connection !== "connected" ? rpc.state.connection : ""
+        }
+
+        ViewPlaceholder {
+            enabled: conversations.count === 0
+            text: qsTr("No chats yet")
+        }
+
+        delegate: ListItem {
+            contentHeight: Theme.itemSizeMedium
+            onClicked: pageStack.push(Qt.resolvedUrl("ConversationPage.qml"), {conversationId: model.id, name: model.name})
+
+            Column {
+                anchors {
+                    left: parent.left
+                    right: unread.left
+                    leftMargin: Theme.horizontalPageMargin
+                    rightMargin: Theme.paddingMedium
+                    verticalCenter: parent.verticalCenter
+                }
+                Label {
+                    width: parent.width
+                    truncationMode: TruncationMode.Fade
+                    color: highlighted ? Theme.highlightColor : Theme.primaryColor
+                    text: model.name
+                }
+                Label {
+                    width: parent.width
+                    truncationMode: TruncationMode.Fade
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                    text: model.preview
+                }
+            }
+
+            Label {
+                id: unread
+                anchors {
+                    right: parent.right
+                    rightMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+                visible: model.unreadCount > 0
+                color: Theme.highlightColor
+                font.bold: true
+                text: model.unreadCount
+            }
+        }
+
+        VerticalScrollDecorator {}
+    }
+}

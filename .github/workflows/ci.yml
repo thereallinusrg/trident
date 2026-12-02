@@ -1,6 +1,6 @@
 # Build, typecheck and test trident-backend against the vendored upstream (docs/PLAN.md §3).
 # The typecheck is the drift detector for upstream bumps. Tools come from flake.nix, which reads their
-# versions from the subtree. app/ joins once it builds in the SDK container (PLAN §4 tasks 9–10).
+# versions from the subtree. The app job builds app/ in the Sailfish SDK image (docker/Dockerfile.sfos).
 name: ci
 on:
   push:
@@ -22,3 +22,10 @@ jobs:
         run: nix develop -c scripts/build-backend.sh
       - name: Test
         run: nix develop -c sh -c 'cd build/apps/trident-backend && pnpm test'
+
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app/ in the Sailfish SDK image
+        run: CONTAINER=docker scripts/build-app.sh
