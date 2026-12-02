@@ -239,7 +239,8 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
 2. **Electron worker emulation.** Upstream has a TODO (DESK-79) to disable `nodeIntegrationInWorker`.
    If they do, Node-side code likely moves behind IPC and the host shim must follow.
 3. **Logic living in upstream's frontend must be reimplemented:**
-   - unlock/password, key-storage migration and the linking wizard
+   - unlock/password, key-storage migration and the linking wizard. Unlock (#13): the app keeps the password
+     in Sailfish Secrets behind the device lock ("Remember password", on by default) and calls `unlock` itself.
    - notifications and i18n
    - **media preprocessing** (thumbnails, image scaling, video frames use DOM APIs in
      `common/dom/ui/media.ts`, `app/ui/modal/media-message/`). Plan to do this in Qt.
@@ -309,3 +310,8 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   from the phone was received. wasm-bindgen looks globals up on `self` before `globalThis`, so the worker's
   `self` shim must fall back to `globalThis`. The updater asks for a `manual-app-update` dialog on start; the
   bridge must drop it.
+- Whether a sandboxed app can keep the key-storage password in Sailfish Secrets (#13). The sailjail permission
+  `Secrets` exists (`sailjail-permissions/permissions/Secrets.permission`: session-bus name
+  `org.sailfishos.secrets.daemon.discovery` and the p2p socket dir `${RUNUSER}/sailfishsecretsd`). Not yet
+  checked: that libsailfishsecrets is in the 5.2 SDK target, and that a DeviceLock-protected collection works
+  for a sandboxed app on the Jolla Phone.
