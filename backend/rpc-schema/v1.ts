@@ -81,6 +81,11 @@ export interface Contact {
     readonly conversationId: string;
 }
 
+/** `contacts.add`: `added` and `already-added` come with the contact, so the app can open its chat. */
+export type AddContactResult =
+    | {readonly status: 'added' | 'already-added'; readonly contact: Contact}
+    | {readonly status: 'own-id' | 'invalid'};
+
 /** A QR code: `size` × `size` modules, row by row, `'1'` = dark. */
 export interface Qr {
     readonly size: number;
@@ -104,6 +109,10 @@ export interface Methods {
     readonly 'conversations.close': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.markRead': {params: {readonly conversationId: string}; result: object};
     readonly 'contacts.list': {params: undefined; result: readonly Contact[]};
+    readonly 'contacts.add': {
+        params: {readonly identity: string; readonly firstName?: string; readonly lastName?: string};
+        result: AddContactResult;
+    };
     readonly 'messages.page': {
         params: {readonly conversationId: string; readonly before?: string; readonly limit?: number};
         result: readonly Message[];

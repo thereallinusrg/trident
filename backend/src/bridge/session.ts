@@ -32,7 +32,7 @@ import type {Logger, LoggerFactory} from '~/common/logging';
 import type {Conversation} from '~/common/model';
 import type {RemoteModelStore} from '~/common/model/utils/model-store';
 import type {DbConversationUid} from '~/common/db';
-import type {MessageId} from '~/common/network/types';
+import {isIdentityString, type MessageId} from '~/common/network/types';
 import {randomMessageId} from '~/common/network/protocol/utils';
 import type {RemoteProxy} from '~/common/utils/endpoint';
 import type {FileBytesAndMediaType} from '~/common/utils/file';
@@ -42,6 +42,7 @@ import {WritableStore} from '~/common/utils/store';
 import {
     ErrorCode,
     RPC_VERSION,
+    type AddContactResult,
     type BridgeState,
     type ConnectionStateName,
     type Contact as ContactDto,
@@ -63,6 +64,7 @@ import {createStubServices} from './stub-services';
 
 type Notify = <TMethod extends keyof Notifications>(method: TMethod, params: Notifications[TMethod]) => void;
 type ConversationStore = RemoteModelStore<Conversation>;
+type ContactStore = NonNullable<Awaited<ReturnType<BackendController['model']['contacts']['getByUid']>>>;
 /** A message model store as the endpoint delivers it to this thread. */
 type LastMessageStore = Awaited<
     ReturnType<ReturnType<ConversationStore['get']>['controller']['lastMessageStore']>
@@ -101,6 +103,13 @@ const PAGE_PARAMS = v.object({
     before: v.string().optional(),
     limit: v.number().optional(),
 });
+// Desktop's MAX_CONTACT_NAME_BYTES (`ud/app/ui/utils/constants.ts`).
+const MAX_CONTACT_NAME_BYTES = 256;
+const contactName = v
+    .string()
+    .assert((name) => Buffer.byteLength(name) <= MAX_CONTACT_NAME_BYTES, 'name too long')
+    .optional();
+const ADD_CONTACT_PARAMS = v.object({identity: v.string(), firstName: contactName, lastName: contactName});
 const SEND_TEXT_PARAMS = v.object({conversationId: v.string(), text: v.string()});
 const CONVERSATION_PARAMS = v.object({conversationId: v.string()});
 const MEDIA_PARAMS = v.object({
@@ -263,6 +272,7 @@ export class BridgeSession {
             'conversations.markRead': async (params) =>
                 await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'contacts.list': async () => await this._listContacts(),
+            'contacts.add': async (params) => await this._addContact(parseParams(ADD_CONTACT_PARAMS, params)),
             'messages.page': async (params) => await this._pageMessages(parseParams(PAGE_PARAMS, params)),
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
@@ -590,20 +600,56 @@ export class BridgeSession {
         const contacts = [...(await this._readyBackend().model.contacts.getAll()).get()].filter(
             (contact) => contact.get().view.acquaintanceLevel === AcquaintanceLevel.DIRECT,
         );
-        const dtos = await Promise.all(
-            contacts.map(async (contact): Promise<ContactDto> => {
-                const {view, controller} = contact.get();
-                return {
-                    identity: view.identity,
-                    name: view.displayName,
-                    ...(view.nickname !== undefined ? {nickname: view.nickname} : {}),
-                    verification: VERIFICATION_NAMES[view.verificationLevel],
-                    activity: ACTIVITY_NAMES[view.activityState],
-                    conversationId: await conversationId(await controller.conversation()),
-                };
-            }),
-        );
+        const dtos = await Promise.all(contacts.map(async (contact) => await this._contactDto(contact)));
         return dtos.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    private async _contactDto(contact: ContactStore): Promise<ContactDto> {
+        const {view, controller} = contact.get();
+        return {
+            identity: view.identity,
+            name: view.displayName,
+            ...(view.nickname !== undefined ? {nickname: view.nickname} : {}),
+            verification: VERIFICATION_NAMES[view.verificationLevel],
+            activity: ACTIVITY_NAMES[view.activityState],
+            conversationId: await conversationId(await controller.conversation()),
+        };
+    }
+
+    /** Desktop's ContactAddForm.svelte in one call: look the ID up, then add it or upgrade a group-only contact. */
+    private async _addContact(params: {
+        identity: string;
+        firstName?: string;
+        lastName?: string;
+    }): Promise<AddContactResult> {
+        const backend = this._readyBackend();
+        const identity = params.identity.trim().toUpperCase();
+        if (!isIdentityString(identity)) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, `Invalid ID: ${params.identity}`);
+        }
+        const names = {firstName: params.firstName ?? '', lastName: params.lastName ?? ''};
+        const {viewModelController} = await backend.viewModel.receiverList();
+        // Throws when the directory can't be reached.
+        const [lookup] = await viewModelController.lookupContact(new Set([identity]));
+        switch (lookup?.type) {
+            case 'me':
+            case 'invalid':
+                return {status: lookup.type === 'me' ? 'own-id' : 'invalid'};
+            case 'exists-in-group':
+                await viewModelController.updateAcquaintanceLevelAndName(lookup.uid, names);
+                break;
+            case 'new':
+                // 'race': another device added it meanwhile; it exists now either way.
+                await viewModelController.createContact({...lookup.contactInit, ...names});
+                break;
+            default:
+                break;
+        }
+        const contact = await backend.model.contacts.getByIdentity(identity);
+        if (contact === undefined) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, `Contact not found after adding: ${identity}`);
+        }
+        return {status: lookup?.type === 'exists-direct' ? 'already-added' : 'added', contact: await this._contactDto(contact)};
     }
 
     private async _pageMessages(params: {conversationId: string; before?: string; limit?: number}): Promise<MessageDto[]> {

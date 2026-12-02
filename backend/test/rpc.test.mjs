@@ -93,6 +93,7 @@ test('methods that need a ready backend are refused while unlinked', async () =>
         ['conversations.open', {conversationId: '1'}],
         ['conversations.markRead', {conversationId: '1'}],
         ['contacts.list', undefined],
+        ['contacts.add', {identity: 'ECHOECHO'}],
         ['media.fetch', {conversationId: '1', messageId: '1', part: 'thumbnail'}],
     ]) {
         assert.equal((await call(method, params)).error?.code, -32000, method);
@@ -103,6 +104,7 @@ test('protocol errors', async () => {
     assert.equal((await call('nope')).error?.code, -32601);
     assert.equal((await call('unlock', {password: 42})).error?.code, -32602);
     assert.equal((await call('messages.page', {conversationId: 'abc'})).error?.code, -32602);
+    assert.equal((await call('contacts.add', {identity: 'X', firstName: 'x'.repeat(257)})).error?.code, -32602);
     assert.equal((await call('media.fetch', {conversationId: '1', messageId: '1', part: 'x'})).error?.code, -32602);
     const [parseError, invalid] = await exchange(['not json', '{"id": 2, "method": "getState"}']);
     assert.equal(parseError.error?.code, -32700);

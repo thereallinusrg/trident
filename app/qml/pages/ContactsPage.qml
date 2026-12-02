@@ -46,6 +46,10 @@ Page {
         })
     }
 
+    function chats() {
+        return pageStack.find(function (p) { return p.objectName === "chats" })
+    }
+
     Component.onCompleted: reload()
 
     SilicaListView {
@@ -69,17 +73,24 @@ Page {
             }
         }
 
+        PullDownMenu {
+            MenuItem {
+                text: qsTr("Add contact")
+                onClicked: pageStack.push(Qt.resolvedUrl("AddContactDialog.qml"),
+                                          {chats: page.chats()})
+            }
+        }
+
         ViewPlaceholder {
             enabled: contacts.count === 0 && page.all.length === 0
             text: qsTr("No contacts")
-            hintText: qsTr("Add contacts on your phone")
+            hintText: qsTr("Pull down to add one")
         }
 
         delegate: ListItem {
             contentHeight: Theme.itemSizeMedium
             // Directly above the chat list, so Back from the chat goes there.
-            onClicked: pageStack.replaceAbove(pageStack.find(function (p) { return p.objectName === "chats" }),
-                                              Qt.resolvedUrl("ConversationPage.qml"),
+            onClicked: pageStack.replaceAbove(page.chats(), Qt.resolvedUrl("ConversationPage.qml"),
                                               {conversationId: model.conversationId, name: model.name})
 
             menu: ContextMenu {
