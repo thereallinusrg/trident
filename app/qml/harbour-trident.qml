@@ -8,6 +8,8 @@ ApplicationWindow {
 
     // The latest linking.events notification, kept here so LinkingPage sees events that arrive before it exists.
     property var linking: ({})
+    // The saved password is tried once per start; after a failure the user types it.
+    property bool autoUnlockTried
 
     // One top-level page per backend state; everything else is pushed on top of it.
     readonly property string statePage: {
@@ -23,6 +25,33 @@ ApplicationWindow {
         }
     }
     property string shownPage: Qt.resolvedUrl("pages/StatusPage.qml")
+
+    // The unlock state lives here, not in the pages: the state page is replaced while unlocking, and a callback
+    // into a destroyed page is unsafe. `unlocking`: an unlock or the saved password's lookup is running.
+    property bool unlocking
+    property string unlockError
+    signal unlockFailed()
+
+    // `remember`: save the password on success. `saved`: it came from passwordStore, so forget it if it's wrong.
+    function unlock(password, remember, saved) {
+        unlocking = true
+        unlockError = ""
+        rpc.call("unlock", {password: password}, function (error) {
+            unlocking = false
+            if (!error) {
+                if (remember) {
+                    passwordStore.save(password)
+                }
+                return
+            }
+            console.log("unlock failed:", error.code, error.message)
+            if (saved && error.code === -32001) { // WRONG_PASSWORD
+                passwordStore.forget()
+            }
+            unlockError = error.message
+            unlockFailed()
+        })
+    }
 
     function showStatePage() {
         if (statePage === shownPage || pageStack.busy) {
@@ -53,6 +82,21 @@ ApplicationWindow {
         onStateChanged: {
             if (rpc.state.state !== "linking") {
                 window.linking = {}
+            }
+            if (rpc.state.state === "locked" && !window.autoUnlockTried) {
+                window.autoUnlockTried = true
+                window.unlocking = true
+                passwordStore.load()
+            }
+        }
+    }
+
+    Connections {
+        target: passwordStore
+        onLoaded: {
+            window.unlocking = false
+            if (password !== "") {
+                window.unlock(password, false, true)
             }
         }
     }

@@ -10,6 +10,7 @@
 #include <sailfishapp.h>
 
 #include "backendprocess.h"
+#include "passwordstore.h"
 #include "rpcclient.h"
 
 int main(int argc, char *argv[])
@@ -32,11 +33,13 @@ int main(int argc, char *argv[])
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     RpcClient rpc(socketPath, view->engine());
+    PasswordStore passwordStore;
     view->rootContext()->setContextProperty(QStringLiteral("rpc"), &rpc);
+    view->rootContext()->setContextProperty(QStringLiteral("passwordStore"), &passwordStore);
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
     rpc.start();
     const int result = app->exec();
-    view.reset(); // before `rpc`, which its QML still refers to
+    view.reset(); // before `rpc` and `passwordStore`, which its QML still refers to
     return result;
 }

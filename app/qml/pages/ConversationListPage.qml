@@ -71,6 +71,14 @@ Page {
         anchors.fill: parent
         model: conversations
 
+        PullDownMenu {
+            visible: passwordStore.saved
+            MenuItem {
+                text: qsTr("Forget saved password")
+                onClicked: passwordStore.forget()
+            }
+        }
+
         header: PageHeader {
             title: qsTr("Chats")
             description: rpc.state.connection && rpc.state.connection !== "connected" ? rpc.state.connection : ""

@@ -17,8 +17,10 @@ BuildRequires: pkgconfig(Qt5Core)
 BuildRequires: pkgconfig(Qt5Qml)
 BuildRequires: pkgconfig(Qt5Quick)
 BuildRequires: pkgconfig(Qt5Network)
+BuildRequires: pkgconfig(sailfishsecrets)
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   sailjail
+Requires:   sailfishsecretsdaemon
 
 %description
 Trident runs a messenger account as a linked secondary device. The app starts a
