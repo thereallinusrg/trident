@@ -86,6 +86,13 @@ scripts/build-addons.sh                       # CONTAINER=… as in section 3
 nix develop -c env VERSION=0.1.0 scripts/build-rpm.sh   # → build/rpm/out/harbour-trident-0.1.0-1.aarch64.rpm
 ```
 
+On the phone (`DEVICE`, default `defaultuser@jolla`; devel-su asks for the developer-mode password):
+
+```sh
+scripts/deploy.sh          # install the RPM from build/rpm/out
+scripts/deploy.sh --qml    # QML-only change: copy app/qml/ over the installed app, no rebuild
+```
+
 `.github/workflows/release.yml` runs the same steps; on a `v*` tag it publishes the RPM and a source tarball as
 a GitHub release. Launcher icons: edit `app/icons/harbour-trident.svg`, then `nix shell nixpkgs#librsvg -c
 scripts/render-icons.sh`.
