@@ -19,8 +19,8 @@ mkdir -p "$ROOT/build/app"
 # sb2 shares /home with the SDK side, so the sources go there.
 "${container[@]}" run --rm --user 0 -e HOME=/home/mersdk \
     -v "$ROOT/app:/home/mersdk/app:ro" -v "$ROOT/build/app:/home/mersdk/build" -w /home/mersdk/build "$IMAGE" bash -euc '
-    sb2 -t "$SFOS_TARGET" qmake ../app/harbour-trident.pro
-    sb2 -t "$SFOS_TARGET" make -j "$(nproc)"
+    sb2 qmake ../app/harbour-trident.pro
+    sb2 make -j "$(nproc)"
     chown -R "$(stat -c %u:%g .)" .
 '
 file "$ROOT/build/app/harbour-trident"
