@@ -56,3 +56,19 @@ Node, binaryen and protoc are downloaded binaries whose hashes live in `flake.ni
 changes one of them, `nix develop` stops with "no hash for ...". Fix with `nix store prefetch-file <url>`
 (for protoc, which is unpacked, put a fake hash and copy the `got:` hash from the error). If nixpkgs lacks
 the new wasm-bindgen version, run `nix flake update nixpkgs`.
+
+## 3. Native addons for the phone
+
+`scripts/build-addons.sh` cross-builds `better-sqlcipher` and `argon2` for Sailfish aarch64 in the SDK image
+from `docker/Dockerfile.sfos` (about 3 GB to pull, 5 minutes to build). It needs `build/` assembled and
+installed first, and writes `build/native-addons/out/*.node`.
+
+```sh
+scripts/build-addons.sh
+# Without the system change from section 1 (no podman installed, small subuid range):
+nix shell nixpkgs#podman nixpkgs#file -c env \
+  CONTAINER="podman --storage-opt overlay.ignore_chown_errors=true" scripts/build-addons.sh
+```
+
+Without `/etc/containers`, podman also needs a signature policy, e.g. `CONTAINERS_POLICY_JSON` pointing to
+`{"default":[{"type":"insecureAcceptAnything"}]}`; the base image is pinned by digest.

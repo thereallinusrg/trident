@@ -1,1 +1,22 @@
-# Placeholder — Sailfish platform SDK + aarch64 target + Node headers, see docs/PLAN.md §4 task 9.
+# Sailfish platform SDK with the 5.2 aarch64 target (docs/PLAN.md §4 task 9).
+# Jolla has no official 5.2 target yet (#6), so this builds on CODeRUS' community image, pinned by digest.
+# Adds the official linux-arm64 Node of the same version to the target: the SDK's own userland is 32-bit x86,
+# so node-gyp and better-sqlcipher's build actions run in the aarch64 target (sb2, through qemu) as well, with
+# Sailfish's gcc, glibc and libstdc++. The Node tarball carries the headers node-gyp needs (--nodedir).
+#
+#   podman build --build-arg NODE_VERSION=$(cat upstream/threema-desktop/.nvmrc) -f docker/Dockerfile.sfos .
+FROM docker.io/coderus/sailfishos-platform-sdk-aarch64:5.2.0.15@sha256:e5f7596d14502746b308c3dde36f65fc25d7f76c45a01acaed56a1f55b76f592
+
+ARG NODE_VERSION
+ENV SFOS_TARGET=SailfishOS-5.2.0.15-aarch64
+USER 0:0
+RUN set -eu; \
+    test -n "${NODE_VERSION}"; \
+    cd /tmp; \
+    file="node-v${NODE_VERSION}-linux-arm64.tar.xz"; \
+    curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"; \
+    curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${file}"; \
+    grep " ${file}\$" SHASUMS256.txt | sha256sum -c -; \
+    mkdir -p "/srv/mer/targets/${SFOS_TARGET}/opt/node"; \
+    tar -xJf "${file}" -C "/srv/mer/targets/${SFOS_TARGET}/opt/node" --strip-components 1; \
+    rm -f "/tmp/${file}" /tmp/SHASUMS256.txt
