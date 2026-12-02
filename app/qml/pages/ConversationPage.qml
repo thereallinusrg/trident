@@ -421,13 +421,14 @@ Page {
         VerticalScrollDecorator {}
     }
 
-    // Picked images to send with the next message; the text becomes the caption (Whisperfish ChatTextInput.qml).
+    // Picked {filePath, mimeType} to send with the next message; the text becomes the caption (Whisperfish
+    // ChatTextInput.qml).
     property var attachments: []
 
     function send() {
         var message = input.text
         if (attachments.length > 0) {
-            outbox.sendImages(conversationId, attachments, message)
+            outbox.send(conversationId, attachments, message)
             attachments = []
             input.text = ""
             return
@@ -448,20 +449,22 @@ Page {
         target: outbox
         onFailed: {
             if (conversationId === page.conversationId) {
-                Notices.show(qsTr("Could not send the images"), Notice.Short)
+                Notices.show(qsTr("Could not send the attachments"), Notice.Short)
             }
         }
     }
 
     Component {
-        id: imagePicker
-        MultiImagePickerDialog {
+        id: picker
+        MultiContentPickerDialog {
+            title: qsTr("Attach")
             onAccepted: {
-                var paths = []
+                var items = []
                 for (var i = 0; i < selectedContent.count; i++) {
-                    paths.push(selectedContent.get(i).filePath)
+                    var item = selectedContent.get(i)
+                    items.push({filePath: item.filePath, mimeType: item.mimeType || ""})
                 }
-                page.attachments = paths
+                page.attachments = items
             }
         }
     }
@@ -490,8 +493,8 @@ Page {
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.highlightColor
                 text: page.attachments.length > 0
-                      ? (page.attachments.length === 1 ? qsTr("1 image, tap to remove")
-                                                       : qsTr("%1 images, tap to remove").arg(page.attachments.length))
+                      ? (page.attachments.length === 1 ? qsTr("1 attachment, tap to remove")
+                                                       : qsTr("%1 attachments, tap to remove").arg(page.attachments.length))
                       : qsTr("Sending…")
             }
             BusyIndicator {
@@ -513,7 +516,7 @@ Page {
                 id: attach
                 anchors.verticalCenter: parent.verticalCenter
                 icon.source: "image://theme/icon-m-attach"
-                onClicked: pageStack.push(imagePicker)
+                onClicked: pageStack.push(picker)
             }
 
             TextField {

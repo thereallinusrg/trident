@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QImageReader>
 #include <QImageWriter>
+#include <QMimeDatabase>
 #include <QPointer>
 #include <QUuid>
 #include <QVariantList>
@@ -94,6 +95,29 @@ Prepared prepareImage(const QString &source, const QString &dir)
     return Prepared{true, file};
 }
 
+// Sent as it is: a file message, or a GIF/WebP image message. The backend doesn't delete it (not in the outbox).
+Prepared prepareFile(const QString &source, const QString &mimeType)
+{
+    QVariantMap file;
+    file.insert(QStringLiteral("path"), source);
+    file.insert(QStringLiteral("mediaType"),
+                mimeType.isEmpty() ? QMimeDatabase().mimeTypeForFile(source).name() : mimeType);
+    file.insert(QStringLiteral("fileName"), QFileInfo(source).fileName());
+    file.insert(QStringLiteral("sendAsFile"), true);
+    return Prepared{QFileInfo(source).isReadable(), file};
+}
+
+Prepared prepare(const QString &source, const QString &mimeType, const QString &dir)
+{
+    if (mimeType.startsWith(QLatin1String("image/")) || mimeType.isEmpty()) {
+        const Prepared image = prepareImage(source, dir);
+        if (image.ok) {
+            return image;
+        }
+    }
+    return prepareFile(source, mimeType);
+}
+
 void removePrepared(const QList<Prepared> &prepared, const QString &dir)
 {
     for (const Prepared &item : prepared) {
@@ -122,9 +146,9 @@ int Outbox::busy() const
     return m_busy;
 }
 
-void Outbox::sendImages(const QString &conversationId, const QStringList &paths, const QString &caption)
+void Outbox::send(const QString &conversationId, const QVariantList &items, const QString &caption)
 {
-    if (paths.isEmpty()) {
+    if (items.isEmpty()) {
         return;
     }
     m_busy++;
@@ -167,10 +191,12 @@ void Outbox::sendImages(const QString &conversationId, const QStringList &paths,
             }
         });
     });
-    watcher->setFuture(QtConcurrent::run([paths, dir]() {
+    watcher->setFuture(QtConcurrent::run([items, dir]() {
         QList<Prepared> prepared;
-        for (const QString &path : paths) {
-            prepared.append(prepareImage(path, dir));
+        for (const QVariant &item : items) {
+            const QVariantMap map = item.toMap();
+            prepared.append(prepare(map.value(QStringLiteral("filePath")).toString(),
+                                    map.value(QStringLiteral("mimeType")).toString(), dir));
             if (!prepared.last().ok) {
                 break;
             }
