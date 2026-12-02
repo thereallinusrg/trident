@@ -32,13 +32,14 @@ import {
 import type {Logger, LoggerFactory} from '~/common/logging';
 import type {Conversation} from '~/common/model';
 import type {RemoteModelStore} from '~/common/model/utils/model-store';
-import type {DbConversationUid} from '~/common/db';
-import {isDeviceName, isIdentityString, type MessageId} from '~/common/network/types';
+import type {DbContactUid, DbConversationUid, DbGroupReceiverLookup, DbGroupUid} from '~/common/db';
+import {isDeviceName, isIdentityString, type IdentityString, type MessageId} from '~/common/network/types';
 import {randomMessageId} from '~/common/network/protocol/utils';
 import type {RemoteProxy} from '~/common/utils/endpoint';
 import type {FileBytesAndMediaType} from '~/common/utils/file';
 import type {ReadableStore} from '~/common/utils/store';
 import {WritableStore} from '~/common/utils/store';
+import type {GroupReceiverData} from '~/common/viewmodel/utils/receiver';
 
 import {
     ErrorCode,
@@ -49,6 +50,7 @@ import {
     type Contact as ContactDto,
     type Conversation as ConversationDto,
     type FileInfo,
+    type Group as GroupDto,
     type LinkingEvent,
     type Location,
     type MediaPart,
@@ -105,13 +107,15 @@ const PAGE_PARAMS = v.object({
     before: v.string().optional(),
     limit: v.number().optional(),
 });
-// Desktop's MAX_CONTACT_NAME_BYTES (`ud/app/ui/utils/constants.ts`).
-const MAX_CONTACT_NAME_BYTES = 256;
-const contactName = v
-    .string()
-    .assert((name) => Buffer.byteLength(name) <= MAX_CONTACT_NAME_BYTES, 'name too long')
-    .optional();
+// Desktop's MAX_CONTACT_NAME_BYTES and MAX_GROUP_NAME_BYTES (`ud/app/ui/utils/constants.ts`).
+const MAX_NAME_BYTES = 256;
+const boundedName = v.string().assert((name) => Buffer.byteLength(name) <= MAX_NAME_BYTES, 'name too long');
+const contactName = boundedName.optional();
 const ADD_CONTACT_PARAMS = v.object({identity: v.string(), firstName: contactName, lastName: contactName});
+const CREATE_GROUP_PARAMS = v.object({name: boundedName, members: v.array(v.string())});
+const RENAME_GROUP_PARAMS = v.object({conversationId: v.string(), name: boundedName});
+const GROUP_MEMBERS_PARAMS = v.object({conversationId: v.string(), members: v.array(v.string())});
+const LEAVE_GROUP_PARAMS = v.object({conversationId: v.string(), delete: v.boolean().optional()});
 const RENAME_DEVICE_PARAMS = v.object({name: v.string()});
 const SEND_TEXT_PARAMS = v.object({conversationId: v.string(), text: v.string()});
 const CONVERSATION_PARAMS = v.object({conversationId: v.string()});
@@ -276,6 +280,16 @@ export class BridgeSession {
                 await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'contacts.list': async () => await this._listContacts(),
             'contacts.add': async (params) => await this._addContact(parseParams(ADD_CONTACT_PARAMS, params)),
+            'groups.get': async (params) =>
+                await this._getGroup(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'groups.create': async (params) => await this._createGroup(parseParams(CREATE_GROUP_PARAMS, params)),
+            'groups.rename': async (params) => await this._renameGroup(parseParams(RENAME_GROUP_PARAMS, params)),
+            'groups.setMembers': async (params) =>
+                await this._setGroupMembers(parseParams(GROUP_MEMBERS_PARAMS, params)),
+            'groups.leave': async (params) => await this._leaveGroup(parseParams(LEAVE_GROUP_PARAMS, params)),
+            'groups.disband': async (params) => await this._disbandGroup(parseParams(LEAVE_GROUP_PARAMS, params)),
+            'groups.delete': async (params) =>
+                await this._deleteGroup(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'profile.get': async () => await this._getProfile(),
             'device.rename': async (params) => await this._renameDevice(parseParams(RENAME_DEVICE_PARAMS, params).name),
             'device.unlink': async () => await this._unlink(),
@@ -513,10 +527,14 @@ export class BridgeSession {
                 (error: unknown) => this._log.error('Conversation update failed:', error),
             );
         const lastMessage = await conversation.get().controller.lastMessageStore();
+        const receiver = await conversation.get().controller.receiver();
         const id = await conversationId(conversation);
         this._retained.push(
             lastMessage,
+            receiver,
             onChange(conversation, notifyConversation),
+            // Names (a renamed group or contact) and group membership.
+            onChange(receiver as {subscribe: (subscriber: (value: unknown) => void) => unknown}, notifyConversation),
             onChange(lastMessage, (message) => {
                 if (message === undefined) {
                     return;
@@ -658,6 +676,138 @@ export class BridgeSession {
             throw new RpcError(ErrorCode.BACKEND_ERROR, `Contact not found after adding: ${identity}`);
         }
         return {status: lookup?.type === 'exists-direct' ? 'already-added' : 'added', contact: await this._contactDto(contact)};
+    }
+
+    /** The contacts' uids; group members must be contacts (Desktop picks them from the contact list). */
+    private async _contactUids(identities: readonly string[]): Promise<Set<DbContactUid>> {
+        const backend = this._readyBackend();
+        const uids = new Set<DbContactUid>();
+        for (const identity of identities) {
+            const contact = isIdentityString(identity) ? await backend.model.contacts.getByIdentity(identity) : undefined;
+            if (contact === undefined) {
+                throw new RpcError(ErrorCode.NOT_FOUND, `Unknown contact: ${identity}`);
+            }
+            uids.add(contact.get().ctx);
+        }
+        return uids;
+    }
+
+    /** The group of a conversation and its detail view model, which Desktop's group pages use. */
+    private async _groupDetail(conversationId: string): Promise<{
+        lookup: DbGroupReceiverLookup;
+        bundle: NonNullable<Awaited<ReturnType<BackendController['viewModel']['groupDetail']>>>;
+        receiver: GroupReceiverData;
+    }> {
+        const conversation = await this._getConversation(conversationId);
+        const receiver = (await conversation.get().controller.receiver()).get();
+        if (receiver.type !== ReceiverType.GROUP) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, `Not a group: ${conversationId}`);
+        }
+        const lookup: DbGroupReceiverLookup = {type: ReceiverType.GROUP, uid: receiver.ctx as DbGroupUid};
+        const bundle = await this._readyBackend().viewModel.groupDetail(lookup);
+        const data = bundle?.viewModelStore.get();
+        if (bundle === undefined || data === undefined) {
+            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown group: ${conversationId}`);
+        }
+        return {lookup, bundle, receiver: data.receiver};
+    }
+
+    /** Mirrors upstream's checks (`ud/common/model/group.ts`): only the creator edits or disbands, others leave. */
+    private static _requireGroupRole(receiver: GroupReceiverData, role: 'creator' | 'member' | 'left'): void {
+        const isCreator = receiver.creator.type === 'self';
+        const allowed =
+            role === 'left' ? receiver.isLeft : !receiver.isLeft && isCreator === (role === 'creator');
+        if (!allowed) {
+            throw new RpcError(
+                ErrorCode.WRONG_STATE,
+                role === 'left'
+                    ? 'Leave or disband the group first'
+                    : role === 'creator'
+                      ? 'Only the creator of an active group can do this'
+                      : 'Only members of an active group can leave it',
+            );
+        }
+    }
+
+    private async _getGroup(conversationId: string): Promise<GroupDto> {
+        const backend = this._readyBackend();
+        const {receiver} = await this._groupDetail(conversationId);
+        const contactDto = async (identity: IdentityString): Promise<ContactDto | undefined> => {
+            const contact = await backend.model.contacts.getByIdentity(identity);
+            return contact === undefined ? undefined : await this._contactDto(contact);
+        };
+        const creator = receiver.creator.type === 'self' ? undefined : await contactDto(receiver.creator.identity);
+        const members = await Promise.all(
+            receiver.members.flatMap((member) => (member.type === 'contact' ? [contactDto(member.identity)] : [])),
+        );
+        return {
+            conversationId,
+            name: receiver.name,
+            ...(creator !== undefined ? {creator} : {}),
+            members: members.filter((member) => member !== undefined).sort((a, b) => a.name.localeCompare(b.name)),
+            isLeft: receiver.isLeft,
+        };
+    }
+
+    /** Desktop's GroupAddForm.svelte without a picture. */
+    private async _createGroup(params: {name: string; members: string[]}): Promise<{conversationId: string}> {
+        const backend = this._readyBackend();
+        const members = await this._contactUids(params.members);
+        const {viewModelController} = await backend.viewModel.receiverList();
+        const uid = await viewModelController.createGroup({name: params.name.trim()}, members, undefined);
+        const group = uid === undefined ? undefined : await backend.model.groups.getByUid(uid);
+        if (group === undefined) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Creating the group failed');
+        }
+        return {conversationId: await conversationId(await group.get().controller.conversation())};
+    }
+
+    private async _renameGroup(params: {conversationId: string; name: string}): Promise<object> {
+        const {bundle, receiver} = await this._groupDetail(params.conversationId);
+        BridgeSession._requireGroupRole(receiver, 'creator');
+        if (!(await bundle.viewModelController.edit({type: 'group', name: params.name.trim()}))) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Renaming the group failed');
+        }
+        return {};
+    }
+
+    /** Desktop's EditGroupMembersModal.svelte: the new set of members, without the creator. */
+    private async _setGroupMembers(params: {conversationId: string; members: string[]}): Promise<object> {
+        const {lookup, receiver} = await this._groupDetail(params.conversationId);
+        BridgeSession._requireGroupRole(receiver, 'creator');
+        const members = await this._contactUids(params.members);
+        const edit = await this._readyBackend().viewModel.groupEdit(lookup);
+        if (edit === undefined || !(await edit.viewModelController.setMembers(members))) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Changing the members failed');
+        }
+        return {};
+    }
+
+    private async _leaveGroup(params: {conversationId: string; delete?: boolean}): Promise<object> {
+        const {bundle, receiver} = await this._groupDetail(params.conversationId);
+        BridgeSession._requireGroupRole(receiver, 'member');
+        if (!(await bundle.viewModelController.leave(params.delete === true ? 'leave-and-delete' : 'leave'))) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Leaving the group failed');
+        }
+        return {};
+    }
+
+    private async _disbandGroup(params: {conversationId: string; delete?: boolean}): Promise<object> {
+        const {bundle, receiver} = await this._groupDetail(params.conversationId);
+        BridgeSession._requireGroupRole(receiver, 'creator');
+        if (!(await bundle.viewModelController.disband(params.delete === true ? 'disband-and-delete' : 'disband'))) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Disbanding the group failed');
+        }
+        return {};
+    }
+
+    private async _deleteGroup(conversationId: string): Promise<object> {
+        const {bundle, receiver} = await this._groupDetail(conversationId);
+        BridgeSession._requireGroupRole(receiver, 'left');
+        if (!(await bundle.viewModelController.delete())) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Deleting the group failed');
+        }
+        return {};
     }
 
     private async _getProfile(): Promise<Profile> {

@@ -5,7 +5,7 @@ import Sailfish.Silica 1.0
 
 Page {
     id: page
-    objectName: "chats"   // ContactsPage and ContactPage open chats above this page
+    objectName: "chats"   // ContactsPage, ContactPage and the dialogs open chats above this page
 
     ListModel { id: conversations }
 
@@ -26,6 +26,7 @@ Page {
         var item = {
             id: conversation.id,
             name: conversation.name || conversation.identity || "",
+            type: conversation.type,
             unreadCount: conversation.unreadCount,
             lastUpdate: conversation.lastUpdate || "",
             preview: preview(conversation.lastMessage)
@@ -92,6 +93,10 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("AccountPage.qml"))
             }
             MenuItem {
+                text: qsTr("New group")
+                onClicked: pageStack.push(Qt.resolvedUrl("GroupDialog.qml"), {chats: page})
+            }
+            MenuItem {
                 text: qsTr("New chat")
                 onClicked: pageStack.push(Qt.resolvedUrl("ContactsPage.qml"))
             }
@@ -109,7 +114,8 @@ Page {
 
         delegate: ListItem {
             contentHeight: Theme.itemSizeMedium
-            onClicked: pageStack.push(Qt.resolvedUrl("ConversationPage.qml"), {conversationId: model.id, name: model.name})
+            onClicked: pageStack.push(Qt.resolvedUrl("ConversationPage.qml"), {conversationId: model.id, name: model.name,
+                                                                            type: model.type})
 
             Column {
                 anchors {

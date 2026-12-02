@@ -11,6 +11,7 @@ Page {
 
     property string conversationId
     property string name
+    property string type   // Conversation.type; "group" adds Group details
 
     // Like Desktop's MessageList: read while the user sees the conversation, i.e. this page is on top and the app
     // is in the foreground (not minimized to its cover).
@@ -92,6 +93,9 @@ Page {
     Connections {
         target: rpc
         onNotification: {
+            if (method === "conversations.events" && params.conversation.id === page.conversationId) {
+                page.name = params.conversation.name || params.conversation.identity || page.name
+            }
             if (method === "messages.events" && params.message.conversationId === page.conversationId) {
                 page.update(params.message)
                 if (params.message.direction === "inbound") {
@@ -119,6 +123,15 @@ Page {
         model: messages
 
         header: PageHeader { title: page.name }
+
+        PullDownMenu {
+            visible: page.type === "group"
+            MenuItem {
+                text: qsTr("Group details")
+                onClicked: pageStack.push(Qt.resolvedUrl("GroupPage.qml"),
+                                          {conversationId: page.conversationId, name: page.name})
+            }
+        }
 
         delegate: ListItem {
             id: item

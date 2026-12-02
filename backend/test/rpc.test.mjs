@@ -94,6 +94,13 @@ test('methods that need a ready backend are refused while unlinked', async () =>
         ['conversations.markRead', {conversationId: '1'}],
         ['contacts.list', undefined],
         ['contacts.add', {identity: 'ECHOECHO'}],
+        ['groups.get', {conversationId: '1'}],
+        ['groups.create', {name: 'x', members: []}],
+        ['groups.rename', {conversationId: '1', name: 'x'}],
+        ['groups.setMembers', {conversationId: '1', members: []}],
+        ['groups.leave', {conversationId: '1'}],
+        ['groups.disband', {conversationId: '1', delete: true}],
+        ['groups.delete', {conversationId: '1'}],
         ['profile.get', undefined],
         ['device.rename', {name: 'Jolla'}],
         ['device.unlink', undefined],
@@ -108,6 +115,8 @@ test('protocol errors', async () => {
     assert.equal((await call('unlock', {password: 42})).error?.code, -32602);
     assert.equal((await call('messages.page', {conversationId: 'abc'})).error?.code, -32602);
     assert.equal((await call('contacts.add', {identity: 'X', firstName: 'x'.repeat(257)})).error?.code, -32602);
+    assert.equal((await call('groups.create', {name: 'x'.repeat(257), members: []})).error?.code, -32602);
+    assert.equal((await call('groups.setMembers', {conversationId: '1', members: 'ECHOECHO'})).error?.code, -32602);
     assert.equal((await call('media.fetch', {conversationId: '1', messageId: '1', part: 'x'})).error?.code, -32602);
     const [parseError, invalid] = await exchange(['not json', '{"id": 2, "method": "getState"}']);
     assert.equal(parseError.error?.code, -32700);
