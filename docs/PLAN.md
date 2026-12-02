@@ -262,7 +262,9 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
 - ~~The exact Node 22 global `WebSocket` behaviour vs what `common/dom/network/transport/websocket.ts` expects
   (`binaryType`, protocols, close codes).~~ **Confirmed compatible (#8, Node 22.17 probes):**
   `binaryType='arraybuffer'`, `bufferedAmount`, the protocols array and close-code rules behave as in browsers.
-  Still open: whether the mediator accepts Node's handshake (no `Origin` header, non-browser user agent).
+  ~~Still open: whether the mediator accepts Node's handshake (no `Origin` header, non-browser user agent).~~
+  **Confirmed (#15):** rendezvous and mediator both accept it; a real phone linked and the connection reached
+  `CONNECTED`.
 - ~~Whether a Sailfish SDK target for 5.2 is publicly available, or only older ones.~~ **Answered (#6):** no
   official 5.2 target yet (newest official is 5.1.0.11). Community image
   `coderus/sailfishos-platform-sdk-aarch64:5.2.0.15` has a working 5.2 aarch64 target and can be rebuilt for
@@ -290,5 +292,10 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   0 patches):** the unchanged Electron worker entry runs in a `worker_threads` worker behind 5 small shims
   (`backend/src/host/README.md`) and creates a fresh profile: argon2 key storage plus the SQLCipher database
   with all migrations. `argon2` and `better-sqlcipher` load inside the worker thread; `mediabunny` imports
-  without DOM globals. Still open: TLS pinning (shim 4), the mediator handshake from undici (task 6), and
-  the argon2 key-storage cost on the phone (the benchmark picked `m=512M t=5` on the laptop).
+  without DOM globals. TLS pinning (shim 4) is done via an undici global dispatcher (#15). Still open: the
+  argon2 key-storage cost on the phone (the benchmark picked `m=512M t=5` on the laptop).
+- ~~Whether a minimal bridge can link a real primary device and receive messages.~~ **Confirmed (#15, laptop,
+  0 patches):** upstream's `BackendController` with a terminal linking wizard linked a real phone; a text sent
+  from the phone was received. wasm-bindgen looks globals up on `self` before `globalThis`, so the worker's
+  `self` shim must fall back to `globalThis`. The updater asks for a `manual-app-update` dialog on start; the
+  bridge must drop it.
