@@ -229,6 +229,65 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
 12. **upstream-bump.yml.**
     *Accept:* manual dispatch against current tag yields a no-op PR or "already up to date".
 
+### Media, reactions and app options (details, decisions and RPC sketch: `docs/messaging.md`)
+
+All with zero upstream patches. Notifications and background operation (#30) come before or with phase F.
+
+**A. Foundation**
+
+13. **RPC v1.** `v1.md`/`v1.ts`, `RPC_VERSION = 1` on both sides. Extended `Message`/`Conversation` (reactions, quote,
+    edit, delete, file metadata, `can`); `conversations.open/close/markRead`; `messages.events` for open conversations;
+    `messages.removed`. Split `session.ts` into `dto/` and `methods/`. Unit tests for the `can.*` rules and location
+    parsing. *Accept:* with the Node test client, a reaction from the phone to an older message arrives as
+    `messages.events`; `markRead` clears the unread count on the phone.
+14. **C++ `MessageModel` + `MessageDelegate`** with Loaders per type; `markRead` while the page is active.
+    *Accept:* builds; ⏸ text chat works as before and read state reaches the phone.
+15. **Sailjail permissions** `Videos;Music;MediaIndexing;Audio` (names checked on the device).
+    *Accept:* ⏸ starts sandboxed, the gallery picker lists pictures, a cached file plays.
+
+**B. Receiving media**
+
+16. **`media.fetch` + cache** (third backend argument, 0600, purge on start/exit, LRU cap, error −32004).
+    *Accept:* the test client fetches thumbnail and file of a phone-sent image; cache empty after restart.
+17. **Images, GIFs, stickers + viewer.** *Accept:* ⏸ photo, GIF and sticker display; the viewer zooms.
+18. **Video, audio, file** display, save and open. *Accept:* ⏸ a video and a voice message play; a PDF saves and opens.
+19. **Location card.** *Accept:* ⏸ a phone-sent location shows as a card and opens in Maps or the browser.
+
+**C. Reactions, quotes, edits, deletes**
+
+20. **Reactions** (👍 👎 + "More…", legacy rule). *Accept:* ⏸ react/withdraw both ways; 👍 to an old client arrives as ack.
+21. **Quotes and reply.** *Accept:* ⏸ replies show as quotes in both directions.
+22. **Edit and delete** (remorse, 6-hour rule). *Accept:* ⏸ edit and delete-for-everyone reach the phone; the
+    6-hour rule is unit-tested with a mocked clock.
+23. **Message details page.** *Accept:* timestamps, edit history, reactions with names.
+
+**D. Sending media**
+
+24. ⏸ **Spike: Qt image preparation and video frames** on Qt 5.6 in the sandbox (EXIF, WebP/AVIF, thumbnailer vs
+    `QMediaPlayer`). *Accept:* report which approach works on the device.
+25. **Send images and files** (picker, caption page, outbox, `messages.sendFiles`, upload state).
+    *Accept:* ⏸ a 12 MP photo arrives upright, ≤2000 px, with thumbnail; a PDF arrives as file; a GIF animated.
+26. **Send video and audio**: does mediabunny repackage Jolla MP4/m4a? Record in §6; files are the accepted fallback
+    (#38). *Accept:* ⏸ a camera video arrives as a video message, or the fallback is documented.
+
+**E. Polls**
+
+27. **Display, vote, close.** *Accept:* ⏸ vote on a phone poll; close one of ours.
+28. **Create poll page.** *Accept:* ⏸ a poll from the Jolla is answerable on the phone.
+
+**F. Options**
+
+29. **Contacts** page, read-only contact details, "New chat". *Accept:* ⏸ open a chat with a contact that had none.
+30. **Add contact by Threema ID.** *Accept:* ⏸ a real test ID becomes a contact and syncs to the phone.
+31. **New group + group details** (members, rename, edit members, leave, dissolve, delete).
+    *Accept:* ⏸ a group created on the Jolla shows on the phone; rename and leave work.
+32. **Conversation options** (pin, empty, delete). *Accept:* ⏸ pin survives a restart and syncs.
+33. **Settings and profile** (ID; auto-download; change password incl. the Secrets copy, forget saved password; About
+    with licenses, source link and Whisperfish credits). *Accept:* ⏸ password change works; auto-download off stops
+    full downloads.
+34. **Remove this device** (`device.unlink`: self-kick, stop worker, delete the profile, back to `unlinked`; the app
+    forgets the saved password). *Accept:* ⏸ the phone no longer lists Trident; linking from scratch works.
+
 ---
 
 ## 5. Known risks / blockers (ordered by expected pain)
