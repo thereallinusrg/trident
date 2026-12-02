@@ -13,6 +13,15 @@ import {installMainThreadGlobals} from './host/worker-endpoint';
 
 installMainThreadGlobals();
 
+// Exit with the app. If the app is killed (crash, OOM, RPM upgrade) it can't stop us, and an orphaned backend
+// keeps the app's sandbox alive, so the launcher won't start the app again. Reparenting changes our ppid.
+const parentPid = process.ppid;
+setInterval(() => {
+    if (process.ppid !== parentPid) {
+        process.exit(0);
+    }
+}, 2000).unref();
+
 async function main(): Promise<void> {
     const [profileDir, socketPath] = process.argv.slice(2);
     if (profileDir === undefined) {
