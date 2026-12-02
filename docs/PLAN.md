@@ -75,7 +75,6 @@ trident/
 │   ├── tsconfig.json                  # same path aliases for typechecking
 │   ├── src/host/                      # Electron-worker environment shim
 │   ├── src/bridge/                    # app.ts replacement + JSON-RPC server
-│   ├── src/media/                     # optional Node-side media helpers (or delegate to Qt)
 │   └── rpc-schema/                    # versioned API definition; source of truth for both sides
 ├── app/                               # Silica frontend
 │   ├── harbour-trident.pro
@@ -84,14 +83,10 @@ trident/
 │   ├── src/main.cpp
 │   ├── src/rpcclient.{h,cpp}
 │   ├── src/backendprocess.{h,cpp}     # starts and restarts the backend
-│   ├── src/models/
 │   ├── qml/harbour-trident.qml
-│   ├── qml/{pages,cover,components}/
-│   └── translations/
-├── native/                            # build recipes for better-sqlcipher + argon2 (Threema forks)
+│   └── qml/{pages,cover,components}/
 ├── packaging/
-│   ├── rpm/harbour-trident.spec
-│   └── rpm/harbour-trident.changes
+│   └── rpm/harbour-trident.spec
 ├── docker/Dockerfile.sfos             # Sailfish platform SDK + aarch64 target + Node headers
 ├── patches/                           # numbered patches against upstream; goal is ZERO
 ├── pnpm-lock.yaml                     # lockfile for upstream workspace + trident-backend
