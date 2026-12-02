@@ -255,7 +255,7 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
 7. **Sailjail vs systemd service:** **decided (task 11):** the app starts the backend as a child process inside
    its own sandbox; the backend owns the DB, socket and profile in `~/.local/share/ch.linusrg/trident/`. A
    sandboxed service is not possible (§6), so messages arrive only while the app runs. A background mode
-   (unsandboxed unit, or a second `.desktop` whose `Exec` is the backend) is a later decision, together with risk 6.
+   (unsandboxed unit, or a second `.desktop` whose `Exec` is the backend) is a later decision, together with risk 6 (#30).
 8. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
    clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
 
