@@ -32,7 +32,7 @@ import {
 import type {Logger, LoggerFactory} from '~/common/logging';
 import type {Conversation} from '~/common/model';
 import type {RemoteModelStore} from '~/common/model/utils/model-store';
-import type {DbContactUid, DbConversationUid, DbGroupReceiverLookup, DbGroupUid} from '~/common/db';
+import type {DbContactUid, DbConversationUid, DbGroupReceiverLookup, DbReceiverLookup} from '~/common/db';
 import {isDeviceName, isIdentityString, type IdentityString, type MessageId} from '~/common/network/types';
 import {randomMessageId} from '~/common/network/protocol/utils';
 import type {RemoteProxy} from '~/common/utils/endpoint';
@@ -527,14 +527,14 @@ export class BridgeSession {
                 (error: unknown) => this._log.error('Conversation update failed:', error),
             );
         const lastMessage = await conversation.get().controller.lastMessageStore();
-        const receiver = await conversation.get().controller.receiver();
+        const receiver = await this._receiverStore(conversation);
         const id = await conversationId(conversation);
         this._retained.push(
             lastMessage,
             receiver,
             onChange(conversation, notifyConversation),
-            // Names (a renamed group or contact) and group membership.
-            onChange(receiver as {subscribe: (subscriber: (value: unknown) => void) => unknown}, notifyConversation),
+            // Names (a renamed contact or group) and group membership.
+            ...(receiver !== undefined ? [onChange(receiver, notifyConversation)] : []),
             onChange(lastMessage, (message) => {
                 if (message === undefined) {
                     return;
@@ -562,17 +562,50 @@ export class BridgeSession {
         return conversation;
     }
 
+    /**
+     * Never fetch a group's model store: upstream posts each new view of a store it handed out, and a group's view
+     * holds contact stores, which can't be cloned (DataCloneError, the worker dies). Groups go through Desktop's group
+     * view model instead, like Desktop's UI.
+     */
+    private async _receiverLookup(conversation: ConversationStore): Promise<DbReceiverLookup> {
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        return await conversation.get().controller.receiverLookup;
+    }
+
+    /** A store that changes with the conversation's contact or group (names, members), if any. */
+    private async _receiverStore(
+        conversation: ConversationStore,
+    ): Promise<{subscribe: (subscriber: (value: unknown) => void) => unknown} | undefined> {
+        const lookup = await this._receiverLookup(conversation);
+        switch (lookup.type) {
+            case ReceiverType.CONTACT:
+                return await conversation.get().controller.receiver();
+            case ReceiverType.GROUP:
+                return (await this._readyBackend().viewModel.groupDetail(lookup))?.viewModelStore;
+            default:
+                return undefined;
+        }
+    }
+
     private async _conversationDto(conversation: ConversationStore): Promise<ConversationDto> {
         const {view, controller} = conversation.get();
         const id = await conversationId(conversation);
-        const receiver = (await controller.receiver()).get();
+        const lookup = await this._receiverLookup(conversation);
+        let receiver: Pick<ConversationDto, 'name' | 'identity'>;
+        if (lookup.type === ReceiverType.CONTACT) {
+            const contact = (await controller.receiver()).get().view as {displayName: string; identity: string};
+            receiver = {name: contact.displayName, identity: contact.identity};
+        } else if (lookup.type === ReceiverType.GROUP) {
+            receiver = {name: (await this._groupViewModel(lookup))?.receiver.name ?? ''};
+        } else {
+            // Distribution lists are a stub upstream (DESK-236) and have no name yet.
+            receiver = {name: ''};
+        }
         const lastMessage = (await controller.lastMessageStore()).get();
         return {
             id,
-            type: RECEIVER_TYPE_NAMES[receiver.type],
-            // Distribution lists are a stub upstream (DESK-236) and have no name yet.
-            name: 'displayName' in receiver.view ? receiver.view.displayName : '',
-            ...(receiver.type === ReceiverType.CONTACT ? {identity: receiver.view.identity} : {}),
+            type: RECEIVER_TYPE_NAMES[lookup.type],
+            ...receiver,
             unreadCount: view.unreadMessageCount,
             ...(view.lastUpdate !== undefined ? {lastUpdate: view.lastUpdate.toISOString()} : {}),
             ...(lastMessage !== undefined ? {lastMessage: await this._messageDto(lastMessage, id)} : {}),
@@ -698,18 +731,27 @@ export class BridgeSession {
         bundle: NonNullable<Awaited<ReturnType<BackendController['viewModel']['groupDetail']>>>;
         receiver: GroupReceiverData;
     }> {
-        const conversation = await this._getConversation(conversationId);
-        const receiver = (await conversation.get().controller.receiver()).get();
-        if (receiver.type !== ReceiverType.GROUP) {
+        const lookup = await this._receiverLookup(await this._getConversation(conversationId));
+        if (lookup.type !== ReceiverType.GROUP) {
             throw new RpcError(ErrorCode.INVALID_PARAMS, `Not a group: ${conversationId}`);
         }
-        const lookup: DbGroupReceiverLookup = {type: ReceiverType.GROUP, uid: receiver.ctx as DbGroupUid};
-        const bundle = await this._readyBackend().viewModel.groupDetail(lookup);
-        const data = bundle?.viewModelStore.get();
-        if (bundle === undefined || data === undefined) {
+        const detail = await this._groupViewModel(lookup);
+        if (detail === undefined) {
             throw new RpcError(ErrorCode.NOT_FOUND, `Unknown group: ${conversationId}`);
         }
-        return {lookup, bundle, receiver: data.receiver};
+        return {lookup, ...detail};
+    }
+
+    private async _groupViewModel(lookup: DbGroupReceiverLookup): Promise<
+        | {
+              bundle: NonNullable<Awaited<ReturnType<BackendController['viewModel']['groupDetail']>>>;
+              receiver: GroupReceiverData;
+          }
+        | undefined
+    > {
+        const bundle = await this._readyBackend().viewModel.groupDetail(lookup);
+        const data = bundle?.viewModelStore.get();
+        return bundle === undefined || data === undefined ? undefined : {bundle, receiver: data.receiver};
     }
 
     /** Mirrors upstream's checks (`ud/common/model/group.ts`): only the creator edits or disbands, others leave. */
@@ -755,11 +797,14 @@ export class BridgeSession {
         const members = await this._contactUids(params.members);
         const {viewModelController} = await backend.viewModel.receiverList();
         const uid = await viewModelController.createGroup({name: params.name.trim()}, members, undefined);
-        const group = uid === undefined ? undefined : await backend.model.groups.getByUid(uid);
-        if (group === undefined) {
+        const conversation =
+            uid === undefined
+                ? undefined
+                : await backend.model.conversations.getForReceiver({type: ReceiverType.GROUP, uid});
+        if (conversation === undefined) {
             throw new RpcError(ErrorCode.BACKEND_ERROR, 'Creating the group failed');
         }
-        return {conversationId: await conversationId(await group.get().controller.conversation())};
+        return {conversationId: await conversationId(conversation)};
     }
 
     private async _renameGroup(params: {conversationId: string; name: string}): Promise<object> {
