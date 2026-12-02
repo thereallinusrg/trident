@@ -10,6 +10,18 @@ Page {
     property string conversationId
     property string name
 
+    // Like Desktop's MessageList: read while the user sees the conversation, i.e. this page is on top and the app
+    // is in the foreground (not minimized to its cover).
+    readonly property bool seen: status === PageStatus.Active && Qt.application.active
+
+    function markRead() {
+        if (seen) {
+            rpc.call("conversations.markRead", {conversationId: conversationId})
+        }
+    }
+
+    onSeenChanged: markRead()
+
     ListModel { id: messages }
 
     function update(message) {
@@ -66,6 +78,9 @@ Page {
         onNotification: {
             if (method === "messages.events" && params.message.conversationId === page.conversationId) {
                 page.update(params.message)
+                if (params.message.direction === "inbound") {
+                    page.markRead()
+                }
             }
         }
         // A restarted backend knows nothing about this page.

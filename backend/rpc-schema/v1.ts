@@ -80,6 +80,7 @@ export interface Methods {
     readonly 'conversations.list': {params: undefined; result: readonly Conversation[]};
     readonly 'conversations.open': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.close': {params: {readonly conversationId: string}; result: object};
+    readonly 'conversations.markRead': {params: {readonly conversationId: string}; result: object};
     readonly 'messages.page': {
         params: {readonly conversationId: string; readonly before?: string; readonly limit?: number};
         result: readonly Message[];

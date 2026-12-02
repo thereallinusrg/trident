@@ -222,6 +222,8 @@ export class BridgeSession {
                 await this._openConversation(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'conversations.close': (params) =>
                 this._closeConversation(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'conversations.markRead': async (params) =>
+                await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'messages.page': async (params) => await this._pageMessages(parseParams(PAGE_PARAMS, params)),
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
@@ -617,6 +619,13 @@ export class BridgeSession {
     private _release(conversationId: string, entry: {release?: () => void}): void {
         this._open.delete(conversationId);
         entry.release?.();
+    }
+
+    /** Like Desktop's `markAllMessagesAsRead` (`ud/common/viewmodel/conversation/main/controller`). */
+    private async _markRead(conversationId: string): Promise<object> {
+        const conversation = await this._getConversation(conversationId);
+        await conversation.get().controller.read.fromLocal(new Date());
+        return {};
     }
 
     private async _fetchMedia(params: {
