@@ -10,6 +10,7 @@
         "start": "node dist/index.cjs"
     },
     "dependencies": {
+        "@badrap/valita": "catalog:",
         "@threema/crypto": "workspace:*",
         "@threema/libthreema-wasm": "workspace:*",
         "@threema/protocol": "workspace:*",
