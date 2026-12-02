@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Silica frontend. It talks to trident-backend over its Unix socket (backend/rpc-schema/v0.md).
+// The Silica frontend. It starts trident-backend and talks to it over its Unix socket (backend/rpc-schema/v0.md).
 #include <QDir>
 #include <QGuiApplication>
 #include <QQmlContext>
@@ -9,6 +9,7 @@
 #include <QtGlobal>
 #include <sailfishapp.h>
 
+#include "backendprocess.h"
 #include "rpcclient.h"
 
 int main(int argc, char *argv[])
@@ -19,10 +20,14 @@ int main(int argc, char *argv[])
     app->setOrganizationName(QStringLiteral("ch.linusrg"));
     app->setApplicationName(QStringLiteral("trident"));
 
+    // TRIDENT_SOCKET: connect to a backend started elsewhere instead of starting one (development).
     QString socketPath = QString::fromLocal8Bit(qgetenv("TRIDENT_SOCKET")); // Qt 5.6: no qEnvironmentVariable
+    QScopedPointer<BackendProcess> backend;
     if (socketPath.isEmpty()) {
-        socketPath = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-                         .filePath(QStringLiteral("trident.sock"));
+        const QString profileDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        socketPath = QDir(profileDir).filePath(QStringLiteral("trident.sock"));
+        backend.reset(new BackendProcess(SailfishApp::pathTo(QString()).toLocalFile(), profileDir, socketPath));
+        backend->start();
     }
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());

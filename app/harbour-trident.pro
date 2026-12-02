@@ -6,8 +6,8 @@ CONFIG += sailfishapp
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 QT += network
 
-SOURCES += src/main.cpp src/rpcclient.cpp
-HEADERS += src/rpcclient.h
+SOURCES += src/main.cpp src/backendprocess.cpp src/rpcclient.cpp
+HEADERS += src/backendprocess.h src/rpcclient.h
 
 DISTFILES += \
     harbour-trident.desktop \

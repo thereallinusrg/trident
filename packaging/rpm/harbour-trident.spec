@@ -21,8 +21,8 @@ Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   sailjail
 
 %description
-Trident runs a messenger account as a linked secondary device. The app talks to a
-backend service, which runs the AGPL-licensed upstream backend under a bundled Node.
+Trident runs a messenger account as a linked secondary device. The app starts a
+backend, which runs the AGPL-licensed upstream backend under a bundled Node.
 
 %prep
 # Sources are used in place.
@@ -35,28 +35,9 @@ backend service, which runs the AGPL-licensed upstream backend under a bundled N
 %qmake5_install
 cp -a %{trident_stage}/backend %{trident_stage}/node %{buildroot}%{_datadir}/%{name}/
 install -m 644 %{trident_src}/LICENSE %{buildroot}%{_datadir}/%{name}/LICENSE
-install -D -m 644 %{trident_src}/packaging/systemd/harbour-trident-backend.service \
-    %{buildroot}/usr/lib/systemd/user/harbour-trident-backend.service
-mkdir -p %{buildroot}/usr/lib/systemd/user/user-session.target.wants
-ln -s ../harbour-trident-backend.service \
-    %{buildroot}/usr/lib/systemd/user/user-session.target.wants/harbour-trident-backend.service
-
-%post
-systemctl-user daemon-reload || :
-systemctl-user try-restart harbour-trident-backend.service || :
-
-%preun
-if [ "$1" -eq 0 ]; then
-    systemctl-user stop harbour-trident-backend.service || :
-fi
-
-%postun
-systemctl-user daemon-reload || :
 
 %files
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
-/usr/lib/systemd/user/harbour-trident-backend.service
-/usr/lib/systemd/user/user-session.target.wants/harbour-trident-backend.service

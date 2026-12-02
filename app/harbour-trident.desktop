@@ -6,7 +6,7 @@ Icon=harbour-trident
 X-Nemo-Application-Type=silica-qt5
 
 [X-Sailjail]
-# The backend service runs in this sandbox too (sailjail -p harbour-trident.desktop), so the permissions cover both.
+# The app starts the backend as a child process, so these permissions cover both.
 Permissions=Internet;Pictures;Downloads;Camera;Documents
 OrganizationName=ch.linusrg
 ApplicationName=trident
