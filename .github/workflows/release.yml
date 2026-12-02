@@ -34,7 +34,7 @@ jobs:
         run: nix develop -c env CONTAINER=docker scripts/build-rpm.sh
       - name: Source tarball (AGPL; includes the upstream subtree)
         run: git archive --format=tar.gz --prefix="trident-$VERSION/" -o "build/rpm/out/trident-$VERSION-source.tar.gz" HEAD
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: trident-${{ env.VERSION }}
           path: build/rpm/out/*
