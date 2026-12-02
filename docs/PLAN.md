@@ -382,3 +382,9 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   saves/deletes with `PreventInteraction`. A missing secret is `InvalidSecretError`; a standalone secret can't be
   overwritten (delete first). In Qt 5.6, a C++ or RPC callback into a page that was destroyed meanwhile can quit the
   app: the unlock flow lives in the window.
+- ~~Whether Qt 5.6 in the sandbox can prepare images for sending (task 24, image half).~~ **Confirmed (Jolla Phone,
+  5.2.0.22, #46):** `QImageReader::setAutoTransform` turns camera photos upright; re-encoding with `QImageWriter`
+  (≤2000 px q85, thumbnail ≤512 px q80) drops EXIF; the device has Qt image plugins for GIF, JPEG, WebP, TIFF, SVG
+  and ICO, but none for AVIF or HEIC (those go as files). `Sailfish.Pickers` `MultiContentPickerDialog` lists files in
+  the sandbox with `MediaIndexing` (plus `Pictures`, `Videos`, `Music`, `Documents`, `Downloads`). Still open: video
+  frames for thumbnails (task 24's video half, with task 26).
