@@ -23,3 +23,9 @@ RUN set -eu; \
         tar -xJf "${file}" -C "${target}/opt/node" --strip-components 1; \
     done; \
     rm -f "/tmp/${file}" /tmp/SHASUMS256.txt
+# Build dependencies of the app that the base target lacks (harbour-trident.spec BuildRequires; rpmbuild doesn't
+# install them).
+RUN set -eu; \
+    for target in /srv/mer/targets/*-aarch64; do \
+        sb2 -t "$(basename "${target}")" -m sdk-install -R zypper --non-interactive in libsailfishsecrets-devel; \
+    done

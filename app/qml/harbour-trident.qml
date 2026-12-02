@@ -8,6 +8,8 @@ ApplicationWindow {
 
     // The latest linking.events notification, kept here so LinkingPage sees events that arrive before it exists.
     property var linking: ({})
+    // The saved password is tried once per start; after a failure the user types it.
+    property bool autoUnlockTried
 
     // One top-level page per backend state; everything else is pushed on top of it.
     readonly property string statePage: {

@@ -142,6 +142,8 @@ export class BridgeSession {
     private _backend: BackendController | undefined;
     /** Set while upstream waits for the key storage password (state `locked`). */
     private _passwordPrompt: ResolvablePromise<string> | undefined;
+    /** A password from an `unlock` that came before upstream asked (e.g. the app's saved password at start). */
+    private _earlyPassword: string | undefined;
     /** Settles the pending `unlock` call: on ready, or with a wrong-password error. */
     private _unlockResult: ResolvablePromise<void, RpcError> | undefined;
     /** Set while the linking flow waits for the new password. */
@@ -247,13 +249,14 @@ export class BridgeSession {
             return {};
         }
         this._requireState('locked');
-        if (this._passwordPrompt === undefined) {
-            throw new RpcError(ErrorCode.WRONG_STATE, 'The backend is not waiting for a password yet');
-        }
         this._unlockResult = new ResolvablePromise<void, RpcError>({uncaught: 'default'});
         const result = this._unlockResult;
-        this._passwordPrompt.resolve(password);
-        this._passwordPrompt = undefined;
+        if (this._passwordPrompt === undefined) {
+            this._earlyPassword = password;
+        } else {
+            this._passwordPrompt.resolve(password);
+            this._passwordPrompt = undefined;
+        }
         this._setState('unlocking');
         await result;
         return {};
@@ -261,6 +264,11 @@ export class BridgeSession {
 
     /** Upstream calls this for the key storage password, again with the last attempt if it was wrong. */
     private async _requestPassword(previouslyAttemptedPassword?: string): Promise<string> {
+        const early = this._earlyPassword;
+        this._earlyPassword = undefined;
+        if (early !== undefined && previouslyAttemptedPassword === undefined) {
+            return early;
+        }
         this._passwordPrompt = new ResolvablePromise<string>({uncaught: 'default'});
         const prompt = this._passwordPrompt;
         if (previouslyAttemptedPassword !== undefined) {
