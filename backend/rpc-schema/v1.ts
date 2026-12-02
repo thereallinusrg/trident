@@ -86,6 +86,12 @@ export type AddContactResult =
     | {readonly status: 'added' | 'already-added'; readonly contact: Contact}
     | {readonly status: 'own-id' | 'invalid'};
 
+export interface Profile {
+    readonly identity: string;
+    /** The name the phone shows for this linked device. */
+    readonly deviceName: string;
+}
+
 /** A QR code: `size` × `size` modules, row by row, `'1'` = dark. */
 export interface Qr {
     readonly size: number;
@@ -113,6 +119,9 @@ export interface Methods {
         params: {readonly identity: string; readonly firstName?: string; readonly lastName?: string};
         result: AddContactResult;
     };
+    readonly 'profile.get': {params: undefined; result: Profile};
+    readonly 'device.rename': {params: {readonly name: string}; result: object};
+    readonly 'device.unlink': {params: undefined; result: object};
     readonly 'messages.page': {
         params: {readonly conversationId: string; readonly before?: string; readonly limit?: number};
         result: readonly Message[];

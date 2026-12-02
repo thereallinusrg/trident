@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Owns the backend worker and upstream's BackendController, and maps them to RPC v1 (rpc-schema/v1.md).
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {Worker as NodeWorker} from 'node:worker_threads';
 
@@ -32,7 +33,7 @@ import type {Logger, LoggerFactory} from '~/common/logging';
 import type {Conversation} from '~/common/model';
 import type {RemoteModelStore} from '~/common/model/utils/model-store';
 import type {DbConversationUid} from '~/common/db';
-import {isIdentityString, type MessageId} from '~/common/network/types';
+import {isDeviceName, isIdentityString, type MessageId} from '~/common/network/types';
 import {randomMessageId} from '~/common/network/protocol/utils';
 import type {RemoteProxy} from '~/common/utils/endpoint';
 import type {FileBytesAndMediaType} from '~/common/utils/file';
@@ -53,6 +54,7 @@ import {
     type MediaPart,
     type Message as MessageDto,
     type Notifications,
+    type Profile,
     type Qr,
     type State,
 } from '../../rpc-schema/v1';
@@ -110,6 +112,7 @@ const contactName = v
     .assert((name) => Buffer.byteLength(name) <= MAX_CONTACT_NAME_BYTES, 'name too long')
     .optional();
 const ADD_CONTACT_PARAMS = v.object({identity: v.string(), firstName: contactName, lastName: contactName});
+const RENAME_DEVICE_PARAMS = v.object({name: v.string()});
 const SEND_TEXT_PARAMS = v.object({conversationId: v.string(), text: v.string()});
 const CONVERSATION_PARAMS = v.object({conversationId: v.string()});
 const MEDIA_PARAMS = v.object({
@@ -273,6 +276,9 @@ export class BridgeSession {
                 await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'contacts.list': async () => await this._listContacts(),
             'contacts.add': async (params) => await this._addContact(parseParams(ADD_CONTACT_PARAMS, params)),
+            'profile.get': async () => await this._getProfile(),
+            'device.rename': async (params) => await this._renameDevice(parseParams(RENAME_DEVICE_PARAMS, params).name),
+            'device.unlink': async () => await this._unlink(),
             'messages.page': async (params) => await this._pageMessages(parseParams(PAGE_PARAMS, params)),
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
@@ -287,6 +293,7 @@ export class BridgeSession {
             this._log.error('Unhandled exception in worker:', error);
             this._setState('error', `Backend worker crashed: ${error.message}`);
         });
+        this._worker = worker;
         const workerEndpoint = new WorkerEndpoint(worker);
 
         // Same handshake as app.ts: send the app path, wait for the worker's ready message.
@@ -311,6 +318,7 @@ export class BridgeSession {
     }
 
     private _endpoint: ReturnType<typeof createEndpointService> | undefined;
+    private _worker: NodeWorker | undefined;
 
     private _getState(): State {
         return {
@@ -650,6 +658,51 @@ export class BridgeSession {
             throw new RpcError(ErrorCode.BACKEND_ERROR, `Contact not found after adding: ${identity}`);
         }
         return {status: lookup?.type === 'exists-direct' ? 'already-added' : 'added', contact: await this._contactDto(contact)};
+    }
+
+    private async _getProfile(): Promise<Profile> {
+        const backend = this._readyBackend();
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const settings = await backend.model.user.devicesSettings;
+        return {identity: backend.user.identity, deviceName: settings.get().view.deviceName};
+    }
+
+    /** Like Desktop's DevicesSettings.svelte: reconnect, so the mediator gets the new name. */
+    private async _renameDevice(name: string): Promise<object> {
+        const backend = this._readyBackend();
+        const trimmed = name.trim();
+        if (!isDeviceName(trimmed)) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, 'Empty device name');
+        }
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const settings = await backend.model.user.devicesSettings;
+        await settings.get().controller.update({deviceName: trimmed});
+        await backend.connectionManager.disconnect();
+        return {};
+    }
+
+    /**
+     * Desktop's "Remove ID and data" (DeleteProfileModal.svelte): drop this device from the mediator, delete the
+     * profile, restart. The app restarts the backend, which comes up `unlinked`.
+     */
+    private async _unlink(): Promise<object> {
+        const backend = this._readyBackend();
+        try {
+            await backend.connectionManager.selfKickFromMediator();
+        } catch (error) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, `Unlinking failed: ${String(error)}`);
+        }
+        this._log.info('Unlinked; deleting the profile');
+        await this._worker?.terminate();
+        // Everything upstream keeps (data/, temp/); the socket stays until we exit.
+        for (const entry of fs.readdirSync(this._appPath, {withFileTypes: true})) {
+            if (!entry.isSocket()) {
+                fs.rmSync(path.join(this._appPath, entry.name), {recursive: true, force: true});
+            }
+        }
+        // After the response is sent.
+        setTimeout(() => process.exit(0), 200);
+        return {};
     }
 
     private async _pageMessages(params: {conversationId: string; before?: string; limit?: number}): Promise<MessageDto[]> {

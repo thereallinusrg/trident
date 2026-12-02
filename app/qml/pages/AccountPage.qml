@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Linked account: own ID, this device's name (Desktop: Settings > Devices) and "Remove ID and data"
+// (Desktop: Settings > Profile, DeleteProfileModal.svelte), which unlinks and resets Trident to the linking screen.
+import QtQuick 2.0
+import Sailfish.Silica 1.0
+
+Page {
+    id: page
+
+    property string identity
+    property string deviceName
+    property bool renaming
+
+    function rename() {
+        var name = nameField.text.trim()
+        if (name === "" || name === deviceName || renaming) {
+            return
+        }
+        renaming = true
+        rpc.call("device.rename", {name: name}, function (error) {
+            renaming = false
+            if (error) {
+                console.warn("device.rename failed:", error.message)
+                Notices.show(qsTr("Could not rename this device"), Notice.Short)
+                nameField.text = deviceName
+                return
+            }
+            deviceName = name
+        })
+    }
+
+    Component.onCompleted: rpc.call("profile.get", {}, function (error, result) {
+        if (error) {
+            console.warn("profile.get failed:", error.message)
+            return
+        }
+        identity = result.identity
+        deviceName = result.deviceName
+        nameField.text = result.deviceName
+    })
+
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: column.height + Theme.paddingLarge
+
+        Column {
+            id: column
+            width: parent.width
+
+            PageHeader { title: qsTr("Linked account") }
+
+            TextField {
+                width: parent.width
+                readOnly: true
+                label: qsTr("Your ID")
+                text: page.identity
+            }
+
+            SectionHeader { text: qsTr("This device") }
+
+            TextField {
+                id: nameField
+                width: parent.width
+                enabled: !page.renaming && page.deviceName !== ""
+                label: qsTr("Device name, shown on your phone")
+                placeholderText: qsTr("Device name")
+                EnterKey.enabled: text.trim() !== ""
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: {
+                    page.rename()
+                    focus = false
+                }
+                onActiveFocusChanged: {
+                    if (!activeFocus) {
+                        page.rename()
+                    }
+                }
+            }
+
+            SectionHeader { text: qsTr("Remove") }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryHighlightColor
+                text: qsTr("Removes this device from your account and deletes all chats and data on it. " +
+                           "Your phone keeps everything. Afterwards Trident starts fresh and can be linked again.")
+            }
+
+            Item { width: 1; height: Theme.paddingLarge }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                enabled: !window.unlinking
+                text: qsTr("Remove ID and data")
+                onClicked: remorse.execute(qsTr("Removing ID and data"), function () { window.unlink() })
+            }
+
+            BusyIndicator {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: BusyIndicatorSize.Medium
+                running: window.unlinking
+                visible: running
+            }
+        }
+
+        VerticalScrollDecorator {}
+    }
+
+    RemorsePopup { id: remorse }
+}
