@@ -45,6 +45,8 @@ Page {
             text: location ? "" : message.text || (shownTypes.indexOf(message.type) >= 0 ? "" : "[" + message.type + "]"),
             createdAt: message.createdAt,
             status: message.status || "",
+            senderIdentity: message.senderIdentity || "",
+            senderName: message.senderName || message.senderIdentity || "",
             // ListModel roles must exist with the same type in every item, so files and locations are flattened.
             mediaType: file.mediaType || "",
             fileName: file.name || "",
@@ -171,7 +173,22 @@ Page {
             Column {
                 id: bubble
                 x: model.outbound ? parent.width - width - Theme.horizontalPageMargin : Theme.horizontalPageMargin
-                width: attachment.item ? attachment.width : Math.min(body.implicitWidth, page.width * 0.75)
+                width: attachment.item ? attachment.width
+                                       : Math.min(Math.max(body.implicitWidth, sender.visible ? sender.implicitWidth : 0),
+                                                  page.width * 0.75)
+
+                // Whisperfish's SenderNameLabel.qml: small, bold, tinted with a colour from the sender's ID.
+                Label {
+                    id: sender
+                    width: parent.width
+                    visible: page.type === "group" && !model.outbound && model.senderName !== ""
+                    truncationMode: TruncationMode.Fade
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    font.bold: true
+                    color: Qt.tint(item.highlighted ? Theme.highlightColor : Theme.primaryColor,
+                                   "#" + Qt.md5(model.senderIdentity).substr(0, 6) + "0F")
+                    text: model.senderName
+                }
 
                 Loader {
                     id: attachment

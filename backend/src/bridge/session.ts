@@ -621,10 +621,14 @@ export class BridgeSession {
         if (message.ctx === MessageDirection.INBOUND) {
             // Only inbound controllers have `sender()`; `ctx` does not narrow the remote controller type.
             const controller = message.controller as unknown as {
-                sender: () => Promise<{get: () => {view: {identity: string}}}>;
+                sender: () => Promise<{get: () => {view: {identity: string; displayName: string}}}>;
             };
             const sender = (await controller.sender()).get();
-            directional = {direction: 'inbound', senderIdentity: sender.view.identity};
+            directional = {
+                direction: 'inbound',
+                senderIdentity: sender.view.identity,
+                senderName: sender.view.displayName,
+            };
         } else {
             const status =
                 view.readAt !== undefined

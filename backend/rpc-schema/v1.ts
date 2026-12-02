@@ -44,6 +44,8 @@ export interface Message {
     readonly type: string;
     readonly text?: string;
     readonly senderIdentity?: string;
+    /** Inbound only: the sender's display name (not updated on renames). */
+    readonly senderName?: string;
     readonly createdAt: string;
     readonly status?: 'pending' | 'sent' | 'delivered' | 'read';
     readonly file?: FileInfo;
