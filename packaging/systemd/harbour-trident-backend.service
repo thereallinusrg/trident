@@ -1,9 +1,0 @@
-# Placeholder — completed in docs/PLAN.md §4 task 11.
-[Unit]
-Description=Trident backend
-
-[Service]
-ExecStart=/bin/false
-
-[Install]
-WantedBy=user-session.target

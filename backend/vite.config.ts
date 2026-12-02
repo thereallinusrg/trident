@@ -29,8 +29,9 @@ export default function defineConfig(env: ConfigEnv): UserConfig {
             },
             rollupOptions: {
                 ...config.build?.rollupOptions,
-                // Node-only packages: bundled, vite swaps their `util`/`fs` for browser polyfills.
-                external: ['qrcode', 'undici'],
+                // Kept external: bundled, vite would swap its `util`/`fs` for browser polyfills. The packaged
+                // node_modules holds it next to argon2 and better-sqlcipher (scripts/build-rpm.sh).
+                external: ['undici'],
             },
         },
         resolve: {

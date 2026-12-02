@@ -8,7 +8,9 @@ UPSTREAM=$ROOT/upstream/threema-desktop
 BUILD=$ROOT/build
 
 mkdir -p "$BUILD"
-rsync -a --delete --exclude node_modules --exclude /apps/trident-backend/ "$UPSTREAM/" "$BUILD/"
+# Keeps the outputs of build-addons.sh, build-app.sh and build-rpm.sh.
+rsync -a --delete --exclude node_modules --exclude /apps/trident-backend/ \
+    --exclude /native-addons/ --exclude /app/ --exclude /rpm/ "$UPSTREAM/" "$BUILD/"
 
 # Patches are relative to the upstream root (git diff a/ b/ prefixes), applied in name order.
 shopt -s nullglob

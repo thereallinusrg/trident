@@ -1,11 +1,12 @@
-# Placeholder — completed in docs/PLAN.md §4 task 11.
 [Desktop Entry]
 Type=Application
 Name=Trident
 Exec=harbour-trident
 Icon=harbour-trident
+X-Nemo-Application-Type=silica-qt5
 
 [X-Sailjail]
+# The app starts the backend as a child process, so these permissions cover both.
 Permissions=Internet;Pictures;Downloads;Camera;Documents
 OrganizationName=ch.linusrg
 ApplicationName=trident

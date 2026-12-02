@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {Worker as NodeWorker} from 'node:worker_threads';
 
 import * as v from '@badrap/valita';
-import qrcode from 'qrcode';
+import {create as createQrCode} from 'qrcode/lib/core/qrcode';
 import {ResettableDelayed} from '@threema/ts-utils/delayed/resettable-delayed';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 
@@ -105,7 +105,7 @@ function rphEmojis(rph: Iterable<number>): string[] {
 
 /** `text` as QR modules for the app to draw (Qt 5.6 has no QR library). */
 function qrModules(text: string): Qr {
-    const {modules} = qrcode.create(text, {errorCorrectionLevel: 'L'});
+    const {modules} = createQrCode(text, {errorCorrectionLevel: 'L'});
     return {size: modules.size, modules: Array.from(modules.data, (dark) => (dark ? '1' : '0')).join('')};
 }
 
