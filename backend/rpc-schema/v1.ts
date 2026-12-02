@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Types for Trident RPC v0. The protocol is described in v0.md; keep both in sync.
+// Types for Trident RPC v1. The protocol is described in v1.md; keep both in sync.
 
-export const RPC_VERSION = 0;
+export const RPC_VERSION = 1;
 
 export type BridgeState = 'unlinked' | 'linking' | 'locked' | 'unlocking' | 'ready' | 'error';
 
@@ -20,6 +20,23 @@ export interface State {
     readonly error?: string;
 }
 
+/** The file of a file, image, video or audio message. */
+export interface FileInfo {
+    readonly mediaType: string;
+    readonly name?: string;
+    readonly size: number;
+    readonly width?: number;
+    readonly height?: number;
+    /** Images: an animated GIF or WebP. */
+    readonly animated?: boolean;
+    /** Images: show without a bubble. */
+    readonly sticker?: boolean;
+    /** Videos and audio: seconds, as reported by the sender. */
+    readonly duration?: number;
+    readonly hasThumbnail: boolean;
+    readonly state: 'unsynced' | 'syncing' | 'synced' | 'failed';
+}
+
 export interface Message {
     readonly id: string;
     readonly conversationId: string;
@@ -29,7 +46,18 @@ export interface Message {
     readonly senderIdentity?: string;
     readonly createdAt: string;
     readonly status?: 'pending' | 'sent' | 'delivered' | 'read';
+    readonly file?: FileInfo;
+    readonly location?: Location;
 }
+
+/** A received location. Upstream turns location messages into text (`text` keeps it); this is parsed from that. */
+export interface Location {
+    readonly lat: number;
+    readonly lon: number;
+    readonly label?: string;
+}
+
+export type MediaPart = 'thumbnail' | 'file';
 
 export interface Conversation {
     readonly id: string;
@@ -60,6 +88,9 @@ export interface Methods {
     readonly 'linking.start': {params: undefined; result: object};
     readonly unlock: {params: {readonly password: string}; result: object};
     readonly 'conversations.list': {params: undefined; result: readonly Conversation[]};
+    readonly 'conversations.open': {params: {readonly conversationId: string}; result: object};
+    readonly 'conversations.close': {params: {readonly conversationId: string}; result: object};
+    readonly 'conversations.markRead': {params: {readonly conversationId: string}; result: object};
     readonly 'messages.page': {
         params: {readonly conversationId: string; readonly before?: string; readonly limit?: number};
         result: readonly Message[];
@@ -67,6 +98,10 @@ export interface Methods {
     readonly 'messages.sendText': {
         params: {readonly conversationId: string; readonly text: string};
         result: {readonly messageId: string};
+    };
+    readonly 'media.fetch': {
+        params: {readonly conversationId: string; readonly messageId: string; readonly part: MediaPart};
+        result: {readonly path: string; readonly mediaType: string};
     };
 }
 
@@ -86,4 +121,5 @@ export const ErrorCode = {
     WRONG_PASSWORD: -32001,
     NOT_FOUND: -32002,
     BACKEND_ERROR: -32003,
+    MEDIA_UNAVAILABLE: -32004,
 } as const;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// JSON-RPC client for the backend's RPC v0 (backend/rpc-schema/v0.md) over a QLocalSocket.
+// JSON-RPC client for the backend's RPC v1 (backend/rpc-schema/v1.md) over a QLocalSocket.
 #pragma once
 
 #include <QHash>
@@ -8,6 +8,8 @@
 #include <QObject>
 #include <QTimer>
 #include <QVariantMap>
+
+#include <functional>
 
 class QJSEngine;
 
@@ -19,7 +21,7 @@ class RpcClient : public QObject
     Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)
 
 public:
-    static const int RpcVersion = 0;
+    static const int RpcVersion = 1;
 
     RpcClient(const QString &socketPath, QJSEngine *engine, QObject *parent = nullptr);
 
@@ -29,6 +31,10 @@ public:
     // Calls `method`; `callback(error, result)` gets `error` = {code, message} or null.
     Q_INVOKABLE void call(const QString &method, const QVariantMap &params = QVariantMap(),
                           const QJSValue &callback = QJSValue());
+
+    // For C++ callers. Unlike QML callbacks, these can't refer to a destroyed page or delegate.
+    using NativeCallback = std::function<void(const QVariant &error, const QVariant &result)>;
+    void call(const QString &method, const QVariantMap &params, const NativeCallback &callback);
 
 public slots:
     void start();
@@ -58,5 +64,6 @@ private:
     int m_nextId;
     int m_stateRequest; // id of the getState call after connecting, or 0
     QHash<int, QJSValue> m_callbacks;
+    QHash<int, NativeCallback> m_nativeCallbacks;
     QVariantMap m_state;
 };

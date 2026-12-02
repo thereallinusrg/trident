@@ -85,6 +85,15 @@ void RpcClient::call(const QString &method, const QVariantMap &params, const QJS
     }
 }
 
+void RpcClient::call(const QString &method, const QVariantMap &params, const NativeCallback &callback)
+{
+    if (!isConnected()) {
+        callback(rpcError(-1, tr("Not connected")), QVariant());
+        return;
+    }
+    m_nativeCallbacks.insert(send(method, params), callback);
+}
+
 int RpcClient::send(const QString &method, const QVariantMap &params)
 {
     const int id = m_nextId++;
@@ -110,7 +119,7 @@ void RpcClient::onDisconnected()
 {
     m_buffer.clear();
     m_stateRequest = 0;
-    const QList<int> ids = m_callbacks.keys();
+    const QList<int> ids = m_callbacks.keys() + m_nativeCallbacks.keys();
     for (int id : ids) {
         finish(id, rpcError(-1, tr("Disconnected")), QVariant());
     }
@@ -164,6 +173,10 @@ void RpcClient::handleMessage(const QVariantMap &message)
 
 void RpcClient::finish(int id, const QVariant &error, const QVariant &result)
 {
+    if (m_nativeCallbacks.contains(id)) {
+        m_nativeCallbacks.take(id)(error, result);
+        return;
+    }
     if (!m_callbacks.contains(id)) {
         return;
     }

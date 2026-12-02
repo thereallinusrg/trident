@@ -1,4 +1,4 @@
-# Silica frontend (docs/PLAN.md §4 task 10). Talks to trident-backend over RPC v0.
+# Silica frontend (docs/PLAN.md §4 task 10). Talks to trident-backend over RPC v1.
 # Package, binary, .desktop and /usr/share names carry the harbour- prefix (Sailfish convention against
 # clashes); the user-visible name is "Trident".
 TARGET = harbour-trident
@@ -7,16 +7,19 @@ SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 QT += network
 PKGCONFIG += sailfishsecrets
 
-SOURCES += src/main.cpp src/backendprocess.cpp src/passwordstore.cpp src/rpcclient.cpp
-HEADERS += src/backendprocess.h src/passwordstore.h src/rpcclient.h
+SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/passwordstore.cpp src/rpcclient.cpp
+HEADERS += src/backendprocess.h src/mediafetcher.h src/passwordstore.h src/rpcclient.h
 
 DISTFILES += \
     harbour-trident.desktop \
     qml/harbour-trident.qml \
     qml/cover/CoverPage.qml \
+    qml/components/PinchZoomImage.qml \
     qml/components/QrCode.qml \
     qml/pages/StatusPage.qml \
     qml/pages/LinkingPage.qml \
     qml/pages/UnlockPage.qml \
     qml/pages/ConversationListPage.qml \
-    qml/pages/ConversationPage.qml
+    qml/pages/ConversationPage.qml \
+    qml/pages/ViewImagePage.qml \
+    qml/pages/ViewVideoPage.qml

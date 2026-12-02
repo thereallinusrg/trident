@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// trident-backend: runs upstream's backend worker and serves RPC v0 (rpc-schema/v0.md) on a Unix socket.
+// trident-backend: runs upstream's backend worker and serves RPC v1 (rpc-schema/v1.md) on a Unix socket.
 //
-//   node dist/index.cjs <profile-dir> [socket-path]     (socket default: <profile-dir>/trident.sock)
+//   node dist/index.cjs <profile-dir> [socket-path] [cache-dir]
+//   (defaults: <profile-dir>/trident.sock, <profile-dir>/cache; decrypted media goes to <cache-dir>/media)
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {CONSOLE_LOGGER, TagLogger} from '~/common/logging';
 
+import {MediaCache} from './bridge/media-cache';
 import {RpcServer} from './bridge/rpc-server';
 import {BridgeSession} from './bridge/session';
 import {installMainThreadGlobals} from './host/worker-endpoint';
@@ -21,19 +23,24 @@ setInterval(() => {
         process.exit(0);
     }
 }, 2000).unref();
+// The app stops us with SIGTERM; exit normally so the 'exit' handlers (media cache) run.
+process.on('SIGTERM', () => process.exit(0));
 
 async function main(): Promise<void> {
-    const [profileDir, socketPath] = process.argv.slice(2);
+    const [profileDir, socketPath, cacheDir] = process.argv.slice(2);
     if (profileDir === undefined) {
-        throw new Error('Usage: node dist/index.cjs <profile-dir> [socket-path]');
+        throw new Error('Usage: node dist/index.cjs <profile-dir> [socket-path] [cache-dir]');
     }
     const appPath = path.resolve(profileDir);
     fs.mkdirSync(appPath, {recursive: true, mode: 0o700});
+    const media = new MediaCache(path.join(path.resolve(cacheDir ?? path.join(appPath, 'cache')), 'media'));
+    media.purge();
+    process.on('exit', () => media.purge());
 
     const logging = TagLogger.styled(CONSOLE_LOGGER, 'bridge', 'color: white; background: #1d5b8f;');
     // The server needs the session's handlers and the session needs the server's notify: late-bind.
     let server: RpcServer | undefined;
-    const session = new BridgeSession(appPath, logging, (method, params) => server?.notify(method, params));
+    const session = new BridgeSession(appPath, media, logging, (method, params) => server?.notify(method, params));
     server = new RpcServer(session.handlers, logging.logger('rpc'));
     await server.listen(socketPath ?? path.join(appPath, 'trident.sock'));
     await session.start();

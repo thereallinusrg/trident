@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Owns the backend worker and upstream's BackendController, and maps them to RPC v0 (rpc-schema/v0.md).
+// Owns the backend worker and upstream's BackendController, and maps them to RPC v1 (rpc-schema/v1.md).
 import * as path from 'node:path';
 import {Worker as NodeWorker} from 'node:worker_threads';
 
@@ -19,7 +19,7 @@ import type {
 import {BackendController} from '~/common/dom/backend/controller';
 import {createEndpointService, ensureEndpoint} from '~/common/dom/utils/endpoint';
 import type {SystemInfo} from '~/common/electron-ipc';
-import {ConnectionState, MessageDirection, ReceiverType} from '~/common/enum';
+import {ConnectionState, ImageRenderingType, MessageDirection, ReceiverType} from '~/common/enum';
 import type {Logger, LoggerFactory} from '~/common/logging';
 import type {Conversation} from '~/common/model';
 import type {RemoteModelStore} from '~/common/model/utils/model-store';
@@ -27,6 +27,7 @@ import type {DbConversationUid} from '~/common/db';
 import type {MessageId} from '~/common/network/types';
 import {randomMessageId} from '~/common/network/protocol/utils';
 import type {RemoteProxy} from '~/common/utils/endpoint';
+import type {FileBytesAndMediaType} from '~/common/utils/file';
 import type {ReadableStore} from '~/common/utils/store';
 import {WritableStore} from '~/common/utils/store';
 
@@ -36,14 +37,18 @@ import {
     type BridgeState,
     type ConnectionStateName,
     type Conversation as ConversationDto,
+    type FileInfo,
     type LinkingEvent,
+    type Location,
+    type MediaPart,
     type Message as MessageDto,
     type Notifications,
     type Qr,
     type State,
-} from '../../rpc-schema/v0';
+} from '../../rpc-schema/v1';
 import {WorkerEndpoint} from '../host/worker-endpoint';
 
+import type {CachedMedia, MediaCache} from './media-cache';
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createStubServices} from './stub-services';
 
@@ -76,6 +81,61 @@ const PAGE_PARAMS = v.object({
     limit: v.number().optional(),
 });
 const SEND_TEXT_PARAMS = v.object({conversationId: v.string(), text: v.string()});
+const CONVERSATION_PARAMS = v.object({conversationId: v.string()});
+const MEDIA_PARAMS = v.object({
+    conversationId: v.string(),
+    messageId: v.string(),
+    part: v.union(v.literal('thumbnail'), v.literal('file')),
+});
+
+const FILE_MESSAGE_TYPES: ReadonlySet<string> = new Set(['file', 'image', 'video', 'audio']);
+
+/** The parts of a file message's view and controller the bridge uses (`type` does not narrow remote stores). */
+interface FileMessageView {
+    readonly fileName?: string;
+    readonly fileSize: number;
+    readonly mediaType: string;
+    readonly thumbnailMediaType?: string;
+    readonly thumbnailBlobId?: unknown;
+    readonly thumbnailFileData?: unknown;
+    readonly state: FileInfo['state'];
+    readonly dimensions?: {readonly width: number; readonly height: number};
+    readonly animated?: boolean;
+    readonly renderingType?: ImageRenderingType;
+    readonly duration?: number;
+}
+interface FileMessageController {
+    readonly blob: () => Promise<FileBytesAndMediaType>;
+    readonly thumbnailBlob: () => Promise<FileBytesAndMediaType | undefined>;
+}
+
+function fileInfo(view: FileMessageView): FileInfo {
+    return {
+        mediaType: view.mediaType,
+        ...(view.fileName !== undefined ? {name: view.fileName} : {}),
+        size: view.fileSize,
+        ...(view.dimensions !== undefined ? {width: view.dimensions.width, height: view.dimensions.height} : {}),
+        ...(view.animated !== undefined ? {animated: view.animated} : {}),
+        ...(view.renderingType !== undefined ? {sticker: view.renderingType === ImageRenderingType.STICKER} : {}),
+        ...(view.duration !== undefined ? {duration: view.duration} : {}),
+        hasThumbnail: view.thumbnailBlobId !== undefined || view.thumbnailFileData !== undefined,
+        state: view.state,
+    };
+}
+
+// Upstream's getTextForLocation (`ud/common/network/protocol/task/common/location.ts`), until DESK-248.
+const LOCATION_TEXT =
+    /^📍 _Location:_ (.*)\nhttps:\/\/www\.openstreetmap\.org\/\?mlat=(-?[\d.]+)&mlon=(-?[\d.]+)&zoom=\d+$/u;
+
+function parseLocation(text: string): Location | undefined {
+    const match = LOCATION_TEXT.exec(text);
+    if (match === null) {
+        return undefined;
+    }
+    const [, label = '', lat = '', lon = ''] = match;
+    // Without a name or address, upstream puts the coordinates in the label.
+    return {lat: Number(lat), lon: Number(lon), ...(label !== `${lat},${lon}` ? {label} : {})};
+}
 
 function parseParams<T>(schema: v.Type<T>, params: unknown): T {
     const result = schema.try(params);
@@ -155,9 +215,12 @@ export class BridgeSession {
      * subscriptions) once this thread garbage-collects it, so the bridge must hold on to them.
      */
     private readonly _retained: unknown[] = [];
+    /** Conversations opened with `conversations.open`: how often, and how to stop watching their messages. */
+    private readonly _open = new Map<string, {count: number; release?: () => void}>();
 
     public constructor(
         private readonly _appPath: string,
+        private readonly _media: MediaCache,
         private readonly _logging: LoggerFactory,
         private readonly _notify: Notify,
     ) {}
@@ -172,9 +235,16 @@ export class BridgeSession {
             'linking.start': () => this._startLinking(),
             unlock: async (params) => await this._unlock(parseParams(UNLOCK_PARAMS, params).password),
             'conversations.list': async () => await this._listConversations(),
+            'conversations.open': async (params) =>
+                await this._openConversation(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'conversations.close': (params) =>
+                this._closeConversation(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'conversations.markRead': async (params) =>
+                await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'messages.page': async (params) => await this._pageMessages(parseParams(PAGE_PARAMS, params)),
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
+            'media.fetch': async (params) => await this._fetchMedia(parseParams(MEDIA_PARAMS, params)),
         };
     }
 
@@ -455,6 +525,7 @@ export class BridgeSession {
         const message = store.get();
         const {view} = message;
         const text = 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
+        const location = message.type === 'text' && text !== undefined ? parseLocation(text) : undefined;
         let directional: Partial<MessageDto>;
         if (message.ctx === MessageDirection.INBOUND) {
             // Only inbound controllers have `sender()`; `ctx` does not narrow the remote controller type.
@@ -481,6 +552,8 @@ export class BridgeSession {
             ...(text !== undefined ? {text} : {}),
             createdAt: view.createdAt.toISOString(),
             ...directional,
+            ...(FILE_MESSAGE_TYPES.has(message.type) ? {file: fileInfo(view as unknown as FileMessageView)} : {}),
+            ...(location !== undefined ? {location} : {}),
         } as MessageDto;
     }
 
@@ -505,6 +578,103 @@ export class BridgeSession {
         }
         const page = all.slice(Math.max(0, end - limit), end);
         return await Promise.all(page.map(async ({store}) => await this._messageDto(store, params.conversationId)));
+    }
+
+    /** Push `messages.events` for every message of the conversation, not just its last one. */
+    private async _openConversation(conversationId: string): Promise<object> {
+        const open = this._open.get(conversationId);
+        if (open !== undefined) {
+            open.count++;
+            return {};
+        }
+        const entry: {count: number; release?: () => void} = {count: 1};
+        this._open.set(conversationId, entry);
+        try {
+            const conversation = await this._getConversation(conversationId);
+            const messages = await conversation.get().controller.getAllMessages();
+            const watched = new Map<MessageStore, () => void>();
+            const unsubscribeSet = messages.subscribe((set) => {
+                for (const store of set) {
+                    if (!watched.has(store)) {
+                        watched.set(
+                            store,
+                            // The value isn't used; the union of store types defeats inference.
+                            onChange(store as {subscribe: (subscriber: (value: unknown) => void) => unknown}, () =>
+                                void this._messageDto(store, conversationId).then(
+                                    (dto) => this._notify('messages.events', {message: dto}),
+                                    (error: unknown) => this._log.error('Message update failed:', error),
+                                ),
+                            ) as () => void,
+                        );
+                    }
+                }
+            }) as () => void;
+            entry.release = () => {
+                unsubscribeSet();
+                for (const unsubscribe of watched.values()) {
+                    unsubscribe();
+                }
+                // Keep `messages` reachable until here: the endpoint drops a remote store once it's collected.
+                void messages;
+            };
+        } catch (error) {
+            this._open.delete(conversationId);
+            throw error;
+        }
+        if (entry.count === 0) {
+            this._release(conversationId, entry);
+        }
+        return {};
+    }
+
+    private _closeConversation(conversationId: string): object {
+        const entry = this._open.get(conversationId);
+        if (entry !== undefined && --entry.count === 0 && entry.release !== undefined) {
+            this._release(conversationId, entry);
+        }
+        return {};
+    }
+
+    private _release(conversationId: string, entry: {release?: () => void}): void {
+        this._open.delete(conversationId);
+        entry.release?.();
+    }
+
+    /** Like Desktop's `markAllMessagesAsRead` (`ud/common/viewmodel/conversation/main/controller`). */
+    private async _markRead(conversationId: string): Promise<object> {
+        const conversation = await this._getConversation(conversationId);
+        await conversation.get().controller.read.fromLocal(new Date());
+        return {};
+    }
+
+    private async _fetchMedia(params: {
+        conversationId: string;
+        messageId: string;
+        part: MediaPart;
+    }): Promise<CachedMedia> {
+        const conversation = await this._getConversation(params.conversationId);
+        const id = parseId(params.messageId, 'messageId') as MessageId;
+        const store = await conversation.get().controller.getMessage(id);
+        if (store === undefined) {
+            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${params.messageId}`);
+        }
+        const message = store.get();
+        if (!FILE_MESSAGE_TYPES.has(message.type)) {
+            throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, `Not a file message: ${params.messageId}`);
+        }
+        const controller = message.controller as unknown as FileMessageController;
+        return await this._media.get(`${params.conversationId}-${params.messageId}-${params.part}`, async () => {
+            let result: FileBytesAndMediaType | undefined;
+            try {
+                result = params.part === 'file' ? await controller.blob() : await controller.thumbnailBlob();
+            } catch (error) {
+                throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, `Download failed: ${String(error)}`);
+            }
+            if (result === undefined) {
+                throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, 'The message has no thumbnail');
+            }
+            return {bytes: result.bytes as Uint8Array, mediaType: result.mediaType};
+        });
     }
 
     private async _sendText(params: {conversationId: string; text: string}): Promise<{messageId: string}> {

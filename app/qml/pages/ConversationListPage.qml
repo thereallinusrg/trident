@@ -12,7 +12,12 @@ Page {
         if (!message) {
             return ""
         }
-        var text = message.type === "text" ? message.text : "[" + message.type + "]"
+        var kinds = {image: qsTr("Image"), video: qsTr("Video"), audio: qsTr("Audio"), file: qsTr("File")}
+        var text = message.location ? qsTr("Location") + (message.location.label ? ": " + message.location.label : "")
+                 : message.type === "text" ? message.text
+                 : message.type === "deleted" ? qsTr("Message deleted")
+                 : kinds[message.type] ? kinds[message.type] + (message.text ? ": " + message.text : "")
+                 : "[" + message.type + "]"
         return message.direction === "outbound" ? qsTr("You: %1").arg(text) : text
     }
 

@@ -24,3 +24,6 @@ for the architecture.
 Trident is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
 It includes code from threema-desktop, which is also AGPL-3.0. Every release comes with a full source
 tarball that includes the vendored upstream code.
+
+`app/qml/components/PinchZoomImage.qml` comes from [Whisperfish](https://github.com/whisperfish/whisperfish)
+(AGPL-3.0-or-later; © Sander van Grieken, Mirian Margiani, Ruben De Smet), with small changes.
