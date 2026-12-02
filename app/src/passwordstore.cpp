@@ -15,8 +15,8 @@ using namespace Sailfish::Secrets;
 
 namespace {
 
-// A standalone secret, readable only by this app once the phone has been unlocked after boot. Requests never ask
-// for interaction: the device lock already unlocks it, and if not, the user types the password instead.
+// A standalone secret, readable only by this app. After a boot, Secrets keeps it locked until the device lock code
+// is entered once in the system's prompt (Sailfish 5.2); `load` allows that prompt, the other requests don't.
 Secret::Identifier passwordId()
 {
     return Secret::Identifier(QStringLiteral("password"), QString(), SecretManager::DefaultStoragePluginName);
@@ -57,7 +57,7 @@ void PasswordStore::load()
     StoredSecretRequest *request = new StoredSecretRequest(this);
     request->setManager(&m_manager);
     request->setIdentifier(passwordId());
-    request->setUserInteractionMode(SecretManager::PreventInteraction);
+    request->setUserInteractionMode(SecretManager::SystemInteraction);
     run(request, [this, request](const Result &result) {
         QString password;
         if (result.code() == Result::Succeeded) {
