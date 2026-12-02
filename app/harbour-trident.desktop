@@ -7,6 +7,6 @@ X-Nemo-Application-Type=silica-qt5
 
 [X-Sailjail]
 # The app starts the backend as a child process, so these permissions cover both.
-Permissions=Internet;Pictures;Downloads;Camera;Documents;Secrets;Audio
+Permissions=Internet;Pictures;MediaIndexing;Downloads;Camera;Documents;Secrets;Audio
 OrganizationName=ch.linusrg
 ApplicationName=trident

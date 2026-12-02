@@ -17,6 +17,7 @@ BuildRequires: pkgconfig(Qt5Core)
 BuildRequires: pkgconfig(Qt5Qml)
 BuildRequires: pkgconfig(Qt5Quick)
 BuildRequires: pkgconfig(Qt5Network)
+BuildRequires: pkgconfig(Qt5Concurrent)
 BuildRequires: pkgconfig(sailfishsecrets)
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   sailjail

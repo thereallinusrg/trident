@@ -4,11 +4,11 @@
 TARGET = harbour-trident
 CONFIG += sailfishapp
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
-QT += network
+QT += network concurrent
 PKGCONFIG += sailfishsecrets
 
-SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/passwordstore.cpp src/rpcclient.cpp
-HEADERS += src/backendprocess.h src/mediafetcher.h src/passwordstore.h src/rpcclient.h
+SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/outbox.cpp src/passwordstore.cpp src/rpcclient.cpp
+HEADERS += src/backendprocess.h src/mediafetcher.h src/outbox.h src/passwordstore.h src/rpcclient.h
 
 DISTFILES += \
     harbour-trident.desktop \

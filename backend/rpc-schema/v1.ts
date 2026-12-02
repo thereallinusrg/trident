@@ -61,6 +61,20 @@ export interface Location {
 
 export type MediaPart = 'thumbnail' | 'file';
 
+/** A file for `messages.sendFiles`, prepared by the app (scaled, thumbnail made). */
+export interface SendFile {
+    readonly path: string;
+    readonly mediaType: string;
+    readonly fileName: string;
+    readonly caption?: string;
+    /** Send images as a file, not as an image message. */
+    readonly sendAsFile?: boolean;
+    readonly thumbnailPath?: string;
+    readonly thumbnailMediaType?: string;
+    readonly width?: number;
+    readonly height?: number;
+}
+
 export interface Conversation {
     readonly id: string;
     readonly type: 'contact' | 'group' | 'distribution-list';
@@ -156,6 +170,10 @@ export interface Methods {
     readonly 'messages.sendText': {
         params: {readonly conversationId: string; readonly text: string};
         result: {readonly messageId: string};
+    };
+    readonly 'messages.sendFiles': {
+        params: {readonly conversationId: string; readonly files: readonly SendFile[]};
+        result: object;
     };
     readonly 'media.fetch': {
         params: {readonly conversationId: string; readonly messageId: string; readonly part: MediaPart};

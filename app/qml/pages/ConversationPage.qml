@@ -5,6 +5,7 @@
 import QtQuick 2.5 // autoTransform
 import QtMultimedia 5.6
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
 
 Page {
     id: page
@@ -119,7 +120,7 @@ Page {
             top: parent.top
             left: parent.left
             right: parent.right
-            bottom: input.top
+            bottom: composer.top
         }
         clip: true
         model: messages
@@ -420,23 +421,110 @@ Page {
         VerticalScrollDecorator {}
     }
 
-    TextField {
-        id: input
+    // Picked images to send with the next message; the text becomes the caption (Whisperfish ChatTextInput.qml).
+    property var attachments: []
+
+    function send() {
+        var message = input.text
+        if (attachments.length > 0) {
+            outbox.sendImages(conversationId, attachments, message)
+            attachments = []
+            input.text = ""
+            return
+        }
+        if (message.trim() === "") {
+            return
+        }
+        input.text = ""
+        rpc.call("messages.sendText", {conversationId: page.conversationId, text: message}, function (error) {
+            if (error) {
+                input.text = message
+                console.warn("messages.sendText failed:", error.message)
+            }
+        })
+    }
+
+    Connections {
+        target: outbox
+        onFailed: {
+            if (conversationId === page.conversationId) {
+                Notices.show(qsTr("Could not send the images"), Notice.Short)
+            }
+        }
+    }
+
+    Component {
+        id: imagePicker
+        MultiImagePickerDialog {
+            onAccepted: {
+                var paths = []
+                for (var i = 0; i < selectedContent.count; i++) {
+                    paths.push(selectedContent.get(i).filePath)
+                }
+                page.attachments = paths
+            }
+        }
+    }
+
+    Column {
+        id: composer
         anchors.bottom: parent.bottom
         width: parent.width
-        placeholderText: qsTr("Message")
-        label: qsTr("Message")
-        EnterKey.enabled: text.trim() !== ""
-        EnterKey.iconSource: "image://theme/icon-m-enter-accept"
-        EnterKey.onClicked: {
-            var message = text
-            text = ""
-            rpc.call("messages.sendText", {conversationId: page.conversationId, text: message}, function (error) {
-                if (error) {
-                    input.text = message
-                    console.warn("messages.sendText failed:", error.message)
+
+        // Whisperfish: "%n attachment(s)" above the field; tap to clear.
+        BackgroundItem {
+            width: parent.width
+            height: Theme.itemSizeExtraSmall
+            visible: page.attachments.length > 0 || outbox.busy > 0
+            enabled: page.attachments.length > 0
+            onClicked: page.attachments = []
+
+            Label {
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.horizontalPageMargin
+                    right: sending.left
+                    verticalCenter: parent.verticalCenter
                 }
-            })
+                truncationMode: TruncationMode.Fade
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.highlightColor
+                text: page.attachments.length > 0
+                      ? (page.attachments.length === 1 ? qsTr("1 image, tap to remove")
+                                                       : qsTr("%1 images, tap to remove").arg(page.attachments.length))
+                      : qsTr("Sending…")
+            }
+            BusyIndicator {
+                id: sending
+                anchors {
+                    right: parent.right
+                    rightMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+                size: BusyIndicatorSize.ExtraSmall
+                running: outbox.busy > 0
+            }
+        }
+
+        Row {
+            width: parent.width
+
+            IconButton {
+                id: attach
+                anchors.verticalCenter: parent.verticalCenter
+                icon.source: "image://theme/icon-m-attach"
+                onClicked: pageStack.push(imagePicker)
+            }
+
+            TextField {
+                id: input
+                width: parent.width - attach.width
+                placeholderText: page.attachments.length > 0 ? qsTr("Caption") : qsTr("Message")
+                label: placeholderText
+                EnterKey.enabled: text.trim() !== "" || page.attachments.length > 0
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: page.send()
+            }
         }
     }
 }

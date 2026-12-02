@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Owns the backend worker and upstream's BackendController, and maps them to RPC v1 (rpc-schema/v1.md).
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import {Worker as NodeWorker} from 'node:worker_threads';
 
@@ -119,6 +120,23 @@ const LEAVE_GROUP_PARAMS = v.object({conversationId: v.string(), delete: v.boole
 const RENAME_DEVICE_PARAMS = v.object({name: v.string()});
 const SEND_TEXT_PARAMS = v.object({conversationId: v.string(), text: v.string()});
 const CONVERSATION_PARAMS = v.object({conversationId: v.string()});
+const SEND_FILES_PARAMS = v.object({
+    conversationId: v.string(),
+    files: v.array(
+        v.object({
+            path: v.string(),
+            mediaType: v.string(),
+            fileName: v.string(),
+            caption: v.string().optional(),
+            sendAsFile: v.boolean().optional(),
+            thumbnailPath: v.string().optional(),
+            thumbnailMediaType: v.string().optional(),
+            width: v.number().optional(),
+            height: v.number().optional(),
+        }),
+    ),
+});
+type SendFile = v.Infer<typeof SEND_FILES_PARAMS>['files'][number];
 const MEDIA_PARAMS = v.object({
     conversationId: v.string(),
     messageId: v.string(),
@@ -258,6 +276,8 @@ export class BridgeSession {
     public constructor(
         private readonly _appPath: string,
         private readonly _media: MediaCache,
+        /** Where the app puts prepared files to send; `messages.sendFiles` deletes them afterwards. */
+        private readonly _outbox: string,
         private readonly _logging: LoggerFactory,
         private readonly _notify: Notify,
     ) {}
@@ -296,6 +316,7 @@ export class BridgeSession {
             'messages.page': async (params) => await this._pageMessages(parseParams(PAGE_PARAMS, params)),
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
+            'messages.sendFiles': async (params) => await this._sendFiles(parseParams(SEND_FILES_PARAMS, params)),
             'media.fetch': async (params) => await this._fetchMedia(parseParams(MEDIA_PARAMS, params)),
         };
     }
@@ -1033,4 +1054,79 @@ export class BridgeSession {
         });
         return {messageId: String(id)};
     }
+
+    /** A file to send: below $HOME (the app's outbox, or where the user picked it), within upstream's size limit. */
+    private static _readFile(file: string): Uint8Array {
+        let real: string;
+        try {
+            real = fs.realpathSync(file);
+        } catch {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, `No such file: ${file}`);
+        }
+        if (!real.startsWith(`${fs.realpathSync(os.homedir())}/`)) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, `Not below $HOME: ${file}`);
+        }
+        if (fs.statSync(real).size > import.meta.env.MAX_FILE_MESSAGE_BYTES) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, `Too large: ${file}`);
+        }
+        return fs.readFileSync(real);
+    }
+
+    /**
+     * Desktop's media message dialog (`ud/app/ui/modal/media-message`) after its preparation, which the app does
+     * (scaling, thumbnails). One message per file; with several, upstream groups them by a correlation ID.
+     */
+    private async _sendFiles(params: {conversationId: string; files: SendFile[]}): Promise<object> {
+        try {
+            if (params.files.length === 0) {
+                throw new RpcError(ErrorCode.INVALID_PARAMS, 'No files');
+            }
+            const conversation = await this._getConversation(params.conversationId);
+            const files = params.files.map((file) => {
+                if (file.caption !== undefined && Buffer.byteLength(file.caption) > import.meta.env.MAX_FILE_MESSAGE_CAPTION_BYTES) {
+                    throw new RpcError(ErrorCode.INVALID_PARAMS, 'Caption too long');
+                }
+                const bytes = BridgeSession._readFile(file.path);
+                return {
+                    bytes,
+                    fileName: file.fileName,
+                    fileSize: bytes.byteLength,
+                    mediaType: file.mediaType,
+                    sendAsFile: file.sendAsFile ?? false,
+                    ...(file.caption !== undefined && file.caption.trim() !== '' ? {caption: file.caption} : {}),
+                    ...(file.thumbnailPath !== undefined
+                        ? {
+                              thumbnailBytes: BridgeSession._readFile(file.thumbnailPath),
+                              thumbnailMediaType: file.thumbnailMediaType ?? 'image/jpeg',
+                          }
+                        : {}),
+                    ...(file.width !== undefined && file.height !== undefined
+                        ? {dimensions: {width: file.width, height: file.height}}
+                        : {}),
+                };
+            });
+            const bundle = await this._readyBackend().viewModel.conversation(
+                await this._receiverLookup(conversation),
+            );
+            if (bundle === undefined) {
+                throw new RpcError(ErrorCode.NOT_FOUND, `Unknown conversation: ${params.conversationId}`);
+            }
+            try {
+                await bundle.viewModelController.sendMessage({type: 'files', files});
+            } catch (error) {
+                throw new RpcError(ErrorCode.BACKEND_ERROR, `Sending failed: ${String(error)}`);
+            }
+            return {};
+        } finally {
+            // The prepared copies are single-use, sent or not.
+            for (const file of params.files) {
+                for (const candidate of [file.path, file.thumbnailPath]) {
+                    if (candidate !== undefined && path.resolve(candidate).startsWith(`${this._outbox}/`)) {
+                        fs.rmSync(candidate, {force: true});
+                    }
+                }
+            }
+        }
+    }
+
 }

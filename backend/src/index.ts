@@ -33,14 +33,15 @@ async function main(): Promise<void> {
     }
     const appPath = path.resolve(profileDir);
     fs.mkdirSync(appPath, {recursive: true, mode: 0o700});
-    const media = new MediaCache(path.join(path.resolve(cacheDir ?? path.join(appPath, 'cache')), 'media'));
+    const cache = path.resolve(cacheDir ?? path.join(appPath, 'cache'));
+    const media = new MediaCache(path.join(cache, 'media'));
     media.purge();
     process.on('exit', () => media.purge());
 
     const logging = TagLogger.styled(CONSOLE_LOGGER, 'bridge', 'color: white; background: #1d5b8f;');
     // The server needs the session's handlers and the session needs the server's notify: late-bind.
     let server: RpcServer | undefined;
-    const session = new BridgeSession(appPath, media, logging, (method, params) => server?.notify(method, params));
+    const session = new BridgeSession(appPath, media, path.join(cache, 'outbox'), logging, (method, params) => server?.notify(method, params));
     server = new RpcServer(session.handlers, logging.logger('rpc'));
     await server.listen(socketPath ?? path.join(appPath, 'trident.sock'));
     await session.start();

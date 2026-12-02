@@ -105,6 +105,7 @@ test('methods that need a ready backend are refused while unlinked', async () =>
         ['device.rename', {name: 'Jolla'}],
         ['device.unlink', undefined],
         ['media.fetch', {conversationId: '1', messageId: '1', part: 'thumbnail'}],
+        ['messages.sendFiles', {conversationId: '1', files: [{path: '/x', mediaType: 'image/jpeg', fileName: 'x.jpg'}]}],
     ]) {
         assert.equal((await call(method, params)).error?.code, -32000, method);
     }
@@ -118,6 +119,7 @@ test('protocol errors', async () => {
     assert.equal((await call('groups.create', {name: 'x'.repeat(257), members: []})).error?.code, -32602);
     assert.equal((await call('groups.setMembers', {conversationId: '1', members: 'ECHOECHO'})).error?.code, -32602);
     assert.equal((await call('media.fetch', {conversationId: '1', messageId: '1', part: 'x'})).error?.code, -32602);
+    assert.equal((await call('messages.sendFiles', {conversationId: '1', files: [{path: '/x'}]})).error?.code, -32602);
     const [parseError, invalid] = await exchange(['not json', '{"id": 2, "method": "getState"}']);
     assert.equal(parseError.error?.code, -32700);
     assert.equal(invalid.error?.code, -32600);
