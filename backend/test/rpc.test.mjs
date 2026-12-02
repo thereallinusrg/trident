@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Starts the built bridge (dist/) with a fresh profile and talks RPC v0 to it. No network: the bridge
+// stays in state `unlinked`. Covers the host shims (worker thread, wasm, native addons) and the RPC layer.
+//
+//   pnpm test   (after the build)
+import {spawn} from 'node:child_process';
+import * as fs from 'node:fs';
+import * as net from 'node:net';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {after, before, test} from 'node:test';
+import * as assert from 'node:assert/strict';
+
+const DIST = path.join(import.meta.dirname, '..', 'dist', 'index.cjs');
+
+let tmp;
+let bridge;
+let socketPath;
+
+/** Send raw lines, return the first `count` response objects. */
+async function exchange(lines, count = lines.length) {
+    const socket = net.createConnection(socketPath);
+    socket.setEncoding('utf8');
+    const responses = [];
+    let buffer = '';
+    return await new Promise((resolve, reject) => {
+        socket.on('error', reject);
+        socket.on('data', (chunk) => {
+            buffer += chunk;
+            for (let end = buffer.indexOf('\n'); end !== -1; end = buffer.indexOf('\n')) {
+                const message = JSON.parse(buffer.slice(0, end));
+                buffer = buffer.slice(end + 1);
+                if (message.method === undefined) {
+                    responses.push(message);
+                }
+                if (responses.length === count) {
+                    socket.end();
+                    resolve(responses);
+                }
+            }
+        });
+        socket.write(lines.map((line) => `${line}\n`).join(''));
+    });
+}
+
+async function call(method, params) {
+    const request = {jsonrpc: '2.0', id: 1, method, ...(params !== undefined ? {params} : {})};
+    const [response] = await exchange([JSON.stringify(request)]);
+    return response;
+}
+
+before(async () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trident-test-'));
+    socketPath = path.join(tmp, 's');
+    bridge = spawn(process.execPath, [DIST, path.join(tmp, 'profile'), socketPath], {stdio: 'pipe'});
+    let output = '';
+    bridge.stdout.on('data', (chunk) => (output += chunk));
+    bridge.stderr.on('data', (chunk) => (output += chunk));
+    // The bridge is up once the worker answered `hasIdentity` and the state left the default.
+    for (let attempt = 0; attempt < 120; attempt++) {
+        if (bridge.exitCode !== null) {
+            throw new Error(`Bridge exited with ${bridge.exitCode}:\n${output}`);
+        }
+        if (fs.existsSync(socketPath) && (await call('getState')).result?.state === 'unlinked') {
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error(`Bridge did not reach state 'unlinked':\n${output}`);
+});
+
+after(() => {
+    bridge?.kill();
+    fs.rmSync(tmp, {recursive: true, force: true});
+});
+
+test('getState reports version 0 and an unlinked profile', async () => {
+    assert.deepEqual((await call('getState')).result, {rpcVersion: 0, state: 'unlinked'});
+});
+
+test('the socket is private', () => {
+    assert.equal(fs.statSync(socketPath).mode & 0o777, 0o600);
+});
+
+test('methods that need a ready backend are refused while unlinked', async () => {
+    for (const [method, params] of [
+        ['conversations.list', undefined],
+        ['unlock', {password: 'x'}],
+        ['messages.sendText', {conversationId: '1', text: 'x'}],
+    ]) {
+        assert.equal((await call(method, params)).error?.code, -32000, method);
+    }
+});
+
+test('protocol errors', async () => {
+    assert.equal((await call('nope')).error?.code, -32601);
+    assert.equal((await call('unlock', {password: 42})).error?.code, -32602);
+    assert.equal((await call('messages.page', {conversationId: 'abc'})).error?.code, -32602);
+    const [parseError, invalid] = await exchange(['not json', '{"id": 2, "method": "getState"}']);
+    assert.equal(parseError.error?.code, -32700);
+    assert.equal(invalid.error?.code, -32600);
+});
+
+test('requests on one connection are answered by id', async () => {
+    const responses = await exchange([
+        '{"jsonrpc":"2.0","id":"a","method":"getState"}',
+        '{"jsonrpc":"2.0","method":"getState"}',
+        '{"jsonrpc":"2.0","id":"b","method":"nope"}',
+    ], 2);
+    assert.deepEqual(responses.map(({id}) => id).sort(), ['a', 'b']);
+});

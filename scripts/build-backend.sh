@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Placeholder — implemented in docs/PLAN.md §4 task 4.
+# Typecheck and build trident-backend in build/ (PLAN.md §3). The libthreema wasm is inlined in the bundle.
+# Needs scripts/assemble.sh and `pnpm install --frozen-lockfile` in build/ first, and the devShell's tools.
 set -euo pipefail
-echo "scripts/build-backend.sh: not implemented yet (PLAN.md §4 task 4)" >&2
-exit 1
+
+cd "$(dirname "$0")/../build"
+pnpm exec turbo run lint:tsc build --filter trident-backend --ui stream
