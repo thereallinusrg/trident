@@ -1,8 +1,24 @@
-# Placeholder — implemented in docs/PLAN.md §4 task 8. Manual trigger only until then.
+# Build, typecheck and test trident-backend against the vendored upstream (docs/PLAN.md §3).
+# The typecheck is the drift detector for upstream bumps. Tools come from flake.nix, which reads their
+# versions from the subtree. app/ joins once it builds in the SDK container (PLAN §4 tasks 9–10).
 name: ci
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
 jobs:
-  placeholder:
+  backend:
     runs-on: ubuntu-24.04
     steps:
-      - run: echo "not implemented yet (PLAN.md §4 task 8)"
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Assemble build/
+        run: scripts/assemble.sh
+      - name: Install dependencies
+        run: nix develop -c sh -c 'cd build && pnpm install --frozen-lockfile'
+      - name: Typecheck and build
+        run: nix develop -c scripts/build-backend.sh
+      - name: Test
+        run: nix develop -c sh -c 'cd build/apps/trident-backend && pnpm test'
