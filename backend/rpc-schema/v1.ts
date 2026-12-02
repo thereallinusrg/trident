@@ -31,6 +31,8 @@ export interface FileInfo {
     readonly animated?: boolean;
     /** Images: show without a bubble. */
     readonly sticker?: boolean;
+    /** Videos and audio: seconds, as reported by the sender. */
+    readonly duration?: number;
     readonly hasThumbnail: boolean;
     readonly state: 'unsynced' | 'syncing' | 'synced' | 'failed';
 }
@@ -45,6 +47,14 @@ export interface Message {
     readonly createdAt: string;
     readonly status?: 'pending' | 'sent' | 'delivered' | 'read';
     readonly file?: FileInfo;
+    readonly location?: Location;
+}
+
+/** A received location. Upstream turns location messages into text (`text` keeps it); this is parsed from that. */
+export interface Location {
+    readonly lat: number;
+    readonly lon: number;
+    readonly label?: string;
 }
 
 export type MediaPart = 'thumbnail' | 'file';

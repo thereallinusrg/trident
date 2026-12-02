@@ -9,7 +9,8 @@
  * SPDX-FileCopyrightText: 2020-2021 Mirian Margiani  (ViewImagePage, adapted from File Browser;
  *   pinch/zoom/fit logic and animated-image handling carried over).
  * SPDX-FileCopyrightText: 2026 Ruben De Smet  (packaging as reusable component for Whisperfish)
- * SPDX-FileCopyrightText: 2026 Trident contributors  (modified: plain qsTr strings instead of Whisperfish IDs)
+ * SPDX-FileCopyrightText: 2026 Trident contributors  (modified: plain qsTr strings instead of Whisperfish IDs;
+ *   children go into the flickable, e.g. a PullDownMenu)
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * From Whisperfish (https://github.com/whisperfish/whisperfish), qml/components/PinchZoomImage.qml.
@@ -33,6 +34,9 @@ Item {
     // backing property for the readonly alias
     property real _fitScale: 0
     readonly property real fitScale: _fitScale
+
+    // Children (e.g. a PullDownMenu) go into the flickable, as in Whisperfish's ViewImagePage.
+    default property alias flickableData: flick.flickableData
 
     signal clicked()
 

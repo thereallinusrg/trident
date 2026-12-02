@@ -21,4 +21,5 @@ DISTFILES += \
     qml/pages/UnlockPage.qml \
     qml/pages/ConversationListPage.qml \
     qml/pages/ConversationPage.qml \
-    qml/pages/ViewImagePage.qml
+    qml/pages/ViewImagePage.qml \
+    qml/pages/ViewVideoPage.qml

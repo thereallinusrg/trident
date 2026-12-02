@@ -10,6 +10,7 @@ Page {
     property string conversationId
     property string messageId
     property bool animated
+    property string fileName
 
     // Bound to media.revision so they're re-read when a fetch finishes.
     readonly property string path: media.revision >= 0 ? media.path(conversationId, messageId, "file") : ""
@@ -28,6 +29,14 @@ Page {
         visible: page.path !== ""
         source: page.path !== "" ? "file://" + page.path : ""
         isAnimated: page.animated
+
+        // Whisperfish: "Export image" (ViewImagePage.qml).
+        PullDownMenu {
+            MenuItem {
+                text: qsTr("Save to Downloads")
+                onClicked: media.save(page.conversationId, page.messageId, page.fileName, false)
+            }
+        }
     }
 
     BusyLabel {

@@ -118,7 +118,7 @@ Contact = {identity, name, firstName?, lastName?, nickname?, verification, acqua
 |---|---|
 | Conversations | `conversations.open/close {id}` (subscribe to the paged window), `markRead`, `update {pinned?, archived?}`, `clear`, `delete`, `forContact {identity}` |
 | Messages | `messages.page`, `get`, `sendText {quotedMessageId?}`, `sendFiles {files: [{path, mediaType, fileName, caption?, sendAsFile?, thumbnailPath?, width?, height?, duration?}]}`, `sendPoll`, `react {emoji, withdraw?}`, `edit`, `delete {forEveryone}`, `vote`, `closePoll` |
-| Media | `media.fetch {conversationId, messageId, part: 'thumbnail'\|'file'}` → `{path, mediaType}` (error −32004 "media unavailable"); `media.save {to}` |
+| Media | `media.fetch {conversationId, messageId, part: 'thumbnail'\|'file'}` → `{path, mediaType}` (error −32004 "media unavailable"). Saving to Downloads is done by the app (`MediaFetcher::save` copies the cached file), no RPC |
 | Contacts / groups | `contacts.list`, `lookup`, `add`; `groups.get`, `create`, `rename`, `setMembers`, `leave`, `disband`, `delete` |
 | Profile / settings / device | `profile.get`, `settings.get/update` (whitelisted fields), `keyStorage.changePassword`, `device.unlink` |
 | Notifications | `messages.events` (last message of any conversation, plus any message in an open one), `messages.removed`, `conversations.events`, `conversations.removed`, `contacts.events`, `contacts.removed` |

@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QObject>
 #include <QString>
+#include <QVector>
 
 class RpcClient;
 
@@ -26,9 +27,14 @@ public:
     Q_INVOKABLE bool failed(const QString &conversationId, const QString &messageId, const QString &part) const;
     // Fetch again, e.g. after a failed download or when the cached file is gone.
     Q_INVOKABLE void retry(const QString &conversationId, const QString &messageId, const QString &part);
+    // Copy a message's file to Downloads as `fileName` (fetching it first if needed), and open it if `open`.
+    // Whisperfish: "Export file" (ViewFilePage.qml). Other apps can't read our cache, but they can read Downloads.
+    Q_INVOKABLE void save(const QString &conversationId, const QString &messageId, const QString &fileName, bool open);
 
 signals:
     void revisionChanged();
+    void saved(const QString &path);
+    void saveFailed(const QString &fileName);
 
 private:
     enum State { Pending, Ready, Failed };
@@ -37,10 +43,18 @@ private:
         QString path;
     };
 
+    struct Save {
+        QString key;
+        QString fileName;
+        bool open;
+    };
+
     void fetch(const QString &conversationId, const QString &messageId, const QString &part);
     void bump();
+    void finishSaves();
 
     RpcClient *m_rpc;
     QHash<QString, Entry> m_entries;
+    QVector<Save> m_saves;
     int m_revision;
 };

@@ -39,6 +39,7 @@ import {
     type Conversation as ConversationDto,
     type FileInfo,
     type LinkingEvent,
+    type Location,
     type MediaPart,
     type Message as MessageDto,
     type Notifications,
@@ -101,6 +102,7 @@ interface FileMessageView {
     readonly dimensions?: {readonly width: number; readonly height: number};
     readonly animated?: boolean;
     readonly renderingType?: ImageRenderingType;
+    readonly duration?: number;
 }
 interface FileMessageController {
     readonly blob: () => Promise<FileBytesAndMediaType>;
@@ -115,9 +117,24 @@ function fileInfo(view: FileMessageView): FileInfo {
         ...(view.dimensions !== undefined ? {width: view.dimensions.width, height: view.dimensions.height} : {}),
         ...(view.animated !== undefined ? {animated: view.animated} : {}),
         ...(view.renderingType !== undefined ? {sticker: view.renderingType === ImageRenderingType.STICKER} : {}),
+        ...(view.duration !== undefined ? {duration: view.duration} : {}),
         hasThumbnail: view.thumbnailBlobId !== undefined || view.thumbnailFileData !== undefined,
         state: view.state,
     };
+}
+
+// Upstream's getTextForLocation (`ud/common/network/protocol/task/common/location.ts`), until DESK-248.
+const LOCATION_TEXT =
+    /^📍 _Location:_ (.*)\nhttps:\/\/www\.openstreetmap\.org\/\?mlat=(-?[\d.]+)&mlon=(-?[\d.]+)&zoom=\d+$/u;
+
+function parseLocation(text: string): Location | undefined {
+    const match = LOCATION_TEXT.exec(text);
+    if (match === null) {
+        return undefined;
+    }
+    const [, label = '', lat = '', lon = ''] = match;
+    // Without a name or address, upstream puts the coordinates in the label.
+    return {lat: Number(lat), lon: Number(lon), ...(label !== `${lat},${lon}` ? {label} : {})};
 }
 
 function parseParams<T>(schema: v.Type<T>, params: unknown): T {
@@ -508,6 +525,7 @@ export class BridgeSession {
         const message = store.get();
         const {view} = message;
         const text = 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
+        const location = message.type === 'text' && text !== undefined ? parseLocation(text) : undefined;
         let directional: Partial<MessageDto>;
         if (message.ctx === MessageDirection.INBOUND) {
             // Only inbound controllers have `sender()`; `ctx` does not narrow the remote controller type.
@@ -535,6 +553,7 @@ export class BridgeSession {
             createdAt: view.createdAt.toISOString(),
             ...directional,
             ...(FILE_MESSAGE_TYPES.has(message.type) ? {file: fileInfo(view as unknown as FileMessageView)} : {}),
+            ...(location !== undefined ? {location} : {}),
         } as MessageDto;
     }
 

@@ -100,4 +100,11 @@ ApplicationWindow {
             }
         }
     }
+
+    // Here, not in a page: a save can finish after its page is gone.
+    Connections {
+        target: media
+        onSaved: Notices.show(qsTr("Saved to Downloads"), Notice.Short)
+        onSaveFailed: Notices.show(qsTr("Could not save %1").arg(fileName), Notice.Short)
+    }
 }
