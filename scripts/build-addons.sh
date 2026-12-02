@@ -39,7 +39,7 @@ cp -rL "$BUILD/node_modules/.pnpm/node_modules/node-addon-api" "$OUT/argon2/node
 "${container[@]}" run --rm --user 0 -e HOME=/home/mersdk -v "$OUT:/home/mersdk/addons" -w /home/mersdk/addons "$IMAGE" bash -euc '
     for addon in better-sqlcipher argon2; do
         # NODE_PATH: better-sqlcipher unpacks its bundled sources with `tar`; npm ships one.
-        (cd "$addon" && sb2 -t "$SFOS_TARGET" env PATH="/opt/node/bin:$PATH" \
+        (cd "$addon" && sb2 env PATH="/opt/node/bin:$PATH" \
             NODE_PATH=/opt/node/lib/node_modules/npm/node_modules \
             sh -c "node /opt/node/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js configure --release --nodedir=/opt/node \
                 && make -C build BUILDTYPE=Release -j $(nproc)")

@@ -68,7 +68,7 @@ mkdir -p "$RPM/rpmbuild"
     -v "$ROOT/app:/home/mersdk/src/app:ro" -v "$ROOT/packaging:/home/mersdk/src/packaging:ro" \
     -v "$ROOT/LICENSE:/home/mersdk/src/LICENSE:ro" -v "$STAGE:/home/mersdk/stage:ro" \
     -v "$RPM/rpmbuild:/home/mersdk/rpmbuild" -e "VERSION=$VERSION" "$IMAGE" bash -euc '
-    sb2 -t "$SFOS_TARGET" rpmbuild -bb \
+    sb2 rpmbuild -bb \
         --define "_topdir /home/mersdk/rpmbuild" \
         --define "trident_src /home/mersdk/src" \
         --define "trident_stage /home/mersdk/stage" \

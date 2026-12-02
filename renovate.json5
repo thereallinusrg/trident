@@ -1,0 +1,35 @@
+// Renovate: updates what this repo pins itself. Upstream's dependencies move with upstream (upstream-bump.yml).
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+  // CLAUDE.md / upstream's pnpm policy: nothing younger than 7 days.
+  minimumReleaseAge: '7 days',
+  internalChecksFilter: 'strict',
+  // upstream/ is the vendored subtree, only moved by scripts/bump-upstream.sh; build/ is generated.
+  ignorePaths: ['upstream/**', 'build/**', '**/node_modules/**'],
+  // backend/package.json takes its versions from upstream (catalog:, or synced by bump-upstream.sh), and its
+  // lockfile lives in the assembled build/ tree, which Renovate cannot regenerate.
+  npm: {enabled: false},
+  // flake.lock (nixpkgs, rust-overlay); the tool versions themselves come from upstream.
+  nix: {enabled: true},
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['before 6am on monday'],
+    automerge: true,
+  },
+  packageRules: [
+    {
+      description: 'GitHub Actions: merge minor and patch updates once CI is green.',
+      matchManagers: ['github-actions'],
+      matchUpdateTypes: ['minor', 'patch', 'digest'],
+      automerge: true,
+    },
+    {
+      description: 'Sailfish SDK image: tags are Sailfish releases (5.2.0.15); reviewed by hand.',
+      matchDatasources: ['docker'],
+      matchPackageNames: ['docker.io/coderus/sailfishos-platform-sdk-aarch64'],
+      versioning: 'loose',
+      automerge: false,
+    },
+  ],
+}

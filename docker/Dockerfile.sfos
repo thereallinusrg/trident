@@ -8,8 +8,9 @@
 FROM docker.io/coderus/sailfishos-platform-sdk-aarch64:5.2.0.15@sha256:e5f7596d14502746b308c3dde36f65fc25d7f76c45a01acaed56a1f55b76f592
 
 ARG NODE_VERSION
-ENV SFOS_TARGET=SailfishOS-5.2.0.15-aarch64
 USER 0:0
+# Node goes into the aarch64 target, whatever its version (Renovate updates the base image). That target is sb2's
+# default, so the scripts call plain `sb2`.
 RUN set -eu; \
     test -n "${NODE_VERSION}"; \
     cd /tmp; \
@@ -17,6 +18,8 @@ RUN set -eu; \
     curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"; \
     curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${file}"; \
     grep " ${file}\$" SHASUMS256.txt | sha256sum -c -; \
-    mkdir -p "/srv/mer/targets/${SFOS_TARGET}/opt/node"; \
-    tar -xJf "${file}" -C "/srv/mer/targets/${SFOS_TARGET}/opt/node" --strip-components 1; \
+    for target in /srv/mer/targets/*-aarch64; do \
+        mkdir -p "${target}/opt/node"; \
+        tar -xJf "${file}" -C "${target}/opt/node" --strip-components 1; \
+    done; \
     rm -f "/tmp/${file}" /tmp/SHASUMS256.txt
