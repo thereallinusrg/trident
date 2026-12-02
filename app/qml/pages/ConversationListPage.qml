@@ -88,6 +88,10 @@ Page {
                 onClicked: passwordStore.forget()
             }
             MenuItem {
+                text: qsTr("Linked account")
+                onClicked: pageStack.push(Qt.resolvedUrl("AccountPage.qml"))
+            }
+            MenuItem {
                 text: qsTr("New chat")
                 onClicked: pageStack.push(Qt.resolvedUrl("ContactsPage.qml"))
             }

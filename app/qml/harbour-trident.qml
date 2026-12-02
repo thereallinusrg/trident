@@ -53,6 +53,21 @@ ApplicationWindow {
         })
     }
 
+    // device.unlink: on success the backend deletes the profile and restarts `unlinked`, which replaces every page.
+    property bool unlinking
+    function unlink() {
+        unlinking = true
+        rpc.call("device.unlink", {}, function (error) {
+            unlinking = false
+            if (error) {
+                console.warn("device.unlink failed:", error.message)
+                Notices.show(qsTr("Could not remove this device. Check the connection."), Notice.Long)
+                return
+            }
+            passwordStore.forget()
+        })
+    }
+
     function showStatePage() {
         if (statePage === shownPage || pageStack.busy) {
             return

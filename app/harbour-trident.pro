@@ -24,5 +24,6 @@ DISTFILES += \
     qml/pages/ContactsPage.qml \
     qml/pages/ContactPage.qml \
     qml/pages/AddContactDialog.qml \
+    qml/pages/AccountPage.qml \
     qml/pages/ViewImagePage.qml \
     qml/pages/ViewVideoPage.qml
