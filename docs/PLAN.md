@@ -39,7 +39,7 @@ puts a Silica UI in front of it.**
 └────────────────────────┘                               │  upstream backend-worker (as-is) │
                                                          │  libthreema.wasm, native addons  │
                                                          └──────────────────────────────────┘
-                                         started by systemd user service: harbour-trident-backend.service
+                                started by the app as a child process, inside the app's Sailjail sandbox
 ```
 
 - **host/**: provides the environment the backend expects. Upstream runs it as an Electron renderer
@@ -78,9 +78,12 @@ trident/
 │   ├── src/media/                     # optional Node-side media helpers (or delegate to Qt)
 │   └── rpc-schema/                    # versioned API definition; source of truth for both sides
 ├── app/                               # Silica frontend
-│   ├── trident.pro
+│   ├── harbour-trident.pro
+│   ├── harbour-trident.desktop        # includes [X-Sailjail]; here because sailfishapp installs it
+│   ├── icons/                         # harbour-trident.svg + rendered PNGs (sailfishapp installs them)
 │   ├── src/main.cpp
 │   ├── src/rpcclient.{h,cpp}
+│   ├── src/backendprocess.{h,cpp}     # starts and restarts the backend
 │   ├── src/models/
 │   ├── qml/harbour-trident.qml
 │   ├── qml/{pages,cover,components}/
@@ -88,10 +91,7 @@ trident/
 ├── native/                            # build recipes for better-sqlcipher + argon2 (Threema forks)
 ├── packaging/
 │   ├── rpm/harbour-trident.spec
-│   ├── rpm/harbour-trident.changes
-│   ├── harbour-trident.desktop        # includes [X-Sailjail] section
-│   ├── systemd/harbour-trident-backend.service
-│   └── icons/{86x86,108x108,128x128,172x172}/
+│   └── rpm/harbour-trident.changes
 ├── docker/Dockerfile.sfos             # Sailfish platform SDK + aarch64 target + Node headers
 ├── patches/                           # numbered patches against upstream; goal is ZERO
 ├── pnpm-lock.yaml                     # lockfile for upstream workspace + trident-backend
@@ -157,7 +157,7 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
   (sb2). They must link against Sailfish's glibc/libstdc++. Do not use a generic arm64 runner.
 - **job rpm** (Sailfish SDK container from `docker/Dockerfile.sfos`):
   1. Build `app/`.
-  2. Bundle the JS bundle, `.wasm`, `.node` addons, the pinned Node runtime and the systemd unit.
+  2. Bundle the JS bundle, `.wasm`, `.node` addons and the pinned Node runtime.
   3. Produce the aarch64 RPM.
 - **publish**: GitHub Release with the RPM + full source tarball (includes subtree; satisfies AGPL).
   No OpenRepos upload until Threema has reviewed the test build (#4).
@@ -173,7 +173,7 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
 - Install layout:
   - `/usr/bin/harbour-trident`: the Qt app.
   - `/usr/share/harbour-trident/`: QML, the backend bundle, `.wasm`, `.node` addons and a bundled Node runtime.
-  - `/usr/lib/systemd/user/harbour-trident-backend.service`
+  - No systemd unit: the app starts the backend (see risk 7).
 - **Node runtime: bundle a pinned Node matching upstream `.nvmrc`.** Do not depend on the OpenRepos
   nodejs package. The official linux-arm64 tarball runs on Sailfish 5.2 (#7).
 - `.desktop` declares `[X-Sailjail]` permissions (start with: Internet, Pictures, Downloads, Camera, Documents).
@@ -229,7 +229,7 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
 10. **Silica app skeleton.**
     - `app/` with `main.cpp`, `RpcClient` (QLocalSocket, reconnect logic) and pages: Linking (shows QR), ConversationList, Conversation.
     - *Accept:* builds in the SDK container.
-11. **Packaging + release.yml.** spec file, `.desktop`, systemd user unit, icons, `release.yml`.
+11. **Packaging + release.yml.** spec file, `.desktop`, icons, `release.yml`. (The systemd user unit was dropped; see risk 7.)
     *Accept:* tagged build produces an installable aarch64 RPM; ⏸ human installs on Jolla Phone and links.
 12. **upstream-bump.yml.**
     *Accept:* manual dispatch against current tag yields a no-op PR or "already up to date".
@@ -257,8 +257,10 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
    - Voice message sending (upstream doesn't support it on Linux either).
 6. **Battery/background:** a persistent Node + mediator connection. Measure idle drain early; consider a
    periodic-connect mode. Check how long the mediator keeps messages for an offline linked device.
-7. **Sailjail vs systemd service:** decide which process owns the DB, socket path and data dir. A user unit
-   can run inside the app's sandbox via `sailjail -p` or `invoker` (#16, §6); a plain unit runs outside it.
+7. **Sailjail vs systemd service:** **decided (task 11):** the app starts the backend as a child process inside
+   its own sandbox; the backend owns the DB, socket and profile in `~/.local/share/ch.linusrg/trident/`. A
+   sandboxed service is not possible (§6), so messages arrive only while the app runs. A background mode
+   (unsandboxed unit, or a second `.desktop` whose `Exec` is the backend) is a later decision, together with risk 6.
 8. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
    clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
 
@@ -289,6 +291,12 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   units ran the probe to the end but never exited (stuck `activating` as `Type=oneshot`); cause unknown, so the
   backend unit must not be `oneshot`. The user journal is volatile and showed no unit output; use
   `StandardOutput=file:` when debugging. Not checked: `invoker -prestart` with a Qt booster.
+  **Corrected (task 11, Jolla Phone):** `sailjail -p <app>.desktop` only launches the `.desktop` file's exact
+  `Exec` line ("Command line does not match template"), with no extra arguments and an absolute path; the #16
+  units passed only because their command was the `Exec` line. So a unit cannot run the backend in the app's
+  sandbox. The app spawning Node from `/usr/share/harbour-trident` works: the backend runs with `Seccomp:2`,
+  `NoNewPrivs:1` as the app's child, and linking and chatting work. `systemctl-user` exists on 5.2. Use
+  `sailjail -v -o stdout` to see its errors; otherwise they go to syslog.
 - ~~Whether the backend touches further Electron APIs beyond those in `worker/backend/electron/index.ts`.~~
   **Partly disproven (#8):** the worker imports no `electron` module, but (a) it calls the app-side
   `IFrontendElectronService` proxy (`BackendInit.electronEndpoint`), which the bridge must implement, and
