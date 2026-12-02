@@ -12,7 +12,7 @@ jobs:
   backend:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
       - name: Assemble build/
         run: scripts/assemble.sh
@@ -26,6 +26,6 @@ jobs:
   app:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build app/ in the Sailfish SDK image
         run: CONTAINER=docker scripts/build-app.sh
