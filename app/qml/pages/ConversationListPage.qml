@@ -5,6 +5,7 @@ import Sailfish.Silica 1.0
 
 Page {
     id: page
+    objectName: "chats"   // ContactsPage and ContactPage open chats above this page
 
     ListModel { id: conversations }
 
@@ -34,6 +35,10 @@ Page {
                 conversations.remove(i)
                 break
             }
+        }
+        // Like Desktop (conversation-nav/transformers.ts): a conversation that never had a message isn't listed.
+        if (item.lastUpdate === "") {
+            return
         }
         // ISO timestamps sort as strings.
         var at = 0
@@ -77,10 +82,14 @@ Page {
         model: conversations
 
         PullDownMenu {
-            visible: passwordStore.saved
             MenuItem {
                 text: qsTr("Forget saved password")
+                visible: passwordStore.saved
                 onClicked: passwordStore.forget()
+            }
+            MenuItem {
+                text: qsTr("New chat")
+                onClicked: pageStack.push(Qt.resolvedUrl("ContactsPage.qml"))
             }
         }
 

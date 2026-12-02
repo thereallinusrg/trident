@@ -92,6 +92,7 @@ test('methods that need a ready backend are refused while unlinked', async () =>
         ['messages.sendText', {conversationId: '1', text: 'x'}],
         ['conversations.open', {conversationId: '1'}],
         ['conversations.markRead', {conversationId: '1'}],
+        ['contacts.list', undefined],
         ['media.fetch', {conversationId: '1', messageId: '1', part: 'thumbnail'}],
     ]) {
         assert.equal((await call(method, params)).error?.code, -32000, method);
