@@ -19,7 +19,15 @@ import type {
 import {BackendController} from '~/common/dom/backend/controller';
 import {createEndpointService, ensureEndpoint} from '~/common/dom/utils/endpoint';
 import type {SystemInfo} from '~/common/electron-ipc';
-import {ConnectionState, ImageRenderingType, MessageDirection, ReceiverType} from '~/common/enum';
+import {
+    AcquaintanceLevel,
+    ActivityState,
+    ConnectionState,
+    ImageRenderingType,
+    MessageDirection,
+    ReceiverType,
+    VerificationLevel,
+} from '~/common/enum';
 import type {Logger, LoggerFactory} from '~/common/logging';
 import type {Conversation} from '~/common/model';
 import type {RemoteModelStore} from '~/common/model/utils/model-store';
@@ -36,6 +44,7 @@ import {
     RPC_VERSION,
     type BridgeState,
     type ConnectionStateName,
+    type Contact as ContactDto,
     type Conversation as ConversationDto,
     type FileInfo,
     type LinkingEvent,
@@ -73,6 +82,18 @@ const RECEIVER_TYPE_NAMES = {
     [ReceiverType.DISTRIBUTION_LIST]: 'distribution-list',
     [ReceiverType.GROUP]: 'group',
 } as const;
+
+const VERIFICATION_NAMES: Record<VerificationLevel, ContactDto['verification']> = {
+    [VerificationLevel.UNVERIFIED]: 'unverified',
+    [VerificationLevel.SERVER_VERIFIED]: 'server-verified',
+    [VerificationLevel.FULLY_VERIFIED]: 'fully-verified',
+};
+
+const ACTIVITY_NAMES: Record<ActivityState, ContactDto['activity']> = {
+    [ActivityState.ACTIVE]: 'active',
+    [ActivityState.INACTIVE]: 'inactive',
+    [ActivityState.INVALID]: 'invalid',
+};
 
 const UNLOCK_PARAMS = v.object({password: v.string()});
 const PAGE_PARAMS = v.object({
@@ -241,6 +262,7 @@ export class BridgeSession {
                 this._closeConversation(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'conversations.markRead': async (params) =>
                 await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'contacts.list': async () => await this._listContacts(),
             'messages.page': async (params) => await this._pageMessages(parseParams(PAGE_PARAMS, params)),
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
@@ -561,6 +583,27 @@ export class BridgeSession {
         const conversations = [...(await this._readyBackend().model.conversations.getAll()).get()];
         const dtos = await Promise.all(conversations.map(async (conversation) => await this._conversationDto(conversation)));
         return dtos.sort((a, b) => (b.lastUpdate ?? '').localeCompare(a.lastUpdate ?? ''));
+    }
+
+    /** The contacts Desktop's contact list shows (`receiver-nav/helpers.ts`): added by the user, by name. */
+    private async _listContacts(): Promise<ContactDto[]> {
+        const contacts = [...(await this._readyBackend().model.contacts.getAll()).get()].filter(
+            (contact) => contact.get().view.acquaintanceLevel === AcquaintanceLevel.DIRECT,
+        );
+        const dtos = await Promise.all(
+            contacts.map(async (contact): Promise<ContactDto> => {
+                const {view, controller} = contact.get();
+                return {
+                    identity: view.identity,
+                    name: view.displayName,
+                    ...(view.nickname !== undefined ? {nickname: view.nickname} : {}),
+                    verification: VERIFICATION_NAMES[view.verificationLevel],
+                    activity: ACTIVITY_NAMES[view.activityState],
+                    conversationId: await conversationId(await controller.conversation()),
+                };
+            }),
+        );
+        return dtos.sort((a, b) => a.name.localeCompare(b.name));
     }
 
     private async _pageMessages(params: {conversationId: string; before?: string; limit?: number}): Promise<MessageDto[]> {

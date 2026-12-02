@@ -69,6 +69,18 @@ export interface Conversation {
     readonly lastMessage?: Message;
 }
 
+/** A contact the user added (acquaintance level `direct`), as in Desktop's contact list. */
+export interface Contact {
+    readonly identity: string;
+    readonly name: string;
+    readonly nickname?: string;
+    readonly verification: 'unverified' | 'server-verified' | 'fully-verified';
+    /** `invalid`: the ID was revoked or never existed; messages can't be sent. */
+    readonly activity: 'active' | 'inactive' | 'invalid';
+    /** Every contact has a conversation, even before the first message. */
+    readonly conversationId: string;
+}
+
 /** A QR code: `size` × `size` modules, row by row, `'1'` = dark. */
 export interface Qr {
     readonly size: number;
@@ -91,6 +103,7 @@ export interface Methods {
     readonly 'conversations.open': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.close': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.markRead': {params: {readonly conversationId: string}; result: object};
+    readonly 'contacts.list': {params: undefined; result: readonly Contact[]};
     readonly 'messages.page': {
         params: {readonly conversationId: string; readonly before?: string; readonly limit?: number};
         result: readonly Message[];
