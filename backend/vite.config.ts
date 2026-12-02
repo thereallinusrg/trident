@@ -20,7 +20,13 @@ export default function defineConfig(env: ConfigEnv): UserConfig {
             ...config.build,
             target: 'node22',
             outDir: path.join(HERE, 'dist'),
-            lib: {entry: path.join(HERE, 'src/index.ts'), formats: ['cjs']},
+            lib: {
+                entry: {
+                    index: path.join(HERE, 'src/index.ts'),
+                    'backend-worker': path.join(HERE, 'src/host/backend-worker.ts'),
+                },
+                formats: ['cjs'],
+            },
         },
         resolve: {
             // Upstream's tsconfig-paths plugin only covers its own sources, not ours.
