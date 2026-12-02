@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// JSON-RPC 2.0 over a Unix socket, one JSON object per line (rpc-schema/v0.md).
+// JSON-RPC 2.0 over a Unix socket, one JSON object per line (rpc-schema/v1.md).
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 
 import type {Logger} from '~/common/logging';
 
-import {ErrorCode, type Methods, type Notifications} from '../../rpc-schema/v0';
+import {ErrorCode, type Methods, type Notifications} from '../../rpc-schema/v1';
 
 export class RpcError extends Error {
     public constructor(

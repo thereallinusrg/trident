@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Test client for Trident RPC v0 (rpc-schema/v0.md).
+// Test client for Trident RPC v1 (rpc-schema/v1.md).
 //
 //   node tools/rpc-client.mjs <socket> <method> [params-json]   one call, prints the result
 //   node tools/rpc-client.mjs <socket> --watch                  prints notifications; shows the linking QR code

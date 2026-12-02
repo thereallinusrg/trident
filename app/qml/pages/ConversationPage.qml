@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// One conversation: messages.page, new messages from messages.events, and messages.sendText.
-import QtQuick 2.0
+// One conversation: messages.page, updates from messages.events (conversations.open), and messages.sendText.
+// Image messages show their thumbnail (media.fetch) and open ViewImagePage.
+import QtQuick 2.5 // autoTransform
 import Sailfish.Silica 1.0
 
 Page {
@@ -12,12 +13,21 @@ Page {
     ListModel { id: messages }
 
     function update(message) {
+        var file = message.file || {}
         var item = {
             id: message.id,
+            type: message.type,
             outbound: message.direction === "outbound",
-            text: message.type === "text" ? message.text : "[" + message.type + "]",
+            // Text messages: the text; media: the caption.
+            text: message.text || (message.type === "text" || message.type === "image" ? "" : "[" + message.type + "]"),
             createdAt: message.createdAt,
-            status: message.status || ""
+            status: message.status || "",
+            // ListModel roles must exist with the same type in every item, so files are flattened.
+            fileWidth: file.width || 0,
+            fileHeight: file.height || 0,
+            animated: !!file.animated || file.mediaType === "image/gif",
+            sticker: !!file.sticker,
+            hasThumbnail: !!file.hasThumbnail
         }
         for (var i = messages.count - 1; i >= 0; i--) {
             if (messages.get(i).id === item.id) {
@@ -42,13 +52,26 @@ Page {
         })
     }
 
-    Component.onCompleted: reload()
+    // No callbacks: the page may be gone by the time they'd run.
+    function open() {
+        rpc.call("conversations.open", {conversationId: conversationId})
+        reload()
+    }
+
+    Component.onCompleted: open()
+    Component.onDestruction: rpc.call("conversations.close", {conversationId: conversationId})
 
     Connections {
         target: rpc
         onNotification: {
             if (method === "messages.events" && params.message.conversationId === page.conversationId) {
                 page.update(params.message)
+            }
+        }
+        // A restarted backend knows nothing about this page.
+        onConnectedChanged: {
+            if (rpc.connected) {
+                page.open()
             }
         }
     }
@@ -67,16 +90,33 @@ Page {
         header: PageHeader { title: page.name }
 
         delegate: ListItem {
+            id: item
+
+            readonly property bool isImage: model.type === "image"
+
             contentHeight: bubble.height + Theme.paddingMedium
+            onClicked: {
+                if (isImage) {
+                    pageStack.push(Qt.resolvedUrl("ViewImagePage.qml"),
+                                   {conversationId: page.conversationId, messageId: model.id, animated: model.animated})
+                }
+            }
 
             Column {
                 id: bubble
                 x: model.outbound ? parent.width - width - Theme.horizontalPageMargin : Theme.horizontalPageMargin
-                width: Math.min(body.implicitWidth, page.width * 0.75)
+                width: item.isImage ? imageLoader.width : Math.min(body.implicitWidth, page.width * 0.75)
+
+                Loader {
+                    id: imageLoader
+                    active: item.isImage
+                    sourceComponent: thumbnail
+                }
 
                 Label {
                     id: body
                     width: parent.width
+                    visible: text !== ""
                     wrapMode: Text.Wrap
                     horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
                     color: model.outbound ? Theme.highlightColor : Theme.primaryColor
@@ -89,6 +129,61 @@ Page {
                     color: Theme.secondaryColor
                     text: Format.formatDate(new Date(model.createdAt), Formatter.TimeValue)
                           + (model.status ? " · " + model.status : "")
+                }
+            }
+
+            Component {
+                id: thumbnail
+
+                Item {
+                    // Sized from the message's dimensions so the list doesn't jump when the thumbnail arrives.
+                    readonly property real maxWidth: page.width * (model.sticker ? 0.4 : 0.65)
+                    readonly property real ratio: model.fileWidth > 0 && model.fileHeight > 0
+                                                  ? model.fileHeight / model.fileWidth : 0.75
+                    readonly property string path: model.hasThumbnail && media.revision >= 0
+                                                   ? media.path(page.conversationId, model.id, "thumbnail") : ""
+
+                    width: Math.min(maxWidth, page.height * 0.5 / ratio)
+                    height: width * ratio
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: image.status !== Image.Ready && !model.sticker
+                        color: Theme.highlightBackgroundColor
+                        opacity: Theme.opacityFaint
+                    }
+                    Image {
+                        id: image
+                        anchors.fill: parent
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        autoTransform: true
+                        sourceSize.width: width
+                        source: parent.path !== "" ? "file://" + parent.path : ""
+                    }
+                    Image {
+                        anchors.centerIn: parent
+                        visible: image.status !== Image.Ready && !busy.running
+                        source: "image://theme/icon-m-image"
+                    }
+                    BusyIndicator {
+                        id: busy
+                        anchors.centerIn: parent
+                        size: BusyIndicatorSize.Small
+                        running: model.hasThumbnail && parent.path === ""
+                                 && !(media.revision >= 0 && media.failed(page.conversationId, model.id, "thumbnail"))
+                    }
+                    Label {
+                        anchors {
+                            right: parent.right
+                            bottom: parent.bottom
+                            margins: Theme.paddingSmall
+                        }
+                        visible: model.animated
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        font.bold: true
+                        text: "GIF"
+                    }
                 }
             }
         }

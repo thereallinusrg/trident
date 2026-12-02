@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Silica frontend. It starts trident-backend and talks to it over its Unix socket (backend/rpc-schema/v0.md).
+// The Silica frontend. It starts trident-backend and talks to it over its Unix socket (backend/rpc-schema/v1.md).
 #include <QDir>
 #include <QGuiApplication>
 #include <QQmlContext>
@@ -10,6 +10,7 @@
 #include <sailfishapp.h>
 
 #include "backendprocess.h"
+#include "mediafetcher.h"
 #include "passwordstore.h"
 #include "rpcclient.h"
 
@@ -27,19 +28,24 @@ int main(int argc, char *argv[])
     if (socketPath.isEmpty()) {
         const QString profileDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
         socketPath = QDir(profileDir).filePath(QStringLiteral("trident.sock"));
-        backend.reset(new BackendProcess(SailfishApp::pathTo(QString()).toLocalFile(), profileDir, socketPath));
+        // ~/.cache/ch.linusrg/trident: Sailjail whitelists it; decrypted media goes there (rpc-schema/v1.md).
+        const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        backend.reset(new BackendProcess(SailfishApp::pathTo(QString()).toLocalFile(), profileDir, socketPath,
+                                         cacheDir));
         backend->start();
     }
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     RpcClient rpc(socketPath, view->engine());
     PasswordStore passwordStore;
+    MediaFetcher media(&rpc);
     view->rootContext()->setContextProperty(QStringLiteral("rpc"), &rpc);
     view->rootContext()->setContextProperty(QStringLiteral("passwordStore"), &passwordStore);
+    view->rootContext()->setContextProperty(QStringLiteral("media"), &media);
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
     rpc.start();
     const int result = app->exec();
-    view.reset(); // before `rpc` and `passwordStore`, which its QML still refers to
+    view.reset(); // before `rpc`, `passwordStore` and `media`, which its QML still refers to
     return result;
 }

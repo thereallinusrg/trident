@@ -12,14 +12,14 @@ const int StopTimeout = 5000;
 } // namespace
 
 BackendProcess::BackendProcess(const QString &shareDir, const QString &profileDir, const QString &socketPath,
-                               QObject *parent)
+                               const QString &cacheDir, QObject *parent)
     : QObject(parent)
     , m_stopping(false)
 {
     const QDir share(shareDir);
     m_process.setProgram(share.filePath(QStringLiteral("node/bin/node")));
     m_process.setArguments(QStringList() << share.filePath(QStringLiteral("backend/index.cjs")) << profileDir
-                                         << socketPath);
+                                         << socketPath << cacheDir);
     // Backend logs go wherever the app's go.
     m_process.setProcessChannelMode(QProcess::ForwardedChannels);
     m_restartTimer.setSingleShot(true);

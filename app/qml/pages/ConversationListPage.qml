@@ -12,7 +12,9 @@ Page {
         if (!message) {
             return ""
         }
-        var text = message.type === "text" ? message.text : "[" + message.type + "]"
+        var text = message.type === "text" ? message.text
+                 : message.type === "image" ? qsTr("Image") + (message.text ? ": " + message.text : "")
+                 : "[" + message.type + "]"
         return message.direction === "outbound" ? qsTr("You: %1").arg(text) : text
     }
 

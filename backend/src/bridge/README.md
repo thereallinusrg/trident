@@ -3,7 +3,8 @@
 Spawns the backend worker, constructs upstream's `BackendController`, runs the unlock and linking flows and
 serves the versioned JSON-RPC API defined in `../../rpc-schema/` (docs/PLAN.md §4 tasks 6–7).
 
-- `session.ts`: worker + `BackendController` lifecycle, state machine and the RPC v0 methods.
+- `session.ts`: worker + `BackendController` lifecycle, state machine and the RPC v1 methods.
+- `media-cache.ts`: decrypted media for `media.fetch`, emptied on start and exit, LRU-capped.
 - `rpc-server.ts`: JSON-RPC 2.0 over a Unix socket, one JSON object per line.
 - `stub-services.ts`: logged no-op app-side services (see `../host/README.md`, shim 5).
 
