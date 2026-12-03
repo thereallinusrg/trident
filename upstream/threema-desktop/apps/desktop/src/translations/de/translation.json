@@ -12,10 +12,6 @@
     "label--attach-file": "Datei anhängen",
     "label--create-poll": "Umfrage erstellen"
   },
-  "conference-call": {
-    "action--copy-invite": "Konferenzlink kopieren",
-    "action--invite": "Personen einladen"
-  },
   "contacts": {
     "action--add-contact": "Neuer Kontakt",
     "action--add-contact-from-work-directory": "Kontakt aus dem Unternehmensverzeichnis hinzufügen",
@@ -66,6 +62,7 @@
   "dialog--auto-app-update-failed": {
     "action--confirm": "Nochmals probieren",
     "action--dismiss": "Später probieren",
+    "prose--description-manual-download": "Wenn das automatische Update fehlschlägt, laden Sie das Update bitte manuell herunter und installieren Sie es:",
     "prose--info": "Download fehlgeschlagen!"
   },
   "dialog--auto-app-update-prompt": {
@@ -123,7 +120,9 @@
     "action--save": "Speichern",
     "action--send": "Senden",
     "label--locked-due-to-system-suspend": "Inaktivität des Systems erkannt",
-    "prose--locked-due-to-system-suspend": "{fullAppName} wurde gesperrt um Ihre Daten zu schützen während Ihr System inaktiv war."
+    "markup--safe-storage-secret-portal-missing": "Ihr Passwort kann nicht sicher gespeichert werden. Bitte stellen Sie sicher, dass ein System-Schlüsselbund (z. B. GNOME Keyring oder KWallet) installiert, entsperrt und als Standard gesetzt ist. Starten Sie anschliessend {shortAppName} neu. <slot_1>Mehr erfahren</slot_1>",
+    "prose--locked-due-to-system-suspend": "{fullAppName} wurde gesperrt um Ihre Daten zu schützen während Ihr System inaktiv war.",
+    "prose--safe-storage-secret-portal-backend-failed": "Ihr Passwort kann nicht sicher gespeichert werden, da Ihr System-Schlüsselbund keinen Schlüssel bereitgestellt hat. Stellen Sie sicher, dass Ihr Schlüsselbund entsperrt und als Standard gesetzt ist, und starten Sie {shortAppName} neu."
   },
   "dialog--compose-media-message": {
     "error--failed-to-send": "Senden der Dateien fehlgeschlagen",
@@ -385,11 +384,9 @@
     "error--password-length": "Bitte geben Sie mindestens {n, plural, =1 {1 Zeichen} other {# Zeichen}} ein",
     "label--password": "Passwort",
     "label--repeat-password": "Passwort wiederholen",
-    "label--save-password": "Verschlüsselt auf diesem Gerät speichern",
+    "label--save-password": "Passwort speichern und automatisch anmelden",
     "label--title": "Passwort festlegen",
-    "prose---save-password-hint-false": "Sie müssen beim Starten der Desktop-App jedes mal Ihr Passwort eingeben.",
-    "prose--intro": "Das Passwort schützt Ihre Nachrichten, {shortAppName}-ID und weitere Daten auf diesem Computer. Es wird jedes Mal abgefragt, wenn Sie {shortAppName} für Desktop öffnen.",
-    "prose--save-password--hint-true": "Sie werden automatisch angemeldet, wenn Sie die Desktop-App öffnen.",
+    "prose--intro": "Das Passwort schützt Ihre Nachrichten, {shortAppName}-ID und weitere Daten auf diesem Computer.",
     "prose--save-password-tooltip": "Ihr Passwort wird mithilfe Ihres System-Schlüsselbunds abgelegt.",
     "prose--save-password-tooltip-unavailable": "{shortAppName} für Desktop konnte keinen System-Schlüsselbund auf Ihrem Gerät finden."
   },
@@ -538,6 +535,12 @@
     "prose--level-server-verified-work": "Diese Vertrauensstufe ist nur in {fullAppName} verfügbar und zeigt an, dass es sich um einen internen Firmenkontakt handelt.",
     "prose--level-unverified": "ID und öffentlicher Schlüssel wurden vom Server geholt, weil zum ersten Mal von diesem Kontakt eine Nachricht eingetroffen ist (oder der Kontakt manuell hinzugefügt wurde). Da kein passender Kontakt im Adressbuch gefunden wurde (mit Handynummer oder E-Mail-Adresse), kann man sich nicht sicher sein, ob die Person wirklich die ist, die sie in ihren Nachrichten vorgibt zu sein."
   },
+  "dialog--windows-10-migration": {
+    "label--title": "Veraltetes Betriebssystem",
+    "prose--description": "Sie verwenden Windows 10, das mittlerweile veraltet ist. Wenn möglich, aktualisieren Sie bitte auf Windows 11. Sollte ein Upgrade nicht möglich sein, befolgen Sie bitte nachstehende Anleitung, um zu gewährleisten, dass diese App vorerst weitere Updates erhält:",
+    "prose--faq-link": "https://threema.com/de/faq/desktop-installation-windows",
+    "prose--faq-link-text": "Threema für Desktop unter Windows 10 verwenden"
+  },
   "emoji-picker": {
     "error--emoji-picker-preferences": "Die gespeicherten Einstellungen des Emoji-Pickers konnten nicht geladen werden",
     "label--most-used": "Meist verwendet"
@@ -591,6 +594,12 @@
     "prose--leave": "Wenn Sie die Gruppe verlassen, können Sie nicht mehr an der Konversation teilnehmen."
   },
   "messaging": {
+    "action--call-collapse-panel": "Anruf verkleinern",
+    "action--call-expand-panel": "Anruf vergrössern",
+    "action--call-leave": "Anruf verlassen",
+    "action--call-toggle-camera": "Kamera",
+    "action--call-toggle-microphone": "Mikrofon",
+    "action--call-toggle-screen-sharing": "Bildschirm teilen",
     "action--conversation-option-archive": "Archivieren",
     "action--conversation-option-delete": "Löschen",
     "action--conversation-option-pin": "Anpinnen",
@@ -626,7 +635,9 @@
     "error--call-group-calls-disabled": "Gruppenanrufe sind deaktiviert",
     "error--call-group-full": "Maximum erreicht: Diesem Gruppenanruf können keine weiteren Teilnehmer beitreten",
     "error--call-group-left-kicked-or-removed": "Gruppenanruf wurde beendet, weil Sie die Gruppe verlassen haben",
+    "error--call-microphone-unavailable": "Mikrofon konnte nicht eingeschaltet werden",
     "error--call-not-running": "Anruf wurde bereits beendet",
+    "error--call-screen-sharing-unavailable": "Bildschirm konnte nicht geteilt werden",
     "error--call-unexpected-error": "Anruf wurde aufgrund eines unerwarteten Fehlers beendet",
     "error--chunking-failed": "Senden der Nachricht fehlgeschlagen",
     "error--contact-blocked": "Sie können keine Nachricht an diesen Kontakt senden, weil er blockiert wurde.",
@@ -665,21 +676,26 @@
     "hint--drop-files-to-send": "Dateien zum Senden hier ablegen",
     "hint--media-thumbnail": "Medien-Vorschau",
     "label--call-connecting": "Wird verbunden…",
+    "label--call-default-device": "Standard",
     "label--call-join-long": "Anruf beitreten",
     "label--call-join-short": "Beitreten",
     "label--call-participant-count": "{n, plural, =0 {Keine Teilnehmer} =1 {1 Teilnehmer} other {# Teilnehmer}}",
+    "label--call-participant-muted": "Mikrofon ist stummgeschaltet",
     "label--call-screen-sharing-picker-title": "Wählen Sie, was Sie teilen möchten",
     "label--call-screen-sharing-picker-title-screens": "Gesamter Bildschirm",
     "label--call-screen-sharing-picker-title-windows": "Anwendungsfenster",
     "label--call-screen-sharing-stop": "Bildschirmfreigabe beenden",
+    "label--call-select-audio-device": "Audiogerät auswählen",
     "label--call-select-audio-input": "Mikrofon",
     "label--call-select-audio-output": "Lautsprecher",
+    "label--call-select-camera": "Kamera auswählen",
     "label--call-start-long": "Anruf starten",
+    "label--call-unnamed-device": "Gerät {n}",
     "label--call-video-collapse": "Verkleinern",
     "label--call-video-expand": "Vergrössern",
     "label--call-video-fullscreen": "Vollbild",
+    "label--call-video-of-participant": "Video von {name}",
     "label--call-video-pip": "Bild im Bild",
-    "label--call-video-pip-indicator": "Bild-im-Bild-Modus ist aktiv",
     "label--compose-area": "Neue Nachricht...",
     "label--default-audio-message-preview": "Sprachnachricht",
     "label--default-file-message-preview": "Datei",
@@ -769,6 +785,7 @@
     "label--threema-work-username": "{fullAppName}-Benutzername",
     "label--title": "Einstellungen",
     "label--typing-indicator": "Melden, wenn ich tippe",
+    "prose--call-settings": "{shortAppName} Anrufe, Videoanrufe, Gruppenanrufe",
     "prose--do-not-disturb-mentioned-off": "Sie werden keine Benachrichtigungen erhalten",
     "prose--do-not-disturb-mentioned-on": "Sie werden nur Benachrichtigungen erhalten, falls Sie erwähnt werden"
   },

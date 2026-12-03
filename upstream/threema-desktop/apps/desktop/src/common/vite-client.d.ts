@@ -323,6 +323,8 @@ interface ImportMetaEnv extends ViteDefaultImportMetaEnv, BuildConfig {
         readonly forgotPassword: {full: string} | 'hidden';
         /** URL to the "reset profile" FAQ page */
         readonly resetProfile: {full: string} | 'hidden';
+        /** URL to the "Secret portal on Linux" FAQ page */
+        readonly secretPortal: {full: string} | 'hidden';
         /** URL that is fixed in the oppf dialog */
         readonly presetOppfUrl: {full: string} | undefined;
         /** URL of the Threema support */
@@ -353,6 +355,9 @@ interface ImportMetaEnv extends ViteDefaultImportMetaEnv, BuildConfig {
 
     // Trusted OnPrem config public signature keys
     readonly ONPREM_CONFIG_TRUSTED_PUBLIC_KEYS: readonly string[];
+
+    // Pre-shared server key for white-labeled onprem builds
+    readonly ONPREM_APP_IDENTIFIER: readonly string | undefined;
 
     // Public-key pins (HPKP)
     readonly TLS_CERTIFICATE_PINS:

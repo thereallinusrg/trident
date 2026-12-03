@@ -4,11 +4,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {env} from 'node:process';
 
+import {TweetNaClBackend} from '@threema/crypto/tweetnacl';
 import {byteView} from '@threema/ts-utils/byte/byte-view';
 import {hexToBytes} from '@threema/ts-utils/byte/hex-to-bytes';
 import {expect} from 'chai';
 
-import {TweetNaClBackend} from '~/common/crypto/tweetnacl';
 import {
     byteToFileId,
     ensureFileId,
@@ -199,6 +199,9 @@ export function run(): void {
             });
 
             this.afterEach(function () {
+                // Some tests lock the storage directory. Unlock it again, otherwise it cannot be
+                // cleaned up (since Node.js 23.0.0).
+                fs.chmodSync(storageDirPath, 0o700);
                 fs.rmSync(appPath, {recursive: true});
             });
 
