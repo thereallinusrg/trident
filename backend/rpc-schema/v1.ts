@@ -174,6 +174,10 @@ export interface Conversation {
     /** Groups: members, the user included while still a member. */
     readonly memberCount?: number;
     readonly avatar: Avatar;
+    /** Pinned chats go first; archived ones are listed apart (Desktop: last). */
+    readonly visibility: 'show' | 'pinned' | 'archived';
+    /** A private chat: don't show its messages in the list, the cover or notifications. */
+    readonly private: boolean;
     readonly unreadCount: number;
     readonly lastUpdate?: string;
     readonly lastMessage?: Message;
@@ -233,6 +237,10 @@ export interface Methods {
     readonly 'conversations.open': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.close': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.markRead': {params: {readonly conversationId: string}; result: object};
+    readonly 'conversations.setVisibility': {
+        params: {readonly conversationId: string; readonly visibility: Conversation['visibility']};
+        result: object;
+    };
     readonly 'conversations.forwardTargets': {params: undefined; result: readonly ForwardTarget[]};
     readonly 'contacts.list': {params: undefined; result: readonly Contact[]};
     readonly 'contacts.add': {

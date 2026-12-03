@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Like Whisperfish's cover: the unread count, then the latest chats (name, last message), fading out at the bottom.
+// Like Whisperfish's cover: the unread count, then the latest chats (name, last message; never a private chat's),
+// fading out at the bottom.
 // Before the account is ready, or while offline, the state instead.
 import QtQuick 2.0
 import Sailfish.Silica 1.0
@@ -40,7 +41,8 @@ CoverBackground {
         for (var id in all) {
             var c = all[id]
             total += c.unreadCount
-            if (c.lastUpdate) {
+            // Like the chat list: not archived chats.
+            if (c.lastUpdate && c.visibility !== "archived") {
                 list.push(c)
             }
         }
@@ -49,7 +51,7 @@ CoverBackground {
         chats.clear()
         for (var i = 0; i < Math.min(list.length, 4); i++) {
             chats.append({name: list[i].name || list[i].identity || "", unreadCount: list[i].unreadCount,
-                          preview: preview(list[i].lastMessage)})
+                          preview: list[i].private ? qsTr("Private") : preview(list[i].lastMessage)})
         }
     }
 

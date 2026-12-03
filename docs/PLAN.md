@@ -328,6 +328,10 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     and turns its spans into StyledText (`text-html.ts`, unit-tested) as `Message.html`; `bigEmoji` for 1–3 emoji.
     Ticks ◷ ✓ ✓✓ for the status. Still raw: mentions in quotes, previews and the cover.
 40. **Chat list**: pin and archive (task 32), date sections, search, draft marker.
+    Done: `Conversation.visibility`/`private`, `conversations.setVisibility` (Desktop's Pin / Archive, synced);
+    pinned first, then newest (conversationCompareFn); archived chats in a second view of the page; "Draft:" first
+    and "Private" instead of a private chat's message (Desktop's preview rules), also on the cover. Empty and delete
+    (rest of task 32) still open.
 41. **Image gallery**: swipe between a chat's images, pinch zoom.
 42. **Settings and About** (task 33), then `qsTrId` for translations.
 

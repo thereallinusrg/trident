@@ -29,6 +29,8 @@ import {
     AcquaintanceLevel,
     ActivityState,
     ConnectionState,
+    ConversationCategory,
+    ConversationVisibility,
     GroupUserState,
     ImageRenderingType,
     MessageDirection,
@@ -207,6 +209,15 @@ const REACT_PARAMS = v.object({
     withdraw: v.boolean().optional(),
 });
 const CONVERSATION_PARAMS = v.object({conversationId: v.string()});
+const VISIBILITY_NAMES: Record<ConversationVisibility, ConversationDto['visibility']> = {
+    [ConversationVisibility.SHOW]: 'show',
+    [ConversationVisibility.PINNED]: 'pinned',
+    [ConversationVisibility.ARCHIVED]: 'archived',
+};
+const VISIBILITY_PARAMS = v.object({
+    conversationId: v.string(),
+    visibility: v.union(v.literal('show'), v.literal('pinned'), v.literal('archived')),
+});
 const MEDIA_PARAMS = v.object({
     conversationId: v.string(),
     messageId: v.string(),
@@ -478,6 +489,8 @@ export class BridgeSession {
                 this._closeConversation(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'conversations.markRead': async (params) =>
                 await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'conversations.setVisibility': async (params) =>
+                await this._setVisibility(parseParams(VISIBILITY_PARAMS, params)),
             'conversations.forwardTargets': async () => await this._forwardTargets(),
             'contacts.list': async () => await this._listContacts(),
             'contacts.add': async (params) => await this._addContact(parseParams(ADD_CONTACT_PARAMS, params)),
@@ -811,6 +824,9 @@ export class BridgeSession {
                   }
                 : {}),
             avatar: await this._avatar(receiverStore),
+            visibility: VISIBILITY_NAMES[view.visibility],
+            // Desktop: a private chat's preview reads "Private" (conversation-preview-list/helpers.ts).
+            private: view.category === ConversationCategory.PROTECTED,
             unreadCount: view.unreadMessageCount,
             ...(view.lastUpdate !== undefined ? {lastUpdate: view.lastUpdate.toISOString()} : {}),
             ...(lastMessage !== undefined ? {lastMessage: await this._messageDto(lastMessage, id, conversation)} : {}),
@@ -1303,6 +1319,23 @@ export class BridgeSession {
             ...(quotedMessageId !== undefined ? {quotedMessageId} : {}),
         });
         return {messageId: String(id)};
+    }
+
+    /** Desktop's Pin / Archive (conversation-nav/helpers.ts); synced to the other devices. An archived chat comes
+     *  back by itself with the next message (upstream's `_ensureConversationIsUnarchived`). */
+    private async _setVisibility(params: {
+        conversationId: string;
+        visibility: 'show' | 'pinned' | 'archived';
+    }): Promise<object> {
+        const conversation = await this._getConversation(params.conversationId);
+        const visibilities: Record<typeof params.visibility, ConversationVisibility> = {
+            show: ConversationVisibility.SHOW,
+            pinned: ConversationVisibility.PINNED,
+            archived: ConversationVisibility.ARCHIVED,
+        };
+        const visibility = visibilities[params.visibility];
+        await conversation.get().controller.updateVisibility.fromLocal(visibility);
+        return {};
     }
 
     /**
