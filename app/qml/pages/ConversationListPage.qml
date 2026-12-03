@@ -170,14 +170,9 @@ Page {
 
         PullDownMenu {
             MenuItem {
-                text: qsTr("Forget saved password")
-                visible: passwordStore.saved && !page.showArchived
-                onClicked: passwordStore.forget()
-            }
-            MenuItem {
-                text: qsTr("Linked account")
+                text: qsTr("Settings")
                 visible: !page.showArchived
-                onClicked: pageStack.push(Qt.resolvedUrl("AccountPage.qml"))
+                onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
             MenuItem {
                 text: page.showArchived ? qsTr("Back to chats") : qsTr("Archived chats (%1)").arg(page.archivedCount())

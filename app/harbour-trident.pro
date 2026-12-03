@@ -5,6 +5,10 @@ TARGET = harbour-trident
 CONFIG += sailfishapp
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 QT += network dbus
+
+# The RPM passes its version (packaging/rpm/harbour-trident.spec); About shows it.
+isEmpty(VERSION): VERSION = 0.0.0
+DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 PKGCONFIG += sailfishsecrets
 
 SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/mediapreparer.cpp src/notificationactions.cpp src/passwordstore.cpp \
@@ -35,7 +39,9 @@ DISTFILES += \
     qml/pages/ViewVideoPage.qml \
     qml/pages/ReactionPage.qml \
     qml/pages/ForwardDialog.qml \
-    qml/pages/MessageDetailsPage.qml
+    qml/pages/MessageDetailsPage.qml \
+    qml/pages/SettingsPage.qml \
+    qml/pages/AboutPage.qml
 
 # Lipstick notification categories: sound, LED and banner for messages; the quiet one for muted-sound chats.
 notificationcategories.files = notificationcategories/harbour-trident-message.conf \

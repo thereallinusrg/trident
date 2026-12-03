@@ -23,6 +23,7 @@ int main(int argc, char *argv[])
     // backend uses it as its profile dir. OrganizationName is a reverse domain name (sailjail-permissions).
     app->setOrganizationName(QStringLiteral("ch.linusrg"));
     app->setApplicationName(QStringLiteral("trident"));
+    app->setApplicationVersion(QStringLiteral(APP_VERSION));
 
     // TRIDENT_SOCKET: connect to a backend started elsewhere instead of starting one (development).
     QString socketPath = QString::fromLocal8Bit(qgetenv("TRIDENT_SOCKET")); // Qt 5.6: no qEnvironmentVariable

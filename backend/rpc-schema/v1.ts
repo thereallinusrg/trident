@@ -209,6 +209,14 @@ export type AddContactResult =
     | {readonly status: 'added' | 'already-added'; readonly contact: Contact}
     | {readonly status: 'own-id' | 'invalid'};
 
+/** This device's settings (`settings.get`). Desktop's media settings; local to this device. */
+export interface Settings {
+    /** Download received files automatically: never, if smaller than `restrictedLimitMb`, or always. Thumbnails always
+     *  come. */
+    readonly autoDownload: 'off' | 'restricted' | 'always';
+    readonly restrictedLimitMb: number;
+}
+
 export interface Profile {
     readonly identity: string;
     /** The name the phone shows for this linked device. */
@@ -248,6 +256,8 @@ export interface Methods {
         result: AddContactResult;
     };
     readonly 'profile.get': {params: undefined; result: Profile};
+    readonly 'settings.get': {params: undefined; result: Settings};
+    readonly 'settings.update': {params: {readonly autoDownload?: Settings['autoDownload']}; result: Settings};
     readonly 'device.rename': {params: {readonly name: string}; result: object};
     readonly 'device.unlink': {params: undefined; result: object};
     readonly 'messages.page': {

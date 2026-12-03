@@ -335,6 +335,11 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
 41. **Image gallery**: swipe between a chat's images, pinch zoom. Done: SlideshowView over the loaded image messages,
     PinchZoomImage per slide (no swiping while zoomed), "n / m"; only the slides next to the current one fetch.
 42. **Settings and About** (task 33), then `qsTrId` for translations.
+    Done: Settings page (Desktop's auto-download: never / below 10 MB / always via `settings.get`/`update`; the saved
+    password; Linked account and About in its pull-down), About page (version from the RPM, AGPL text and source link,
+    Whisperfish credits; no messenger name). Still open from task 33: change password. Translations: `qsTr` already
+    works with lupdate; `sailfishapp_i18n` writes `.ts` files into the source tree, which the read-only CI mount
+    refuses, so the translations step needs its own decision.
 
 ---
 

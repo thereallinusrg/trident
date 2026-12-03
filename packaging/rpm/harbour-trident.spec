@@ -31,7 +31,7 @@ backend, which runs the AGPL-licensed upstream backend under a bundled Node.
 # Sources are used in place.
 
 %build
-%qmake5 %{trident_src}/app/harbour-trident.pro
+%qmake5 %{trident_src}/app/harbour-trident.pro VERSION=%{version}
 %make_build
 
 %install

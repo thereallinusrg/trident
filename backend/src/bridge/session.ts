@@ -78,6 +78,7 @@ import {
     type Profile,
     type Qr,
     type Quote,
+    type Settings,
     type State,
 } from '../../rpc-schema/v1';
 import {WorkerEndpoint} from '../host/worker-endpoint';
@@ -209,6 +210,11 @@ const REACT_PARAMS = v.object({
     withdraw: v.boolean().optional(),
 });
 const CONVERSATION_PARAMS = v.object({conversationId: v.string()});
+const SETTINGS_PARAMS = v.object({
+    autoDownload: v.union(v.literal('off'), v.literal('restricted'), v.literal('always')).optional(),
+});
+// mirrors ud/common/settings/media.ts (RESTRICTED_DOWNLOAD_SIZE_IN_MB)
+const RESTRICTED_DOWNLOAD_SIZE_IN_MB = 10;
 const VISIBILITY_NAMES: Record<ConversationVisibility, ConversationDto['visibility']> = {
     [ConversationVisibility.SHOW]: 'show',
     [ConversationVisibility.PINNED]: 'pinned',
@@ -489,6 +495,8 @@ export class BridgeSession {
                 this._closeConversation(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'conversations.markRead': async (params) =>
                 await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'settings.get': async () => await this._getSettings(),
+            'settings.update': async (params) => await this._updateSettings(parseParams(SETTINGS_PARAMS, params)),
             'conversations.setVisibility': async (params) =>
                 await this._setVisibility(parseParams(VISIBILITY_PARAMS, params)),
             'conversations.forwardTargets': async () => await this._forwardTargets(),
@@ -1319,6 +1327,30 @@ export class BridgeSession {
             ...(quotedMessageId !== undefined ? {quotedMessageId} : {}),
         });
         return {messageId: String(id)};
+    }
+
+    /** Desktop's media settings (settings/internal/media-settings/helpers.ts): auto-download never, below 10 MB, or
+     *  always. Local to this device, like Desktop's. */
+    private async _getSettings(): Promise<Settings> {
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const {autoDownload} = (await this._readyBackend().model.user.mediaSettings).get().view;
+        return {
+            autoDownload: !autoDownload.on ? 'off' : autoDownload.limitInMb === 0 ? 'always' : 'restricted',
+            restrictedLimitMb: RESTRICTED_DOWNLOAD_SIZE_IN_MB,
+        };
+    }
+
+    private async _updateSettings(params: {autoDownload?: Settings['autoDownload']}): Promise<Settings> {
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const store = await this._readyBackend().model.user.mediaSettings;
+        if (params.autoDownload !== undefined) {
+            const autoDownload =
+                params.autoDownload === 'off'
+                    ? {on: false as const}
+                    : {on: true as const, limitInMb: params.autoDownload === 'always' ? 0 : RESTRICTED_DOWNLOAD_SIZE_IN_MB};
+            await store.get().controller.update({autoDownload});
+        }
+        return await this._getSettings();
     }
 
     /** Desktop's Pin / Archive (conversation-nav/helpers.ts); synced to the other devices. An archived chat comes
