@@ -263,8 +263,9 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     both directions.
 35. **Forward** (pulled forward from "Later", 2026-12-02): `messages.forward {conversationId, messageId,
     toConversationIds}` over the receiver list's `forwardMessage`, and a conversation picker page. Desktop's rule:
-    not polls, not deleted, files only once synced. *Accept:* ⏸ a text and a photo forwarded from the Jolla arrive in
-    another chat on the phone.
+    not polls, not deleted, files only once synced. Implemented as `conversations.forwardTargets` (Desktop's list:
+    own contacts not blocked or invalid, groups not left) and `messages.forward`, a multi-select `ForwardDialog`.
+    *Accept:* ⏸ a text and a photo forwarded from the Jolla arrive in another chat on the phone.
 22. **Edit and delete** (remorse, 6-hour rule). *Accept:* ⏸ edit and delete-for-everyone reach the phone; the
     6-hour rule is unit-tested with a mocked clock.
 23. **Message details page.** *Accept:* timestamps, edit history, reactions with names.

@@ -154,6 +154,7 @@ Page {
             reactionsJson: JSON.stringify(groupReactions(message.reactions || [])),
             canReact: can.react || "none",
             canQuote: !!can.quote,
+            canForward: !!can.forward,
             edited: !!message.editedAt,
             hasQuote: !!quote,
             quoteId: quote && quote !== "not-found" ? quote.id : "",
@@ -242,7 +243,8 @@ Page {
 
             contentHeight: bubble.height + Theme.paddingMedium
             readonly property bool canSave: model.type === "file" || isVisual || model.type === "audio"
-            menu: model.type !== "deleted" && (model.canReact !== "none" || model.canQuote || model.text !== "" || canSave)
+            menu: model.type !== "deleted"
+                  && (model.canReact !== "none" || model.canQuote || model.canForward || model.text !== "" || canSave)
                   ? messageMenu : null
             onClicked: {
                 if (model.type === "image") {
@@ -306,6 +308,12 @@ Page {
                         onClicked: page.startQuote(model.id, model.senderName,
                                                    page.previewText(model.type, model.hasLocation ? model.locationLabel
                                                                                                   : model.text))
+                    }
+                    MenuItem {
+                        visible: model.canForward
+                        text: qsTr("Forward")
+                        onClicked: pageStack.push(Qt.resolvedUrl("ForwardDialog.qml"),
+                                                  {conversationId: page.conversationId, messageId: model.id})
                     }
                     MenuItem {
                         visible: model.text !== ""

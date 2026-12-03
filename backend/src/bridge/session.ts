@@ -24,6 +24,7 @@ import {
     AcquaintanceLevel,
     ActivityState,
     ConnectionState,
+    GroupUserState,
     ImageRenderingType,
     MessageDirection,
     ReceiverType,
@@ -56,6 +57,7 @@ import {
     type Contact as ContactDto,
     type Conversation as ConversationDto,
     type FileInfo,
+    type ForwardTarget,
     type LinkingEvent,
     type Location,
     type MediaPart,
@@ -70,7 +72,15 @@ import {
 import {WorkerEndpoint} from '../host/worker-endpoint';
 
 import type {CachedMedia, MediaCache} from './media-cache';
-import {canQuote, reactionAction, reactMode, type ReceiverState} from './message-rules';
+import {
+    canForward,
+    canQuote,
+    type ForwardReceiver,
+    isForwardTarget,
+    reactionAction,
+    reactMode,
+    type ReceiverState,
+} from './message-rules';
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createStubServices} from './stub-services';
 
@@ -139,6 +149,11 @@ const SEND_TEXT_PARAMS = v.object({
     conversationId: v.string(),
     text: v.string(),
     quotedMessageId: v.string().optional(),
+});
+const FORWARD_PARAMS = v.object({
+    conversationId: v.string(),
+    messageId: v.string(),
+    toConversationIds: v.array(v.string()),
 });
 const REACT_PARAMS = v.object({
     conversationId: v.string(),
@@ -248,11 +263,14 @@ function conversationContext(
 function messageActions(
     context: ConversationContext,
     direction: 'inbound' | 'outbound',
-    deleted: boolean,
+    type: string,
+    fileState: FileInfo['state'] | undefined,
 ): MessageActions {
+    const deleted = type === 'deleted';
     return {
         react: reactMode(context.receiver, direction, context.emojiReactions, deleted),
         quote: canQuote(context.receiver, deleted),
+        forward: canForward(type, fileState),
     };
 }
 
@@ -375,6 +393,7 @@ export class BridgeSession {
                 this._closeConversation(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'conversations.markRead': async (params) =>
                 await this._markRead(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'conversations.forwardTargets': async () => await this._forwardTargets(),
             'contacts.list': async () => await this._listContacts(),
             'contacts.add': async (params) => await this._addContact(parseParams(ADD_CONTACT_PARAMS, params)),
             'profile.get': async () => await this._getProfile(),
@@ -384,6 +403,7 @@ export class BridgeSession {
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
             'messages.react': async (params) => await this._react(parseParams(REACT_PARAMS, params)),
+            'messages.forward': async (params) => await this._forward(parseParams(FORWARD_PARAMS, params)),
             'media.fetch': async (params) => await this._fetchMedia(parseParams(MEDIA_PARAMS, params)),
         };
     }
@@ -697,6 +717,7 @@ export class BridgeSession {
                         : 'pending';
             directional = {direction: 'outbound', status};
         }
+        const file = FILE_MESSAGE_TYPES.has(message.type) ? fileInfo(view as unknown as FileMessageView) : undefined;
         const quote =
             common.quotedMessageId !== undefined ? await this._quoteDto(conversation, common.quotedMessageId) : undefined;
         const direction = message.ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound';
@@ -707,7 +728,7 @@ export class BridgeSession {
             ...(text !== undefined ? {text} : {}),
             createdAt: view.createdAt.toISOString(),
             ...directional,
-            ...(FILE_MESSAGE_TYPES.has(message.type) ? {file: fileInfo(view as unknown as FileMessageView)} : {}),
+            ...(file !== undefined ? {file} : {}),
             ...(location !== undefined ? {location} : {}),
             reactions: (common.reactions ?? []).map((reaction) => ({
                 emoji: reaction.reaction,
@@ -724,7 +745,7 @@ export class BridgeSession {
                       })),
                   }
                 : {}),
-            ...(context !== undefined ? {can: messageActions(context, direction, message.type === 'deleted')} : {}),
+            ...(context !== undefined ? {can: messageActions(context, direction, message.type, file?.state)} : {}),
         } as MessageDto;
     }
 
@@ -1085,6 +1106,115 @@ export class BridgeSession {
                 break;
             default:
                 break;
+        }
+        return {};
+    }
+
+    /** A conversation's receiver for `isForwardTarget`, with what the picker shows. */
+    private async _forwardReceiver(
+        conversation: ConversationStore,
+        blocked: ReadonlySet<string>,
+    ): Promise<{receiver: ForwardReceiver; target?: Omit<ForwardTarget, 'conversationId'>}> {
+        const receiver = (await conversation.get().controller.receiver()).get();
+        switch (receiver.type) {
+            case ReceiverType.CONTACT: {
+                const {view} = receiver;
+                return {
+                    receiver: {
+                        type: 'contact',
+                        direct: view.acquaintanceLevel === AcquaintanceLevel.DIRECT,
+                        blocked: blocked.has(view.identity),
+                        invalid: view.activityState === ActivityState.INVALID,
+                    },
+                    target: {type: 'contact', name: view.displayName, identity: view.identity},
+                };
+            }
+            case ReceiverType.GROUP: {
+                const {view} = receiver;
+                return {
+                    receiver: {
+                        type: 'group',
+                        // isGroupReceiverLeft (`ud/common/viewmodel/utils/receiver.ts`)
+                        left: view.userState === GroupUserState.KICKED || view.userState === GroupUserState.LEFT,
+                    },
+                    target: {type: 'group', name: view.displayName},
+                };
+            }
+            default:
+                return {receiver: {type: 'distribution-list'}};
+        }
+    }
+
+    /** Explicitly blocked IDs (isContactReceiverBlocked, `ud/common/viewmodel/utils/receiver.ts`). */
+    private async _blockedIdentities(): Promise<ReadonlySet<string>> {
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const privacy = await this._readyBackend().model.user.privacySettings;
+        return new Set(privacy.get().view.blockedIdentities?.identities ?? []);
+    }
+
+    /** Desktop's forward dialog list (MessageForwardModal.svelte): own contacts and groups, by name. */
+    private async _forwardTargets(): Promise<ForwardTarget[]> {
+        const backend = this._readyBackend();
+        const blocked = await this._blockedIdentities();
+        const conversations = [...(await backend.model.conversations.getAll()).get()];
+        const targets = await Promise.all(
+            conversations.map(async (conversation) => {
+                const {receiver, target} = await this._forwardReceiver(conversation, blocked);
+                return target !== undefined && isForwardTarget(receiver)
+                    ? {conversationId: await conversationId(conversation), ...target}
+                    : undefined;
+            }),
+        );
+        return targets
+            .filter((target): target is ForwardTarget => target !== undefined)
+            .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    /**
+     * Desktop's "Forward" (ReceiverListViewModelController.forwardMessage): a new outbound copy in each conversation.
+     * Files are sent from this device's copy, with a new key.
+     */
+    private async _forward(params: {
+        conversationId: string;
+        messageId: string;
+        toConversationIds: string[];
+    }): Promise<object> {
+        const backend = this._readyBackend();
+        const toIds = [...new Set(params.toConversationIds)];
+        if (toIds.length === 0) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, 'No conversation to forward to');
+        }
+        const conversation = await this._getConversation(params.conversationId);
+        const message = (await this._getMessage(conversation, params.messageId)).get();
+        const fileState = FILE_MESSAGE_TYPES.has(message.type)
+            ? (message.view as unknown as FileMessageView).state
+            : undefined;
+        if (!canForward(message.type, fileState)) {
+            throw new RpcError(
+                ErrorCode.NOT_ALLOWED,
+                fileState !== undefined && fileState !== 'synced'
+                    ? 'The file is not downloaded yet'
+                    : 'This message can not be forwarded',
+            );
+        }
+        const blocked = await this._blockedIdentities();
+        const lookups = await Promise.all(
+            toIds.map(async (id) => {
+                const target = await this._getConversation(id);
+                if (!isForwardTarget((await this._forwardReceiver(target, blocked)).receiver)) {
+                    throw new RpcError(ErrorCode.NOT_ALLOWED, `Can not forward to conversation ${id}`);
+                }
+                // eslint-disable-next-line @typescript-eslint/await-thenable
+                return await target.get().controller.receiverLookup;
+            }),
+        );
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const lookup = await conversation.get().controller.receiverLookup;
+        const {viewModelController} = await backend.viewModel.receiverList();
+        try {
+            await viewModelController.forwardMessage({messageId: message.view.id, lookup}, lookups);
+        } catch (error) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, `Forwarding failed: ${String(error)}`);
         }
         return {};
     }
