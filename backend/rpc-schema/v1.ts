@@ -87,6 +87,12 @@ export interface MessageActions {
     readonly quote: boolean;
     /** Not polls or deleted messages; files only once downloaded (`file.state` `synced`). */
     readonly forward: boolean;
+    /** Own sent messages (not audio or polls), within 6 hours, if the receiver supports edits. */
+    readonly edit: boolean;
+    /** Own sent messages, within 6 hours, if the receiver supports it. */
+    readonly deleteForEveryone: boolean;
+    /** From this device only; not while a file is being transferred. */
+    readonly deleteForMe: boolean;
 }
 
 /** A conversation a message can be forwarded to (`conversations.forwardTargets`). */
@@ -187,6 +193,14 @@ export interface Methods {
         };
         result: object;
     };
+    readonly 'messages.edit': {
+        params: {readonly conversationId: string; readonly messageId: string; readonly text: string};
+        result: object;
+    };
+    readonly 'messages.delete': {
+        params: {readonly conversationId: string; readonly messageId: string; readonly forEveryone?: boolean};
+        result: object;
+    };
     readonly 'messages.react': {
         params: {
             readonly conversationId: string;
@@ -207,6 +221,7 @@ export interface Notifications {
     readonly 'linking.events': LinkingEvent;
     readonly 'conversations.events': {readonly conversation: Conversation};
     readonly 'messages.events': {readonly message: Message};
+    readonly 'messages.removed': {readonly conversationId: string; readonly messageId: string};
 }
 
 export const ErrorCode = {

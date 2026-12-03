@@ -73,8 +73,13 @@ import {WorkerEndpoint} from '../host/worker-endpoint';
 
 import type {CachedMedia, MediaCache} from './media-cache';
 import {
+    canDeleteForEveryone,
+    canDeleteForMe,
+    canEdit,
     canForward,
     canQuote,
+    type EditableMessage,
+    editTextProblem,
     type ForwardReceiver,
     isForwardTarget,
     reactionAction,
@@ -100,6 +105,8 @@ type ConversationViewModelStore = NonNullable<
 interface ConversationContext {
     readonly receiver: ReceiverState;
     readonly emojiReactions: boolean;
+    readonly edits: boolean;
+    readonly deletes: boolean;
 }
 
 /** Desktop shortens quotes to 250 characters (RegularMessage.svelte, getTextContent). */
@@ -154,6 +161,12 @@ const FORWARD_PARAMS = v.object({
     conversationId: v.string(),
     messageId: v.string(),
     toConversationIds: v.array(v.string()),
+});
+const EDIT_PARAMS = v.object({conversationId: v.string(), messageId: v.string(), text: v.string()});
+const DELETE_PARAMS = v.object({
+    conversationId: v.string(),
+    messageId: v.string(),
+    forEveryone: v.boolean().optional(),
 });
 const REACT_PARAMS = v.object({
     conversationId: v.string(),
@@ -248,7 +261,13 @@ function conversationContext(
             state = {type: 'contact', isDisabled: receiver.isDisabled, isBlocked: receiver.isBlocked};
             break;
         case 'group':
-            state = {type: 'group', isDisabled: receiver.isDisabled, isLeft: receiver.isLeft};
+            state = {
+                type: 'group',
+                isDisabled: receiver.isDisabled,
+                isLeft: receiver.isLeft,
+                // isNotesGroup (`ud/app/ui/utils/receiver.ts`)
+                isNotes: receiver.creator.type === 'self' && receiver.members.length === 0,
+            };
             break;
         default:
             state = {type: 'distribution-list'};
@@ -257,20 +276,33 @@ function conversationContext(
     return {
         receiver: state,
         emojiReactions: viewModel.supportedFeatures.get(FEATURE_MASK_FLAG.EMOJI_REACTION_SUPPORT)?.supported ?? false,
+        edits: viewModel.supportedFeatures.get(FEATURE_MASK_FLAG.EDIT_MESSAGE_SUPPORT)?.supported ?? false,
+        deletes: viewModel.supportedFeatures.get(FEATURE_MASK_FLAG.DELETED_MESSAGES_SUPPORT)?.supported ?? false,
     };
 }
 
-function messageActions(
-    context: ConversationContext,
-    direction: 'inbound' | 'outbound',
-    type: string,
-    fileState: FileInfo['state'] | undefined,
-): MessageActions {
-    const deleted = type === 'deleted';
+function messageActions(context: ConversationContext, message: EditableMessage): MessageActions {
+    const deleted = message.type === 'deleted';
+    const now = Date.now();
     return {
-        react: reactMode(context.receiver, direction, context.emojiReactions, deleted),
+        react: reactMode(context.receiver, message.direction, context.emojiReactions, deleted),
         quote: canQuote(context.receiver, deleted),
-        forward: canForward(type, fileState),
+        forward: canForward(message.type, message.fileState),
+        edit: canEdit(context.receiver, message, context.edits, now),
+        deleteForEveryone: canDeleteForEveryone(context.receiver, message, context.deletes, now),
+        deleteForMe: canDeleteForMe(message),
+    };
+}
+
+/** The facts the edit and delete rules need about a message. */
+function editableMessage(store: MessageStore): EditableMessage {
+    const {ctx, type, view} = store.get();
+    const sentAt = 'sentAt' in view ? view.sentAt : undefined;
+    return {
+        direction: ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound',
+        type,
+        ...(sentAt !== undefined ? {sentAt: sentAt.getTime()} : {}),
+        ...(FILE_MESSAGE_TYPES.has(type) ? {fileState: (view as unknown as FileMessageView).state} : {}),
     };
 }
 
@@ -404,6 +436,8 @@ export class BridgeSession {
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
             'messages.react': async (params) => await this._react(parseParams(REACT_PARAMS, params)),
             'messages.forward': async (params) => await this._forward(parseParams(FORWARD_PARAMS, params)),
+            'messages.edit': async (params) => await this._edit(parseParams(EDIT_PARAMS, params)),
+            'messages.delete': async (params) => await this._delete(parseParams(DELETE_PARAMS, params)),
             'media.fetch': async (params) => await this._fetchMedia(parseParams(MEDIA_PARAMS, params)),
         };
     }
@@ -720,7 +754,6 @@ export class BridgeSession {
         const file = FILE_MESSAGE_TYPES.has(message.type) ? fileInfo(view as unknown as FileMessageView) : undefined;
         const quote =
             common.quotedMessageId !== undefined ? await this._quoteDto(conversation, common.quotedMessageId) : undefined;
-        const direction = message.ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound';
         return {
             id: String(view.id),
             conversationId,
@@ -745,7 +778,7 @@ export class BridgeSession {
                       })),
                   }
                 : {}),
-            ...(context !== undefined ? {can: messageActions(context, direction, message.type, file?.state)} : {}),
+            ...(context !== undefined ? {can: messageActions(context, editableMessage(store))} : {}),
         } as MessageDto;
     }
 
@@ -961,21 +994,44 @@ export class BridgeSession {
             const unsubscribeViewModel = entry.viewModel.subscribe(() => undefined) as () => void;
             const messages = await conversation.get().controller.getAllMessages();
             const watched = new Map<MessageStore, () => void>();
+            const notifyMessage = (store: MessageStore): void =>
+                void this._messageDto(store, conversationId, conversation).then(
+                    (dto) => this._notify('messages.events', {message: dto}),
+                    (error: unknown) => this._log.error('Message update failed:', error),
+                );
+            // By message ID, not store: a message deleted for everyone may come back as a new store.
+            let ids = new Set<string>();
+            let initial = true;
             const unsubscribeSet = messages.subscribe((set) => {
+                const current = new Set<string>();
                 for (const store of set) {
+                    current.add(String(store.get().view.id));
                     if (!watched.has(store)) {
                         watched.set(
                             store,
                             // The value isn't used; the union of store types defeats inference.
                             onChange(store as {subscribe: (subscriber: (value: unknown) => void) => unknown}, () =>
-                                void this._messageDto(store, conversationId, conversation).then(
-                                    (dto) => this._notify('messages.events', {message: dto}),
-                                    (error: unknown) => this._log.error('Message update failed:', error),
-                                ),
+                                notifyMessage(store),
                             ) as () => void,
                         );
+                        if (!initial) {
+                            notifyMessage(store);
+                        }
                     }
                 }
+                for (const id of ids) {
+                    if (!current.has(id)) {
+                        this._notify('messages.removed', {conversationId, messageId: id});
+                    }
+                }
+                for (const [store, unsubscribe] of watched) {
+                    if (!set.has(store)) {
+                        unsubscribe();
+                        watched.delete(store);
+                    }
+                }
+                ids = current;
+                initial = false;
             }) as () => void;
             entry.release = () => {
                 unsubscribeViewModel();
@@ -1215,6 +1271,56 @@ export class BridgeSession {
             await viewModelController.forwardMessage({messageId: message.view.id, lookup}, lookups);
         } catch (error) {
             throw new RpcError(ErrorCode.BACKEND_ERROR, `Forwarding failed: ${String(error)}`);
+        }
+        return {};
+    }
+
+    /** Like Desktop's edit (ConversationRegularMessageViewModelController.edit): new text or caption, synced. */
+    private async _edit(params: {conversationId: string; messageId: string; text: string}): Promise<object> {
+        const conversation = await this._getConversation(params.conversationId);
+        const store = await this._getMessage(conversation, params.messageId);
+        const message = store.get();
+        const context = await this._context(params.conversationId, conversation);
+        if (!canEdit(context.receiver, editableMessage(store), context.edits, Date.now())) {
+            throw new RpcError(ErrorCode.NOT_ALLOWED, 'This message can not be edited (any more)');
+        }
+        const problem = editTextProblem(message.type, params.text, Buffer.byteLength(params.text));
+        if (problem !== undefined) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, problem);
+        }
+        // Only outbound controllers can edit; `ctx` does not narrow the remote controller type.
+        const controller = message.controller as unknown as {
+            editMessage: {fromLocal: (edit: {newText: string; lastEditedAt: Date}) => Promise<void>};
+        };
+        await controller.editMessage.fromLocal({newText: params.text, lastEditedAt: new Date()});
+        return {};
+    }
+
+    /**
+     * Desktop's DeleteMessageModal: "Delete from This Device" removes the message here only (the phone keeps it);
+     * "Delete for Everyone" replaces it with "deleted" everywhere.
+     */
+    private async _delete(params: {conversationId: string; messageId: string; forEveryone?: boolean}): Promise<object> {
+        const conversation = await this._getConversation(params.conversationId);
+        const store = await this._getMessage(conversation, params.messageId);
+        const message = editableMessage(store);
+        const id = store.get().view.id;
+        const {controller} = conversation.get();
+        if (params.forEveryone === true) {
+            const context = await this._context(params.conversationId, conversation);
+            if (!canDeleteForEveryone(context.receiver, message, context.deletes, Date.now())) {
+                throw new RpcError(ErrorCode.NOT_ALLOWED, 'This message can not be deleted for everyone (any more)');
+            }
+            await controller.markMessageAsDeleted.fromLocal(id, new Date());
+        } else {
+            if (!canDeleteForMe(message)) {
+                throw new RpcError(ErrorCode.NOT_ALLOWED, 'The file is still being transferred');
+            }
+            await controller.removeMessage.direct(id);
+            // Also for a conversation that isn't open (no watcher sees it then).
+            if (!this._open.has(params.conversationId)) {
+                this._notify('messages.removed', {conversationId: params.conversationId, messageId: params.messageId});
+            }
         }
         return {};
     }

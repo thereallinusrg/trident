@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One conversation: messages.page, updates from messages.events (conversations.open), and messages.sendText.
-// Long press: react (👍 👎, More…), quote, copy, save; what's offered follows the message's `can` (RPC v1).
+// Long press: react (👍 👎, More…), quote, forward, edit, copy, save, delete; what's offered follows the message's
+// `can` (RPC v1). Deletes wait for a remorse timer, like the rest of Sailfish.
 // Media follow Whisperfish (qml/components/attachment/): images and videos as a cropped thumbnail that opens a viewer,
 // audio as an inline player, other files as icon + name that open from Downloads. Locations open in the browser.
 import QtQuick 2.5 // autoTransform
@@ -95,7 +96,50 @@ Page {
         })
     }
 
+    // The message being edited (Desktop: "Edit"); the text field holds its new text.
+    property string editId
+    property string editType
+    property string editOriginal
+
+    function startEdit(messageId, type, text) {
+        clearQuote()
+        editId = messageId
+        editType = type
+        editOriginal = text
+        input.text = text
+        input.forceActiveFocus()
+        input.cursorPosition = input.text.length
+    }
+
+    function clearEdit() {
+        if (editId !== "") {
+            input.text = ""
+        }
+        editId = ""
+        editType = ""
+        editOriginal = ""
+    }
+
+    function deleteMessage(messageId, forEveryone) {
+        rpc.call("messages.delete", {conversationId: conversationId, messageId: messageId, forEveryone: forEveryone},
+                 function (error) {
+            if (error) {
+                Notices.show(error.message, Notice.Short)
+            }
+        })
+    }
+
+    function remove(messageId) {
+        for (var i = messages.count - 1; i >= 0; i--) {
+            if (messages.get(i).id === messageId) {
+                messages.remove(i)
+                return
+            }
+        }
+    }
+
     function startQuote(messageId, sender, text) {
+        clearEdit()
         quoteId = messageId
         quoteSender = sender
         quoteText = text
@@ -155,6 +199,9 @@ Page {
             canReact: can.react || "none",
             canQuote: !!can.quote,
             canForward: !!can.forward,
+            canEdit: !!can.edit,
+            canDeleteForEveryone: !!can.deleteForEveryone,
+            canDeleteForMe: !!can.deleteForMe,
             edited: !!message.editedAt,
             hasQuote: !!quote,
             quoteId: quote && quote !== "not-found" ? quote.id : "",
@@ -199,7 +246,12 @@ Page {
     Connections {
         target: rpc
         onNotification: {
-            if (method === "messages.events" && params.message.conversationId === page.conversationId) {
+            if (method === "messages.removed" && params.conversationId === page.conversationId) {
+                page.remove(params.messageId)
+                if (params.messageId === page.editId) {
+                    page.clearEdit()
+                }
+            } else if (method === "messages.events" && params.message.conversationId === page.conversationId) {
                 page.update(params.message)
                 if (params.message.direction === "inbound") {
                     page.markRead()
@@ -243,8 +295,8 @@ Page {
 
             contentHeight: bubble.height + Theme.paddingMedium
             readonly property bool canSave: model.type === "file" || isVisual || model.type === "audio"
-            menu: model.type !== "deleted"
-                  && (model.canReact !== "none" || model.canQuote || model.canForward || model.text !== "" || canSave)
+            menu: model.canReact !== "none" || model.canQuote || model.canForward || model.canEdit || model.text !== ""
+                  || canSave || model.canDeleteForEveryone || model.canDeleteForMe
                   ? messageMenu : null
             onClicked: {
                 if (model.type === "image") {
@@ -324,6 +376,29 @@ Page {
                         visible: item.canSave
                         text: qsTr("Save to Downloads")
                         onClicked: media.save(page.conversationId, model.id, item.saveName, false)
+                    }
+                    MenuItem {
+                        // A location is text upstream, but shown as a card here.
+                        visible: model.canEdit && !model.hasLocation
+                        text: qsTr("Edit")
+                        onClicked: page.startEdit(model.id, model.type, model.text)
+                    }
+                    // Desktop's delete dialog: "Delete for Everyone" (within 6 hours) and "Delete from This Device".
+                    MenuItem {
+                        visible: model.canDeleteForEveryone
+                        text: qsTr("Delete for everyone")
+                        onClicked: {
+                            var id = item.msgId
+                            item.remorseAction(qsTr("Deleting for everyone"), function () { page.deleteMessage(id, true) })
+                        }
+                    }
+                    MenuItem {
+                        visible: model.canDeleteForMe
+                        text: qsTr("Delete from this device")
+                        onClicked: {
+                            var id = item.msgId
+                            item.remorseAction(qsTr("Deleting"), function () { page.deleteMessage(id, false) })
+                        }
                     }
                 }
             }
@@ -653,8 +728,9 @@ Page {
         id: quoteBar
         anchors.bottom: input.top
         width: parent.width
-        height: page.quoteId !== "" ? quoteBarColumn.height + Theme.paddingMedium : 0
-        visible: page.quoteId !== ""
+        readonly property bool editing: page.editId !== ""
+        height: visible ? quoteBarColumn.height + Theme.paddingMedium : 0
+        visible: page.quoteId !== "" || editing
         clip: true
 
         Rectangle {
@@ -674,7 +750,7 @@ Page {
                 font.pixelSize: Theme.fontSizeExtraSmall
                 font.bold: true
                 color: Theme.highlightColor
-                text: page.quoteSender
+                text: quoteBar.editing ? qsTr("Edit message") : page.quoteSender
             }
             Label {
                 width: parent.width
@@ -683,7 +759,7 @@ Page {
                 elide: Text.ElideRight
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryColor
-                text: page.quoteText
+                text: quoteBar.editing ? page.previewText(page.editType, page.editOriginal) : page.quoteText
             }
         }
         IconButton {
@@ -693,7 +769,10 @@ Page {
                 verticalCenter: quoteBarColumn.verticalCenter
             }
             icon.source: "image://theme/icon-m-clear"
-            onClicked: page.clearQuote()
+            onClicked: {
+                page.clearQuote()
+                page.clearEdit()
+            }
         }
     }
 
@@ -703,9 +782,26 @@ Page {
         width: parent.width
         placeholderText: qsTr("Message")
         label: qsTr("Message")
-        EnterKey.enabled: text.trim() !== ""
+        // Captions may be edited to nothing (Desktop allows it); texts may not.
+        EnterKey.enabled: text.trim() !== "" || (page.editId !== "" && page.editType !== "text")
         EnterKey.iconSource: "image://theme/icon-m-enter-accept"
         EnterKey.onClicked: {
+            if (page.editId !== "") {
+                var edit = {id: page.editId, type: page.editType, original: page.editOriginal, text: text}
+                page.clearEdit()
+                if (edit.text === edit.original) {
+                    return
+                }
+                rpc.call("messages.edit", {conversationId: page.conversationId, messageId: edit.id, text: edit.text},
+                         function (error) {
+                    if (error) {
+                        page.startEdit(edit.id, edit.type, edit.original)
+                        input.text = edit.text
+                        Notices.show(error.message, Notice.Short)
+                    }
+                })
+                return
+            }
             var message = text
             var params = {conversationId: page.conversationId, text: message}
             var quote = {id: page.quoteId, sender: page.quoteSender, text: page.quoteText}
