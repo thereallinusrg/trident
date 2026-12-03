@@ -27,4 +27,5 @@ DISTFILES += \
     qml/pages/AccountPage.qml \
     qml/pages/ViewImagePage.qml \
     qml/pages/ViewVideoPage.qml \
-    qml/pages/ReactionPage.qml
+    qml/pages/ReactionPage.qml \
+    qml/pages/ForwardDialog.qml

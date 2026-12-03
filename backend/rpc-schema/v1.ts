@@ -85,6 +85,17 @@ export interface MessageActions {
      *  recipient's app is too old). `none`: no reactions. */
     readonly react: 'emoji' | 'legacy' | 'none';
     readonly quote: boolean;
+    /** Not polls or deleted messages; files only once downloaded (`file.state` `synced`). */
+    readonly forward: boolean;
+}
+
+/** A conversation a message can be forwarded to (`conversations.forwardTargets`). */
+export interface ForwardTarget {
+    readonly conversationId: string;
+    readonly type: 'contact' | 'group';
+    readonly name: string;
+    /** Contacts only. */
+    readonly identity?: string;
 }
 
 /** A received location. Upstream turns location messages into text (`text` keeps it); this is parsed from that. */
@@ -151,6 +162,7 @@ export interface Methods {
     readonly 'conversations.open': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.close': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.markRead': {params: {readonly conversationId: string}; result: object};
+    readonly 'conversations.forwardTargets': {params: undefined; result: readonly ForwardTarget[]};
     readonly 'contacts.list': {params: undefined; result: readonly Contact[]};
     readonly 'contacts.add': {
         params: {readonly identity: string; readonly firstName?: string; readonly lastName?: string};
@@ -166,6 +178,14 @@ export interface Methods {
     readonly 'messages.sendText': {
         params: {readonly conversationId: string; readonly text: string; readonly quotedMessageId?: string};
         result: {readonly messageId: string};
+    };
+    readonly 'messages.forward': {
+        params: {
+            readonly conversationId: string;
+            readonly messageId: string;
+            readonly toConversationIds: readonly string[];
+        };
+        result: object;
     };
     readonly 'messages.react': {
         params: {

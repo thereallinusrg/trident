@@ -3,7 +3,13 @@
 import {test} from 'node:test';
 import * as assert from 'node:assert/strict';
 
-import {canQuote, reactionAction, reactMode} from '../src/bridge/message-rules.ts';
+import {
+    canForward,
+    canQuote,
+    isForwardTarget,
+    reactionAction,
+    reactMode,
+} from '../src/bridge/message-rules.ts';
 
 const contact = {type: 'contact', isDisabled: false, isBlocked: false};
 const group = {type: 'group', isDisabled: false, isLeft: false};
@@ -50,4 +56,25 @@ test('reactionAction: legacy mode', () => {
     assert.equal(reactionAction('legacy', '❤️', false).type, 'refused');
     assert.equal(reactionAction('legacy', '👍', true).type, 'refused');
     assert.equal(reactionAction('none', '👍', false).type, 'refused');
+});
+
+test('canForward', () => {
+    assert.equal(canForward('text', undefined), true);
+    assert.equal(canForward('image', 'synced'), true);
+    assert.equal(canForward('image', 'unsynced'), false);
+    assert.equal(canForward('file', 'syncing'), false);
+    assert.equal(canForward('file', 'failed'), false);
+    assert.equal(canForward('poll', undefined), false);
+    assert.equal(canForward('deleted', undefined), false);
+});
+
+test('isForwardTarget', () => {
+    const own = {type: 'contact', direct: true, blocked: false, invalid: false};
+    assert.equal(isForwardTarget(own), true);
+    assert.equal(isForwardTarget({...own, direct: false}), false);
+    assert.equal(isForwardTarget({...own, blocked: true}), false);
+    assert.equal(isForwardTarget({...own, invalid: true}), false);
+    assert.equal(isForwardTarget({type: 'group', left: false}), true);
+    assert.equal(isForwardTarget({type: 'group', left: true}), false);
+    assert.equal(isForwardTarget({type: 'distribution-list'}), false);
 });

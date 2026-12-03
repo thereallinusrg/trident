@@ -99,3 +99,37 @@ export function reactionAction(mode: ReactMode, emoji: string, withdraw: boolean
             return {type: 'refused', reason: `Unknown reaction mode: ${String(mode)}`};
     }
 }
+
+/** mirrors RegularMessage.svelte (`enabledOptions.forward`): not polls or deleted messages, files only once synced. */
+export function canForward(type: string, fileState: string | undefined): boolean {
+    return type !== 'poll' && type !== 'deleted' && (fileState === undefined || fileState === 'synced');
+}
+
+/** A conversation's receiver, as far as forwarding cares. */
+export type ForwardReceiver =
+    | {
+          readonly type: 'contact';
+          /** Added by the user (acquaintance level `direct`), not only known from a group. */
+          readonly direct: boolean;
+          readonly blocked: boolean;
+          /** Revoked or unknown ID. */
+          readonly invalid: boolean;
+      }
+    | {readonly type: 'group'; readonly left: boolean}
+    | {readonly type: 'distribution-list'};
+
+/**
+ * mirrors MessageForwardModal.svelte and receiver-nav/helpers.ts (receiverListToGroupedAddressBookItems with
+ * filterLeftGroups and filterInvalidContacts): the user's own contacts that aren't blocked or invalid, and groups the
+ * user is still in. Inactive contacts stay (Desktop hides them only if the user chose to hide inactive contacts).
+ */
+export function isForwardTarget(receiver: ForwardReceiver): boolean {
+    switch (receiver.type) {
+        case 'contact':
+            return receiver.direct && !receiver.blocked && !receiver.invalid;
+        case 'group':
+            return !receiver.left;
+        default:
+            return false;
+    }
+}
