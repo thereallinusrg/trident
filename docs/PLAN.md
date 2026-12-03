@@ -332,7 +332,8 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     pinned first, then newest (conversationCompareFn); archived chats in a second view of the page; "Draft:" first
     and "Private" instead of a private chat's message (Desktop's preview rules), also on the cover. Empty and delete
     (rest of task 32) still open.
-41. **Image gallery**: swipe between a chat's images, pinch zoom.
+41. **Image gallery**: swipe between a chat's images, pinch zoom. Done: SlideshowView over the loaded image messages,
+    PinchZoomImage per slide (no swiping while zoomed), "n / m"; only the slides next to the current one fetch.
 42. **Settings and About** (task 33), then `qsTrId` for translations.
 
 ---

@@ -264,6 +264,24 @@ Page {
         }
     }
 
+    // The loaded image messages, oldest first, for the gallery (ViewImagePage); `index` is `messageId`'s.
+    function images(messageId) {
+        var list = []
+        var index = 0
+        for (var i = 0; i < messages.count; i++) {
+            var m = messages.get(i)
+            if (m.type !== "image") {
+                continue
+            }
+            if (m.id === messageId) {
+                index = list.length
+            }
+            list.push({messageId: m.id, animated: m.animated,
+                       fileName: m.fileName !== "" ? m.fileName : m.id + "." + (m.mediaType.split("/")[1] || "jpg")})
+        }
+        return {images: list, index: index}
+    }
+
     function formatDuration(seconds) {
         var s = Math.round(seconds)
         return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + s % 60
@@ -451,8 +469,9 @@ Page {
                   ? messageMenu : null
             onClicked: {
                 if (model.type === "image") {
+                    var gallery = page.images(model.id)
                     pageStack.push(Qt.resolvedUrl("ViewImagePage.qml"), {conversationId: page.conversationId,
-                                   messageId: model.id, animated: model.animated, fileName: item.saveName})
+                                   images: gallery.images, index: gallery.index})
                 } else if (model.type === "video") {
                     pageStack.push(Qt.resolvedUrl("ViewVideoPage.qml"), {conversationId: page.conversationId,
                                    messageId: model.id, fileName: item.saveName})
