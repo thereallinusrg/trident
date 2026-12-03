@@ -260,12 +260,34 @@ export interface Methods {
     };
 }
 
+/**
+ * `notifications.events`: upstream decided a message notifies (it honors mute and mention settings). `new`: show it,
+ * replacing the conversation's notification. `update` (edited) and `delete` (deleted for everyone): only replace the
+ * conversation's notification if it still shows `messageId`, like Desktop.
+ */
+export interface MessageNotification {
+    readonly kind: 'new' | 'update' | 'delete';
+    readonly conversationId: string;
+    readonly messageId: string;
+    readonly conversationName: string;
+    /** Groups: who wrote it. */
+    readonly senderName?: string;
+    readonly unreadCount: number;
+    /** Text messages: the text, mentions resolved. `''`: a private chat, don't show it. Absent: not a text. */
+    readonly body?: string;
+    /** If the message is still on this device. */
+    readonly messageType?: string;
+    /** The conversation is set to notify without sound. */
+    readonly silent: boolean;
+}
+
 export interface Notifications {
     readonly 'state.events': State;
     readonly 'linking.events': LinkingEvent;
     readonly 'conversations.events': {readonly conversation: Conversation};
     readonly 'messages.events': {readonly message: Message};
     readonly 'messages.removed': {readonly conversationId: string; readonly messageId: string};
+    readonly 'notifications.events': MessageNotification;
 }
 
 export const ErrorCode = {

@@ -4,19 +4,23 @@
 TARGET = harbour-trident
 CONFIG += sailfishapp
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
-QT += network
+QT += network dbus
 PKGCONFIG += sailfishsecrets
 
-SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/passwordstore.cpp src/rpcclient.cpp
-HEADERS += src/backendprocess.h src/mediafetcher.h src/passwordstore.h src/rpcclient.h
+SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/notificationactions.cpp src/passwordstore.cpp \
+    src/rpcclient.cpp
+HEADERS += src/backendprocess.h src/mediafetcher.h src/notificationactions.h src/passwordstore.h src/rpcclient.h
 
 DISTFILES += \
     harbour-trident.desktop \
+    notificationcategories/harbour-trident-message.conf \
+    notificationcategories/harbour-trident-message-quiet.conf \
     qml/harbour-trident.qml \
     qml/cover/CoverPage.qml \
     qml/components/PinchZoomImage.qml \
     qml/components/QrCode.qml \
     qml/components/Avatar.qml \
+    qml/components/MessageNotifications.qml \
     qml/js/colors.js \
     qml/pages/StatusPage.qml \
     qml/pages/LinkingPage.qml \
@@ -32,3 +36,9 @@ DISTFILES += \
     qml/pages/ReactionPage.qml \
     qml/pages/ForwardDialog.qml \
     qml/pages/MessageDetailsPage.qml
+
+# Lipstick notification categories: sound, LED and banner for messages; the quiet one for muted-sound chats.
+notificationcategories.files = notificationcategories/harbour-trident-message.conf \
+    notificationcategories/harbour-trident-message-quiet.conf
+notificationcategories.path = /usr/share/lipstick/notificationcategories
+INSTALLS += notificationcategories

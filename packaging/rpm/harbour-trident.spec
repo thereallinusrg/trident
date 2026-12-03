@@ -17,6 +17,7 @@ BuildRequires: pkgconfig(Qt5Core)
 BuildRequires: pkgconfig(Qt5Qml)
 BuildRequires: pkgconfig(Qt5Quick)
 BuildRequires: pkgconfig(Qt5Network)
+BuildRequires: pkgconfig(Qt5DBus)
 BuildRequires: pkgconfig(sailfishsecrets)
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   sailjail
@@ -42,4 +43,5 @@ install -m 644 %{trident_src}/LICENSE %{buildroot}%{_datadir}/%{name}/LICENSE
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop
+%{_datadir}/lipstick/notificationcategories/%{name}-message*.conf
 %{_datadir}/icons/hicolor/*/apps/%{name}.png

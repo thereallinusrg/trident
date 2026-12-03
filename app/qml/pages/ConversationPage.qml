@@ -58,6 +58,9 @@ Page {
                 for (var i = 0; i < result.length; i++) {
                     if (result[i].id === page.conversationId) {
                         page.conversation = result[i]
+                        if (page.name === "") {
+                            page.name = result[i].name || result[i].identity || ""
+                        }
                         page.loadContact()
                         return
                     }

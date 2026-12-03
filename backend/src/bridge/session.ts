@@ -91,6 +91,7 @@ import {
     type ReceiverState,
 } from './message-rules';
 import {RpcError, type RpcHandlers} from './rpc-server';
+import {createNotificationCreator, type NotificationTarget} from './notification-creator';
 import {createStubServices} from './stub-services';
 
 type Notify = <TMethod extends keyof Notifications>(method: TMethod, params: Notifications[TMethod]) => void;
@@ -613,6 +614,11 @@ export class BridgeSession {
         };
         const services: ServicesForBackendController = {
             ...createStubServices(this._logging.logger('stub')),
+            notification: createNotificationCreator(
+                async (tag, messageId) => await this._notificationTarget(tag, messageId),
+                (event) => this._notify('notifications.events', event),
+                this._logging.logger('notification'),
+            ),
             endpoint,
             logging: this._logging,
             systemInfo,
@@ -689,6 +695,8 @@ export class BridgeSession {
         const receiver = await conversation.get().controller.receiver();
         // eslint-disable-next-line @typescript-eslint/await-thenable
         const picture = await receiver.get().controller.profilePicture;
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        this._notificationTags.set(await receiver.get().controller.notificationTag, conversation);
         this._retained.push(
             lastMessage,
             receiver,
@@ -708,6 +716,26 @@ export class BridgeSession {
                 notifyConversation();
             }),
         );
+    }
+
+    /** Upstream's notification tag → conversation (`_watchConversation` fills it for every conversation). */
+    private readonly _notificationTags = new Map<string, ConversationStore>();
+
+    private async _notificationTarget(tag: string, messageId: string): Promise<NotificationTarget | undefined> {
+        const conversation = this._notificationTags.get(tag);
+        if (conversation === undefined) {
+            return undefined;
+        }
+        let messageType: string | undefined;
+        try {
+            messageType = (await this._getMessage(conversation, messageId)).get().type;
+        } catch {
+            // Gone already: the app shows the notification without the type.
+        }
+        return {
+            conversationId: await conversationId(conversation),
+            ...(messageType !== undefined ? {messageType} : {}),
+        };
     }
 
     private _readyBackend(): BackendController {

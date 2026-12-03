@@ -11,6 +11,7 @@
 
 #include "backendprocess.h"
 #include "mediafetcher.h"
+#include "notificationactions.h"
 #include "passwordstore.h"
 #include "rpcclient.h"
 
@@ -39,13 +40,15 @@ int main(int argc, char *argv[])
     RpcClient rpc(socketPath, view->engine());
     PasswordStore passwordStore;
     MediaFetcher media(&rpc);
+    NotificationActions notificationActions;
     view->rootContext()->setContextProperty(QStringLiteral("rpc"), &rpc);
     view->rootContext()->setContextProperty(QStringLiteral("passwordStore"), &passwordStore);
     view->rootContext()->setContextProperty(QStringLiteral("media"), &media);
+    view->rootContext()->setContextProperty(QStringLiteral("notificationActions"), &notificationActions);
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
     rpc.start();
     const int result = app->exec();
-    view.reset(); // before `rpc`, `passwordStore` and `media`, which its QML still refers to
+    view.reset(); // before `rpc`, `passwordStore`, `media` and `notificationActions`, which its QML refers to
     return result;
 }

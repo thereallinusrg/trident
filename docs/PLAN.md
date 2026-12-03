@@ -308,8 +308,12 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     to the right, day separators, sender names in groups in Desktop's per-contact color (`Message.senderColor`,
     `Conversation.memberCount`, RPC v1 additive). *Accept:* ⏸ a group chat on the Jolla shows who wrote what.
 37. **Notifications and cover** (#30): Nemo notifications with Reply and Mark as read; cover with unread count and
-    the latest chats. First verify what the bridge does while the window is closed. *Accept:* ⏸ a message from the
-    phone notifies while Trident is in the background.
+    the latest chats. *Accept:* ⏸ a message from the phone notifies while Trident is in the background.
+    The backend runs as the app's child, so it stays up while the app is minimized to its cover and stops when the
+    app is closed; no D-Bus activation, and the app closes its notifications on exit. Upstream's NotificationService
+    decides what notifies (mute, mention-only groups, private chats without text); the bridge replaces the stubbed
+    `notification` creator (`backend/src/bridge/notification-creator.ts`) and forwards `notifications.events`.
+    Running on after the window is closed is #30.
 38. **Compose bar**: multi-line field, send button, drafts per chat; then "+" to attach a picture or file (tasks
     25–26). *Accept:* ⏸ a multi-line text arrives with its line breaks.
 39. **Message text**: clickable links, Threema markup (`*bold*`, `_italic_`, `~strike~`), large emoji-only
@@ -415,3 +419,11 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   and ICO, but none for AVIF or HEIC (those go as files). `Sailfish.Pickers` `MultiContentPickerDialog` lists files in
   the sandbox with `MediaIndexing` (plus `Pictures`, `Videos`, `Music`, `Documents`, `Downloads`). Still open: video
   frames for thumbnails (task 24's video half, with task 26).
+- Notifications (task 37), not yet checked on the Jolla:
+  - sailjail lets the app own the D-Bus name `ch.linusrg.trident` (its `OrganizationName.ApplicationName`), so
+    lipstick can call the notification actions. Whisperfish owns its name the same way.
+  - Lipstick appends the text typed into an action's `input` field as the last D-Bus argument
+    (`reply(conversationId, text)`).
+  - The notification categories in `/usr/share/lipstick/notificationcategories/` give sound, LED and a banner.
+  - Upstream's NotificationService calls the creator for every inbound message that should notify, including while
+    another device has already read it (DESK-255); unread count 0 closes it on Trident.
