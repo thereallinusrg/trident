@@ -40,6 +40,7 @@ DISTFILES += \
     qml/pages/ReactionPage.qml \
     qml/pages/ForwardDialog.qml \
     qml/pages/MessageDetailsPage.qml \
+    qml/pages/SendFilesDialog.qml \
     qml/pages/SettingsPage.qml \
     qml/pages/AboutPage.qml
 

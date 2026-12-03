@@ -280,8 +280,9 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     *Accept:* ⏸ a 12 MP photo arrives upright, ≤2000 px, with thumbnail; a PDF arrives as file; a GIF animated.
     Done (2026-12-03, with task 38): attach button → `MultiContentPickerDialog`; the text becomes the first file's
     caption; `MediaPreparer` (Qt, thread pool) writes the scaled image and thumbnail to `<cache>/outbox/`;
-    `messages.sendFiles` → upstream's `sendMessage({type: 'files'})`. Not yet: "send as file" for images, a
-    caption per file, upload progress. Videos and audio go as files until task 26.
+    `messages.sendFiles` → upstream's `sendMessage({type: 'files'})`. Then (gaps): Desktop's media dialog as
+    `SendFilesDialog` (a caption per file, "send as file" for images); "Uploading…" / "Upload failed" from the file
+    state (upstream has no progress and no upload resumption, DESK-961). Videos and audio go as files until task 26.
 26. **Send video and audio**: does mediabunny repackage Jolla MP4/m4a? Record in §6; files are the accepted fallback
     (#38). *Accept:* ⏸ a camera video arrives as a video message, or the fallback is documented.
 
@@ -326,7 +327,7 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     messages, status icons.
     Done: the bridge runs upstream's `sanitizeAndParseTextToHtml` (markup, mentions with contact names, autolinker)
     and turns its spans into StyledText (`text-html.ts`, unit-tested) as `Message.html`; `bigEmoji` for 1–3 emoji.
-    Ticks ◷ ✓ ✓✓ for the status. Still raw: mentions in quotes, previews and the cover.
+    Ticks ◷ ✓ ✓✓ for the status. Mentions in quotes, previews and the cover: `@Name` (`Message.plainText`, `mentionsAsText`).
 40. **Chat list**: pin and archive (task 32), date sections, search, draft marker.
     Done: `Conversation.visibility`/`private`, `conversations.setVisibility` (Desktop's Pin / Archive, synced);
     pinned first, then newest (conversationCompareFn); archived chats in a second view of the page; "Draft:" first

@@ -21,7 +21,7 @@ CoverBackground {
             return qsTr("Message deleted")
         }
         var kinds = {image: qsTr("Photo"), video: qsTr("Video"), audio: qsTr("Audio"), file: qsTr("File")}
-        var text = message.location ? qsTr("Location") : message.text || kinds[message.type] || ""
+        var text = message.location ? qsTr("Location") : message.plainText || message.text || kinds[message.type] || ""
         return message.direction === "outbound" ? qsTr("You: %1").arg(text) : text
     }
 

@@ -41,3 +41,29 @@ export function desktopHtmlToStyledText(html: string): string {
 export function hasFormatting(styled: string): boolean {
     return styled.includes('<');
 }
+
+/** Upstream's AnyMention (`~/common/viewmodel/utils/mentions`), as far as names go. */
+export type MentionName =
+    | {readonly type: 'contact'; readonly identity: string; readonly name: string}
+    | {readonly type: 'self'; readonly identity: string; readonly nickname?: string}
+    | {readonly type: 'everyone' | 'removed-contact'; readonly identity: string};
+
+/**
+ * `@[ID]` → `@Name`, as Desktop shows mentions as raw text (parseMentions without markup, getMentionHtml): the
+ * contact's name, the user's nickname or "Me", "All", else the ID.
+ */
+export function mentionsAsText(text: string, mentions: readonly MentionName[]): string {
+    let result = text;
+    for (const mention of mentions) {
+        const name =
+            mention.type === 'contact'
+                ? mention.name
+                : mention.type === 'self'
+                  ? (mention.nickname ?? 'Me')
+                  : mention.type === 'everyone'
+                    ? 'All'
+                    : mention.identity;
+        result = result.split(`@[${mention.identity}]`).join(`@${name}`);
+    }
+    return result;
+}

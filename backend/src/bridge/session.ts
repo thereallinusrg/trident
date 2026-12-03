@@ -103,7 +103,7 @@ import {
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createNotificationCreator, type NotificationTarget} from './notification-creator';
 import {createStubServices} from './stub-services';
-import {desktopHtmlToStyledText, hasFormatting} from './text-html';
+import {desktopHtmlToStyledText, hasFormatting, mentionsAsText} from './text-html';
 
 type Notify = <TMethod extends keyof Notifications>(method: TMethod, params: Notifications[TMethod]) => void;
 type ConversationStore = RemoteModelStore<Conversation>;
@@ -948,10 +948,28 @@ export class BridgeSession {
      * The text as Desktop shows it (sanitizeAndParseTextToHtml with markup, mentions and links), in Qt's StyledText;
      * only if it has formatting. Mentions get the contact's name, like Desktop's getMentions.
      */
-    private async _textDisplay(text: string): Promise<{html?: string; bigEmoji?: true}> {
+    private async _textDisplay(text: string): Promise<{html?: string; plainText?: string; bigEmoji?: true}> {
         if (isBigEmoji(text)) {
             return {bigEmoji: true};
         }
+        const mentions = await this._mentions(text);
+        const html = desktopHtmlToStyledText(
+            sanitizeAndParseTextToHtml(text, translate, {
+                mentions,
+                shouldLinkMentions: false,
+                shouldParseMarkup: true,
+                shouldParseLinks: true,
+            }),
+        );
+        const plainText = mentionsAsText(text, mentions);
+        return {
+            ...(hasFormatting(html) ? {html} : {}),
+            ...(plainText !== text ? {plainText} : {}),
+        };
+    }
+
+    /** Like Desktop's getMentions: who `@[ID]` in `text` is. */
+    private async _mentions(text: string): Promise<AnyMention[]> {
         const mentions: AnyMention[] = [];
         for (const identity of getMentionedIdentities(text)) {
             if (identity === EVERYONE_IDENTITY_STRING) {
@@ -972,15 +990,7 @@ export class BridgeSession {
                 );
             }
         }
-        const html = desktopHtmlToStyledText(
-            sanitizeAndParseTextToHtml(text, translate, {
-                mentions,
-                shouldLinkMentions: false,
-                shouldParseMarkup: true,
-                shouldParseLinks: true,
-            }),
-        );
-        return hasFormatting(html) ? {html} : {};
+        return mentions;
     }
 
     /** The sender of a message: the contact for inbound messages, the user for outbound ones (no name). */
@@ -1008,12 +1018,14 @@ export class BridgeSession {
         const text =
             type === 'deleted' ? undefined : 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
         const sender = await this._sender(store);
+        // Desktop's quotes show mentions by name, as plain text.
+        const shown = text !== undefined ? mentionsAsText(text, await this._mentions(text)) : undefined;
         return {
             id: String(view.id),
             type,
             senderIdentity: sender.identity,
             ...(sender.name !== undefined ? {senderName: sender.name} : {}),
-            ...(text !== undefined ? {text: shorten(text, MAX_QUOTE_LENGTH)} : {}),
+            ...(shown !== undefined ? {text: shorten(shown, MAX_QUOTE_LENGTH)} : {}),
         };
     }
 

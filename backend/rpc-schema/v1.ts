@@ -46,6 +46,8 @@ export interface Message {
     /** `text` as Desktop shows it, in Qt's StyledText (`<b>`, `<i>`, `<s>`, `<a href>`, `<br>`): markup, mentions
      *  with names, links. Only if there is any formatting; else show `text` as plain text. */
     readonly html?: string;
+    /** `text` with mentions as `@Name`, for previews; only if it differs from `text`. */
+    readonly plainText?: string;
     /** `text` is 1 to 3 emoji only: show them large. */
     readonly bigEmoji?: boolean;
     readonly senderIdentity?: string;
@@ -84,7 +86,7 @@ export interface Quote {
     readonly senderIdentity: string;
     /** The sender's display name; absent for the user's own messages. */
     readonly senderName?: string;
-    /** Text or caption, at most 250 characters. */
+    /** Text or caption, at most 250 characters, mentions as `@Name`. */
     readonly text?: string;
 }
 
