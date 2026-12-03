@@ -24,6 +24,7 @@ DISTFILES += \
     qml/components/PinchZoomImage.qml \
     qml/components/QrCode.qml \
     qml/components/Avatar.qml \
+    qml/components/BubbleBackground.qml \
     qml/components/MessageNotifications.qml \
     qml/js/colors.js \
     qml/pages/StatusPage.qml \

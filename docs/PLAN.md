@@ -341,6 +341,10 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     Whisperfish credits; no messenger name). Still open from task 33: change password. Translations: `qsTr` already
     works with lupdate; `sailfishapp_i18n` writes `.ts` files into the source tree, which the read-only CI mount
     refuses, so the translations step needs its own decision.
+43. **Message bubbles** (asked after the comparison): each message on a faint background like Whisperfish's and the
+    Messages app. Done: `BubbleBackground.qml` (Whisperfish's colours and opposite rounded corners, drawn as two clipped
+    halves so no shader or layer is needed); only the bubble lights up when pressed; stickers and emoji-only messages
+    have none.
 
 ---
 

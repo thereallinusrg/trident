@@ -461,7 +461,13 @@ Page {
             readonly property string reactMode: model.canReact
             readonly property var reactionGroups: JSON.parse(model.reactionsJson)
 
-            contentHeight: bubble.height + Theme.paddingMedium
+            // Whisperfish and the Messages app: each message on its own background, except stickers and a few emoji
+            // alone, which stand by themselves.
+            readonly property bool bare: model.sticker || (model.bigEmoji && !model.hasQuote)
+            readonly property real pad: Theme.paddingMedium
+            contentHeight: bubble.height + 2 * pad + Theme.paddingSmall
+            // Only the bubble lights up when pressed, not the whole row (as Whisperfish's MessageDelegate.qml does).
+            _backgroundColor: "transparent"
             readonly property bool canSave: model.type === "file" || isVisual || model.type === "audio"
             // Every message has Details.
             menu: messageMenu
@@ -577,13 +583,25 @@ Page {
                 }
             }
 
+            BubbleBackground {
+                visible: !item.bare
+                x: bubble.x - item.pad
+                y: bubble.y - item.pad
+                width: bubble.width + 2 * item.pad
+                height: bubble.height + 2 * item.pad
+                outbound: model.outbound
+                highlighted: item.highlighted
+            }
+
             Column {
                 id: bubble
-                x: model.outbound ? parent.width - width - Theme.horizontalPageMargin : Theme.horizontalPageMargin
+                x: model.outbound ? parent.width - width - Theme.horizontalPageMargin - item.pad
+                                  : Theme.horizontalPageMargin + item.pad
+                y: item.pad
                 width: attachment.item ? attachment.width
                                        : Math.min(Math.max(body.implicitWidth, quote.implicitWidth, reactionRow.implicitWidth,
                                                            senderLabel.visible ? senderLabel.implicitWidth : 0),
-                                                  page.width * 0.75)
+                                                  page.width * 0.75 - 2 * item.pad)
 
                 // Group chats: who sent it, in their color (Desktop: Sender.svelte).
                 Label {
