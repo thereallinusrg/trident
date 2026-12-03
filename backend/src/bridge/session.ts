@@ -2,6 +2,7 @@
 // Owns the backend worker and upstream's BackendController, and maps them to RPC v1 (rpc-schema/v1.md).
 import {createHash} from 'node:crypto';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import {Worker as NodeWorker} from 'node:worker_threads';
 
@@ -89,6 +90,8 @@ import {
     reactionAction,
     reactMode,
     type ReceiverState,
+    mustSendAsFile,
+    sendFileProblem,
 } from './message-rules';
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createNotificationCreator, type NotificationTarget} from './notification-creator';
@@ -163,6 +166,23 @@ const SEND_TEXT_PARAMS = v.object({
     text: v.string(),
     quotedMessageId: v.string().optional(),
 });
+const SEND_FILES_PARAMS = v.object({
+    conversationId: v.string(),
+    files: v.array(
+        v.object({
+            path: v.string(),
+            mediaType: v.string(),
+            fileName: v.string(),
+            caption: v.string().optional(),
+            sendAsFile: v.boolean().optional(),
+            thumbnailPath: v.string().optional(),
+            thumbnailMediaType: v.string().optional(),
+            width: v.number().optional(),
+            height: v.number().optional(),
+        }),
+    ),
+});
+type SendFilesParams = v.Infer<typeof SEND_FILES_PARAMS>;
 const FORWARD_PARAMS = v.object({
     conversationId: v.string(),
     messageId: v.string(),
@@ -422,6 +442,8 @@ export class BridgeSession {
         private readonly _media: MediaCache,
         private readonly _logging: LoggerFactory,
         private readonly _notify: Notify,
+        /** Where the app puts prepared files to send (`messages.sendFiles` deletes them). */
+        private readonly _outbox: string = path.join(os.tmpdir(), 'trident-outbox'),
     ) {}
 
     private get _log(): Logger {
@@ -450,6 +472,7 @@ export class BridgeSession {
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
             'messages.react': async (params) => await this._react(parseParams(REACT_PARAMS, params)),
+            'messages.sendFiles': async (params) => await this._sendFiles(parseParams(SEND_FILES_PARAMS, params)),
             'messages.forward': async (params) => await this._forward(parseParams(FORWARD_PARAMS, params)),
             'messages.edit': async (params) => await this._edit(parseParams(EDIT_PARAMS, params)),
             'messages.details': async (params) => await this._details(parseParams(MESSAGE_PARAMS, params)),
@@ -1223,6 +1246,80 @@ export class BridgeSession {
             ...(quotedMessageId !== undefined ? {quotedMessageId} : {}),
         });
         return {messageId: String(id)};
+    }
+
+    /**
+     * Like Desktop's media message dialog (`ud/app/ui/modal/media-message/`): one message per file, sent through
+     * upstream's conversation view model, which builds the messages and uploads the blobs. The app scales images and
+     * makes thumbnails (PLAN §5 risk 3). Files must be below the home directory; the outbox's are deleted afterwards.
+     */
+    private async _sendFiles(params: SendFilesParams): Promise<object> {
+        if (params.files.length === 0) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, 'No files');
+        }
+        const conversation = await this._getConversation(params.conversationId);
+        fs.mkdirSync(this._outbox, {recursive: true, mode: 0o700});
+        const outbox = fs.realpathSync.native(this._outbox);
+        const readFile = (file: string): Uint8Array => {
+            let real: string;
+            try {
+                real = fs.realpathSync.native(file);
+            } catch {
+                throw new RpcError(ErrorCode.NOT_FOUND, `No such file: ${file}`);
+            }
+            const home = fs.realpathSync.native(os.homedir());
+            if (!real.startsWith(home + path.sep) && !real.startsWith(outbox + path.sep)) {
+                throw new RpcError(ErrorCode.NOT_ALLOWED, `Not below the home directory: ${file}`);
+            }
+            return new Uint8Array(fs.readFileSync(real));
+        };
+        try {
+            const files = params.files.map((file) => {
+                const bytes = readFile(file.path);
+                const caption = file.caption ?? '';
+                const problem = sendFileProblem(bytes.byteLength, Buffer.byteLength(caption));
+                if (problem !== undefined) {
+                    throw new RpcError(ErrorCode.INVALID_PARAMS, `${file.fileName}: ${problem}`);
+                }
+                const thumbnailBytes = file.thumbnailPath !== undefined ? readFile(file.thumbnailPath) : undefined;
+                return {
+                    bytes,
+                    fileName: file.fileName,
+                    fileSize: bytes.byteLength,
+                    mediaType: file.mediaType,
+                    sendAsFile: file.sendAsFile === true || mustSendAsFile(file.mediaType),
+                    ...(caption !== '' ? {caption} : {}),
+                    ...(thumbnailBytes !== undefined
+                        ? {thumbnailBytes, thumbnailMediaType: file.thumbnailMediaType ?? 'image/jpeg'}
+                        : {}),
+                    ...(file.width !== undefined && file.height !== undefined
+                        ? {dimensions: {width: file.width, height: file.height}}
+                        : {}),
+                };
+            });
+            // eslint-disable-next-line @typescript-eslint/await-thenable
+            const lookup = await conversation.get().controller.receiverLookup;
+            const bundle = await this._readyBackend().viewModel.conversation(lookup);
+            if (bundle === undefined) {
+                throw new RpcError(ErrorCode.NOT_FOUND, 'The conversation is gone');
+            }
+            try {
+                await bundle.viewModelController.sendMessage({type: 'files', files} as Parameters<
+                    typeof bundle.viewModelController.sendMessage
+                >[0]);
+            } catch (error) {
+                throw new RpcError(ErrorCode.BACKEND_ERROR, `Sending failed: ${String(error)}`);
+            }
+        } finally {
+            for (const file of params.files) {
+                for (const part of [file.path, file.thumbnailPath]) {
+                    if (part !== undefined && path.resolve(part).startsWith(outbox + path.sep)) {
+                        fs.rmSync(part, {force: true});
+                    }
+                }
+            }
+        }
+        return {};
     }
 
     /**

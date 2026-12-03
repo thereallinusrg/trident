@@ -11,8 +11,10 @@ import {
     canQuote,
     editTextProblem,
     isForwardTarget,
+    mustSendAsFile,
     reactionAction,
     reactMode,
+    sendFileProblem,
 } from '../src/bridge/message-rules.ts';
 
 const contact = {type: 'contact', isDisabled: false, isBlocked: false};
@@ -134,4 +136,19 @@ test('editTextProblem', () => {
     assert.notEqual(editTextProblem('text', '  ', 2), undefined);
     assert.equal(editTextProblem('image', '', 0), undefined);
     assert.notEqual(editTextProblem('text', 'x', 6001), undefined);
+});
+
+test('sendFileProblem', () => {
+    assert.equal(sendFileProblem(1, 0), undefined);
+    assert.equal(sendFileProblem(100 * 1024 * 1024, 6000), undefined);
+    assert.notEqual(sendFileProblem(0, 0), undefined);
+    assert.notEqual(sendFileProblem(100 * 1024 * 1024 + 1, 0), undefined);
+    assert.notEqual(sendFileProblem(1, 6001), undefined);
+});
+
+test('mustSendAsFile', () => {
+    assert.equal(mustSendAsFile('video/mp4'), true);
+    assert.equal(mustSendAsFile('audio/mp4'), true);
+    assert.equal(mustSendAsFile('image/jpeg'), false);
+    assert.equal(mustSendAsFile('application/pdf'), false);
 });

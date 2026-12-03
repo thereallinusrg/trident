@@ -215,3 +215,29 @@ export function editTextProblem(type: string, text: string, byteLength: number):
     }
     return undefined;
 }
+
+// mirrors ud/config/vite.config.ts (MAX_FILE_MESSAGE_BYTES, MAX_FILE_MESSAGE_CAPTION_BYTES)
+export const MAX_FILE_MESSAGE_BYTES = 100 * 1024 * 1024;
+export const MAX_FILE_MESSAGE_CAPTION_BYTES = 6000;
+
+/** mirrors ud/app/ui/modal/media-message/index.ts (isFileTooLarge, isCaptionTooLong). Returns why not. */
+export function sendFileProblem(size: number, captionBytes: number): string | undefined {
+    if (size === 0) {
+        return 'The file is empty';
+    }
+    if (size > MAX_FILE_MESSAGE_BYTES) {
+        return 'The file is too large (at most 100 MiB)';
+    }
+    if (captionBytes > MAX_FILE_MESSAGE_CAPTION_BYTES) {
+        return `The caption is too long (at most ${MAX_FILE_MESSAGE_CAPTION_BYTES} bytes)`;
+    }
+    return undefined;
+}
+
+/**
+ * Upstream transcodes videos and audio with WebCodecs (mediabunny), which plain Node lacks; until that is checked
+ * (PLAN §4 task 26, #38) they go as files, which is upstream's own fallback when transcoding fails.
+ */
+export function mustSendAsFile(mediaType: string): boolean {
+    return mediaType.startsWith('video/') || mediaType.startsWith('audio/');
+}

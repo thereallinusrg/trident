@@ -7,9 +7,9 @@ SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 QT += network dbus
 PKGCONFIG += sailfishsecrets
 
-SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/notificationactions.cpp src/passwordstore.cpp \
+SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/mediapreparer.cpp src/notificationactions.cpp src/passwordstore.cpp \
     src/rpcclient.cpp
-HEADERS += src/backendprocess.h src/mediafetcher.h src/notificationactions.h src/passwordstore.h src/rpcclient.h
+HEADERS += src/backendprocess.h src/mediafetcher.h src/mediapreparer.h src/notificationactions.h src/passwordstore.h src/rpcclient.h
 
 DISTFILES += \
     harbour-trident.desktop \

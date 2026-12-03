@@ -123,6 +123,26 @@ export interface MessageDetails {
     readonly file?: FileInfo;
 }
 
+/**
+ * A file for `messages.sendFiles`, one message each. The app prepares images like Desktop (≤2000 px at quality 0.85,
+ * GIF/WebP untouched, thumbnail ≤512 px at 0.8, JPEG or PNG for PNGs). Paths must be below the home directory;
+ * files in the app's outbox (`<cache>/outbox/`) are deleted once sent. Videos and audio go as files for now.
+ */
+export interface SendFile {
+    readonly path: string;
+    readonly mediaType: string;
+    readonly fileName: string;
+    /** At most 6000 bytes. */
+    readonly caption?: string;
+    /** Send an image as a file (original quality). */
+    readonly sendAsFile?: boolean;
+    readonly thumbnailPath?: string;
+    readonly thumbnailMediaType?: string;
+    /** Images: the size of the file sent. */
+    readonly width?: number;
+    readonly height?: number;
+}
+
 /** A conversation a message can be forwarded to (`conversations.forwardTargets`). */
 export interface ForwardTarget {
     readonly conversationId: string;
@@ -224,6 +244,10 @@ export interface Methods {
     readonly 'messages.sendText': {
         params: {readonly conversationId: string; readonly text: string; readonly quotedMessageId?: string};
         result: {readonly messageId: string};
+    };
+    readonly 'messages.sendFiles': {
+        params: {readonly conversationId: string; readonly files: readonly SendFile[]};
+        result: object;
     };
     readonly 'messages.forward': {
         params: {

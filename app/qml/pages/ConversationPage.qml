@@ -10,6 +10,7 @@ import QtQuick 2.5 // autoTransform
 import QtMultimedia 5.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
+import Sailfish.Pickers 1.0
 import "../components"
 import "../js/colors.js" as Colors
 
@@ -187,6 +188,7 @@ Page {
 
     function startEdit(messageId, type, text) {
         clearQuote()
+        attachments = []
         if (editId === "") {
             editStash = input.text
         }
@@ -228,6 +230,7 @@ Page {
 
     function startQuote(messageId, sender, text) {
         clearEdit()
+        attachments = []
         quoteId = messageId
         quoteSender = sender
         quoteText = text
@@ -883,7 +886,8 @@ Page {
         width: parent.width
         readonly property bool editing: page.editId !== ""
         height: visible ? quoteBarColumn.height + Theme.paddingMedium : 0
-        visible: page.quoteId !== "" || editing
+        readonly property bool attaching: page.attachments.length > 0
+        visible: page.quoteId !== "" || editing || attaching
         clip: true
 
         Rectangle {
@@ -903,7 +907,8 @@ Page {
                 font.pixelSize: Theme.fontSizeExtraSmall
                 font.bold: true
                 color: Theme.highlightColor
-                text: quoteBar.editing ? qsTr("Edit message") : page.quoteSender
+                text: quoteBar.attaching ? qsTr("%n file(s), the text is the caption", "", page.attachments.length)
+                    : quoteBar.editing ? qsTr("Edit message") : page.quoteSender
             }
             Label {
                 width: parent.width
@@ -912,7 +917,8 @@ Page {
                 elide: Text.ElideRight
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryColor
-                text: quoteBar.editing ? page.previewText(page.editType, page.editOriginal) : page.quoteText
+                text: quoteBar.attaching ? page.attachments.map(function (a) { return a.fileName }).join(", ")
+                    : quoteBar.editing ? page.previewText(page.editType, page.editOriginal) : page.quoteText
             }
         }
         IconButton {
@@ -922,19 +928,107 @@ Page {
                 verticalCenter: quoteBarColumn.verticalCenter
             }
             icon.source: "image://theme/icon-m-clear"
+            enabled: !page.sending
             onClicked: {
                 page.clearQuote()
                 page.clearEdit()
+                page.attachments = []
             }
         }
     }
 
     // The compose bar (Whisperfish: ChatTextInput.qml): a text area that grows up to three lines' worth, then
     // scrolls; Enter makes a new line, the button sends (or applies an edit).
-    readonly property bool canSend: input.text.trim() !== "" || (editId !== "" && editType !== "text")
+    readonly property bool canSend: !sending && (input.text.trim() !== "" || attachments.length > 0
+                                                 || (editId !== "" && editType !== "text"))
+
+    // Picked files ({path, fileName}) waiting for Send; the text field holds the caption (of the first file).
+    property var attachments: []
+    // Preparing (MediaPreparer) or handing them to the backend.
+    property bool sending
+    property var prepared: []
+    property int pending
+
+    function attach(items) {
+        clearQuote()
+        clearEdit()
+        attachments = attachments.concat(items)
+    }
+
+    function sendFiles() {
+        sending = true
+        prepared = []
+        pending = attachments.length
+        for (var i = 0; i < attachments.length; i++) {
+            mediaPreparer.prepare(conversationId + "/" + i, attachments[i].path, false)
+        }
+    }
+
+    function filePrepared(index, file) {
+        var next = prepared
+        next[index] = file
+        prepared = next
+        if (--pending > 0) {
+            return
+        }
+        var files = prepared.slice()
+        var caption = input.text.trim()
+        if (caption !== "") {
+            var first = {}
+            for (var key in files[0]) {
+                first[key] = files[0][key]
+            }
+            first.caption = caption
+            files[0] = first
+        }
+        rpc.call("messages.sendFiles", {conversationId: conversationId, files: files}, function (error) {
+            page.sending = false
+            if (error) {
+                Notices.show(error.message, Notice.Long)
+                return
+            }
+            page.attachments = []
+            input.text = ""
+        })
+    }
+
+    Connections {
+        target: mediaPreparer
+        onPrepared: {
+            var parts = requestId.split("/")
+            if (parts[0] === page.conversationId && page.sending) {
+                page.filePrepared(parseInt(parts[1], 10), file)
+            }
+        }
+        onFailed: {
+            if (requestId.split("/")[0] === page.conversationId && page.sending) {
+                page.sending = false
+                Notices.show(message, Notice.Long)
+            }
+        }
+    }
+
+    Component {
+        id: pickerDialog
+        MultiContentPickerDialog {
+            title: qsTr("Send files")
+            onAccepted: {
+                var items = []
+                for (var i = 0; i < selectedContent.count; i++) {
+                    var item = selectedContent.get(i)
+                    items.push({path: item.filePath, fileName: item.fileName || item.filePath.split("/").pop()})
+                }
+                page.attach(items)
+            }
+        }
+    }
 
     function send() {
         if (!canSend) {
+            return
+        }
+        if (attachments.length > 0) {
+            sendFiles()
             return
         }
         if (editId !== "") {
@@ -1002,10 +1096,23 @@ Page {
         width: parent.width
         height: input.height
 
+        IconButton {
+            id: attachButton
+            anchors {
+                left: parent.left
+                leftMargin: Theme.horizontalPageMargin - Theme.paddingMedium
+                bottom: parent.bottom
+                bottomMargin: Theme.paddingMedium
+            }
+            enabled: page.editId === "" && !page.sending
+            icon.source: "image://theme/icon-m-attach"
+            onClicked: pageStack.push(pickerDialog)
+        }
+
         TextArea {
             id: input
             anchors {
-                left: parent.left
+                left: attachButton.right
                 right: sendButton.left
                 bottom: parent.bottom
             }
@@ -1030,7 +1137,14 @@ Page {
             }
             enabled: page.canSend
             icon.source: page.editId !== "" ? "image://theme/icon-m-accept" : "image://theme/icon-m-send"
+            icon.opacity: page.sending ? 0 : 1
             onClicked: page.send()
+
+            BusyIndicator {
+                anchors.centerIn: parent
+                size: BusyIndicatorSize.Small
+                running: page.sending
+            }
         }
     }
 }

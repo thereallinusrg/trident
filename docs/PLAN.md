@@ -278,6 +278,10 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     `QMediaPlayer`). *Accept:* report which approach works on the device.
 25. **Send images and files** (picker, caption page, outbox, `messages.sendFiles`, upload state).
     *Accept:* ⏸ a 12 MP photo arrives upright, ≤2000 px, with thumbnail; a PDF arrives as file; a GIF animated.
+    Done (2026-12-03, with task 38): attach button → `MultiContentPickerDialog`; the text becomes the first file's
+    caption; `MediaPreparer` (Qt, thread pool) writes the scaled image and thumbnail to `<cache>/outbox/`;
+    `messages.sendFiles` → upstream's `sendMessage({type: 'files'})`. Not yet: "send as file" for images, a
+    caption per file, upload progress. Videos and audio go as files until task 26.
 26. **Send video and audio**: does mediabunny repackage Jolla MP4/m4a? Record in §6; files are the accepted fallback
     (#38). *Accept:* ⏸ a camera video arrives as a video message, or the fallback is documented.
 
@@ -430,3 +434,5 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   - Upstream's NotificationService calls the creator for every inbound message that should notify, including while
     another device has already read it (DESK-255); unread count 0 closes it on Trident.
 - Drafts (task 38): Nemo.Configuration can write `/apps/harbour-trident/…` in dconf from inside the sandbox.
+- Sending files (task 25): `QImageReader::setAutoTransform` rotates Jolla camera JPEGs upright; Qt on the phone
+  decodes WebP (else it goes as a file); upstream's `sendMessage` runs under Node with only the bytes (no DOM).
