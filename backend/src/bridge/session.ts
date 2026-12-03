@@ -12,7 +12,9 @@ import {ResettableDelayed} from '@threema/ts-utils/delayed/resettable-delayed';
 import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 
+import type {I18nType} from '~/app/ui/i18n-types';
 import {EMOJI_LIST} from '~/app/ui/linking/emoji-list';
+import {sanitizeAndParseTextToHtml} from '~/app/ui/utils/text';
 import type {ServicesForBackendController} from '~/common/backend';
 import type {
     BackendCreator,
@@ -47,6 +49,8 @@ import {
 import {randomMessageId} from '~/common/network/protocol/utils';
 import type {RemoteProxy} from '~/common/utils/endpoint';
 import {isSingleUnicodeEmoji} from '~/common/utils/emoji';
+import {EVERYONE_IDENTITY_STRING, getMentionedIdentities} from '~/common/utils/mentions';
+import type {AnyMention} from '~/common/viewmodel/utils/mentions';
 import type {FileBytesAndMediaType} from '~/common/utils/file';
 import type {ReadableStore} from '~/common/utils/store';
 import {WritableStore} from '~/common/utils/store';
@@ -96,6 +100,7 @@ import {
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createNotificationCreator, type NotificationTarget} from './notification-creator';
 import {createStubServices} from './stub-services';
+import {desktopHtmlToStyledText, hasFormatting} from './text-html';
 
 type Notify = <TMethod extends keyof Notifications>(method: TMethod, params: Notifications[TMethod]) => void;
 type ConversationStore = RemoteModelStore<Conversation>;
@@ -340,6 +345,17 @@ function graphemes(text: string, count: number): string {
         .slice(0, count)
         .join('');
 }
+
+/** 1 to 3 emoji and nothing else (Whisperfish shows these large; Desktop doesn't). */
+function isBigEmoji(text: string): boolean {
+    const clusters = Array.from(new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text.trim()), (s) =>
+        s.segment,
+    ).filter((cluster) => cluster.trim() !== '');
+    return clusters.length >= 1 && clusters.length <= 3 && clusters.every((cluster) => isSingleUnicodeEmoji(cluster));
+}
+
+// Desktop's labels for mentions of everyone and of the user without a nickname (`messaging.label--mention-*`).
+const translate = ((_key: string, fallback: string) => fallback) as unknown as I18nType['t'];
 
 /** At most `max` characters (code points, so emojis aren't cut in half). */
 function shorten(text: string, max: number): string {
@@ -851,6 +867,7 @@ export class BridgeSession {
         const common = view as CommonMessageView;
         const text = 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
         const location = message.type === 'text' && text !== undefined ? parseLocation(text) : undefined;
+        const display = text !== undefined && location === undefined ? await this._textDisplay(text) : {};
         let directional: Partial<MessageDto>;
         if (message.ctx === MessageDirection.INBOUND) {
             const sender = await this._sender(store);
@@ -879,6 +896,7 @@ export class BridgeSession {
             conversationId,
             type: message.type,
             ...(text !== undefined ? {text} : {}),
+            ...display,
             createdAt: view.createdAt.toISOString(),
             ...directional,
             ...(file !== undefined ? {file} : {}),
@@ -900,6 +918,45 @@ export class BridgeSession {
                 : {}),
             ...(context !== undefined ? {can: messageActions(context, editableMessage(store))} : {}),
         } as MessageDto;
+    }
+
+    /**
+     * The text as Desktop shows it (sanitizeAndParseTextToHtml with markup, mentions and links), in Qt's StyledText;
+     * only if it has formatting. Mentions get the contact's name, like Desktop's getMentions.
+     */
+    private async _textDisplay(text: string): Promise<{html?: string; bigEmoji?: true}> {
+        if (isBigEmoji(text)) {
+            return {bigEmoji: true};
+        }
+        const mentions: AnyMention[] = [];
+        for (const identity of getMentionedIdentities(text)) {
+            if (identity === EVERYONE_IDENTITY_STRING) {
+                mentions.push({type: 'everyone', identity: EVERYONE_IDENTITY_STRING});
+            } else if (identity === this._identity) {
+                mentions.push({type: 'self', identity});
+            } else {
+                const contact = await this._readyBackend().model.contacts.getByIdentity(identity);
+                mentions.push(
+                    contact !== undefined
+                        ? {
+                              type: 'contact',
+                              identity,
+                              name: contact.get().view.displayName,
+                              lookup: {type: ReceiverType.CONTACT, uid: contact.ctx},
+                          }
+                        : {type: 'removed-contact', identity},
+                );
+            }
+        }
+        const html = desktopHtmlToStyledText(
+            sanitizeAndParseTextToHtml(text, translate, {
+                mentions,
+                shouldLinkMentions: false,
+                shouldParseMarkup: true,
+                shouldParseLinks: true,
+            }),
+        );
+        return hasFormatting(html) ? {html} : {};
     }
 
     /** The sender of a message: the contact for inbound messages, the user for outbound ones (no name). */

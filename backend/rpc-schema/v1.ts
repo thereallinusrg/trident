@@ -43,6 +43,11 @@ export interface Message {
     readonly direction: 'inbound' | 'outbound';
     readonly type: string;
     readonly text?: string;
+    /** `text` as Desktop shows it, in Qt's StyledText (`<b>`, `<i>`, `<s>`, `<a href>`, `<br>`): markup, mentions
+     *  with names, links. Only if there is any formatting; else show `text` as plain text. */
+    readonly html?: string;
+    /** `text` is 1 to 3 emoji only: show them large. */
+    readonly bigEmoji?: boolean;
     readonly senderIdentity?: string;
     /** Inbound messages: the sender's display name. */
     readonly senderName?: string;

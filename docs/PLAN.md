@@ -324,6 +324,9 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     dconf (`/apps/harbour-trident/drafts/<conversationId>`, Nemo.Configuration); a draft survives editing a message.
 39. **Message text**: clickable links, Threema markup (`*bold*`, `_italic_`, `~strike~`), large emoji-only
     messages, status icons.
+    Done: the bridge runs upstream's `sanitizeAndParseTextToHtml` (markup, mentions with contact names, autolinker)
+    and turns its spans into StyledText (`text-html.ts`, unit-tested) as `Message.html`; `bigEmoji` for 1–3 emoji.
+    Ticks ◷ ✓ ✓✓ for the status. Still raw: mentions in quotes, previews and the cover.
 40. **Chat list**: pin and archive (task 32), date sections, search, draft marker.
 41. **Image gallery**: swipe between a chat's images, pinch zoom.
 42. **Settings and About** (task 33), then `qsTrId` for translations.

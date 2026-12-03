@@ -254,6 +254,16 @@ Page {
 
     readonly property var shownTypes: ["text", "image", "video", "audio", "file", "deleted"]
 
+    function statusMark(status) {
+        switch (status) {
+        case "pending": return " ◷"
+        case "sent": return " ✓"
+        case "delivered": return " ✓✓"
+        case "read": return " <font color=\"" + Theme.highlightColor + "\">✓✓</font>"
+        default: return ""
+        }
+    }
+
     function formatDuration(seconds) {
         var s = Math.round(seconds)
         return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + s % 60
@@ -275,6 +285,9 @@ Page {
             // Text messages: the text; media: the caption; locations: shown as a card instead.
             text: location ? "" : message.text || (shownTypes.indexOf(message.type) >= 0 ? "" : "[" + message.type + "]"),
             createdAt: message.createdAt,
+            // Desktop's formatting (markup, mention names, links) as StyledText, if any (RPC `Message.html`).
+            html: location ? "" : message.html || "",
+            bigEmoji: !!message.bigEmoji,
             status: message.status || "",
             // ListModel roles must exist with the same type in every item, so files and locations are flattened.
             mediaType: file.mediaType || "",
@@ -622,13 +635,19 @@ Page {
 
                 Label {
                     id: body
+                    readonly property bool styled: model.html !== "" && model.type !== "deleted"
                     width: parent.width
                     visible: text !== ""
                     wrapMode: Text.Wrap
                     horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
                     color: model.outbound ? Theme.highlightColor : Theme.primaryColor
+                    linkColor: model.outbound ? Theme.primaryColor : Theme.highlightColor
                     font.italic: model.type === "deleted"
-                    text: model.type === "deleted" ? qsTr("Message deleted") : model.text
+                    // Whisperfish: a few emoji alone are shown large.
+                    font.pixelSize: model.bigEmoji ? Theme.fontSizeHuge : Theme.fontSizeMedium
+                    textFormat: styled ? Text.StyledText : Text.PlainText
+                    text: model.type === "deleted" ? qsTr("Message deleted") : styled ? model.html : model.text
+                    onLinkActivated: Qt.openUrlExternally(link)
                 }
                 // Reactions grouped by emoji, own ones highlighted; tapping one adds or withdraws your own.
                 Flow {
@@ -667,14 +686,16 @@ Page {
                     }
                 }
 
+                // Time, edited, and Desktop's status as ticks: pending ◷, sent ✓, delivered ✓✓, read ✓✓ highlighted.
                 Label {
                     width: parent.width
                     horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryColor
+                    textFormat: Text.StyledText
                     text: Format.formatDate(new Date(model.createdAt), Formatter.TimeValue)
                           + (model.edited ? " · " + qsTr("edited") : "")
-                          + (model.status ? " · " + model.status : "")
+                          + page.statusMark(model.status)
                 }
             }
 
