@@ -269,7 +269,8 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
 22. **Edit and delete** (remorse, 6-hour rule). *Accept:* ⏸ edit and delete-for-everyone reach the phone; the
     6-hour rule is unit-tested with a mocked clock. Implemented as `messages.edit`, `messages.delete {forEveryone}` and
     `messages.removed`; Edit fills the text field, deletes run behind a remorse timer.
-23. **Message details page.** *Accept:* timestamps, edit history, reactions with names.
+23. **Message details page.** *Accept:* timestamps, edit history, reactions with names. Implemented as
+    `messages.details` and `MessageDetailsPage` ("Details" in the message menu).
 
 **D. Sending media**
 

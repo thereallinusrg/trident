@@ -7,6 +7,7 @@ import {Worker as NodeWorker} from 'node:worker_threads';
 import * as v from '@badrap/valita';
 import {create as createQrCode} from 'qrcode/lib/core/qrcode';
 import {ResettableDelayed} from '@threema/ts-utils/delayed/resettable-delayed';
+import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 
 import {EMOJI_LIST} from '~/app/ui/linking/emoji-list';
@@ -63,6 +64,7 @@ import {
     type MediaPart,
     type Message as MessageDto,
     type MessageActions,
+    type MessageDetails,
     type Notifications,
     type Profile,
     type Qr,
@@ -162,6 +164,7 @@ const FORWARD_PARAMS = v.object({
     messageId: v.string(),
     toConversationIds: v.array(v.string()),
 });
+const MESSAGE_PARAMS = v.object({conversationId: v.string(), messageId: v.string()});
 const EDIT_PARAMS = v.object({conversationId: v.string(), messageId: v.string(), text: v.string()});
 const DELETE_PARAMS = v.object({
     conversationId: v.string(),
@@ -437,6 +440,7 @@ export class BridgeSession {
             'messages.react': async (params) => await this._react(parseParams(REACT_PARAMS, params)),
             'messages.forward': async (params) => await this._forward(parseParams(FORWARD_PARAMS, params)),
             'messages.edit': async (params) => await this._edit(parseParams(EDIT_PARAMS, params)),
+            'messages.details': async (params) => await this._details(parseParams(MESSAGE_PARAMS, params)),
             'messages.delete': async (params) => await this._delete(parseParams(DELETE_PARAMS, params)),
             'media.fetch': async (params) => await this._fetchMedia(parseParams(MEDIA_PARAMS, params)),
         };
@@ -1323,5 +1327,59 @@ export class BridgeSession {
             }
         }
         return {};
+    }
+
+    /** Desktop's MessageDetailsModal, plus reactions with names (PLAN §4 task 23). */
+    private async _details(params: {conversationId: string; messageId: string}): Promise<MessageDetails> {
+        const backend = this._readyBackend();
+        const conversation = await this._getConversation(params.conversationId);
+        const store = await this._getMessage(conversation, params.messageId);
+        const message = store.get();
+        const view = message.view as typeof message.view & {
+            readonly receivedAt?: Date;
+            readonly sentAt?: Date;
+            readonly deliveredAt?: Date;
+            readonly deletedAt?: Date;
+        };
+        const common = view as CommonMessageView;
+        const text = 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
+        const iso = (key: string, date: Date | undefined): Record<string, string> =>
+            date !== undefined ? {[key]: date.toISOString()} : {};
+        const names = new Map<string, string | undefined>();
+        const reactions = [];
+        for (const reaction of common.reactions ?? []) {
+            const identity = reaction.senderIdentity;
+            if (!names.has(identity)) {
+                const contact =
+                    identity === this._identity || !isIdentityString(identity)
+                        ? undefined
+                        : await backend.model.contacts.getByIdentity(identity);
+                names.set(identity, contact?.get().view.displayName);
+            }
+            const senderName = names.get(identity);
+            reactions.push({
+                emoji: reaction.reaction,
+                senderIdentity: identity,
+                at: reaction.reactionAt.toISOString(),
+                ...(senderName !== undefined ? {senderName} : {}),
+            });
+        }
+        return {
+            id: String(view.id),
+            idHex: u64ToHexLe(view.id),
+            type: message.type,
+            direction: message.ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound',
+            createdAt: view.createdAt.toISOString(),
+            ...iso('receivedAt', view.receivedAt),
+            ...iso('sentAt', view.sentAt),
+            ...iso('deliveredAt', view.deliveredAt),
+            ...iso('readAt', view.readAt),
+            ...iso('editedAt', common.lastEditedAt),
+            ...iso('deletedAt', view.deletedAt),
+            ...(text !== undefined ? {text} : {}),
+            history: (common.history ?? []).map((entry) => ({editedAt: entry.editedAt.toISOString(), text: entry.text})),
+            reactions,
+            ...(FILE_MESSAGE_TYPES.has(message.type) ? {file: fileInfo(view as unknown as FileMessageView)} : {}),
+        };
     }
 }

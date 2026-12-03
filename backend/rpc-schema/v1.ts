@@ -54,7 +54,8 @@ export interface Message {
     readonly reactions: readonly Reaction[];
     /** The message this one quotes; `'not-found'` if it isn't on this device. */
     readonly quote?: Quote | 'not-found';
-    /** Set once the message was edited; `history` holds the earlier texts, oldest first. */
+    /** Set once the message was edited; `history` holds every version (the original at its creation time, up to the
+     *  current one), oldest first. */
     readonly editedAt?: string;
     readonly history?: readonly {readonly editedAt: string; readonly text: string}[];
     /** What the user may do with the message. Only on `messages.page` results and on `messages.events` of open
@@ -93,6 +94,31 @@ export interface MessageActions {
     readonly deleteForEveryone: boolean;
     /** From this device only; not while a file is being transferred. */
     readonly deleteForMe: boolean;
+}
+
+/** `messages.details`: what Desktop's message details dialog shows, plus who reacted. Times are ISO strings. */
+export interface MessageDetails {
+    readonly id: string;
+    /** The message ID as Desktop shows it (64-bit, hex, little endian). */
+    readonly idHex: string;
+    readonly type: string;
+    readonly direction: 'inbound' | 'outbound';
+    readonly createdAt: string;
+    /** Inbound. */
+    readonly receivedAt?: string;
+    /** Outbound. */
+    readonly sentAt?: string;
+    readonly deliveredAt?: string;
+    readonly readAt?: string;
+    readonly editedAt?: string;
+    readonly deletedAt?: string;
+    /** The current text or caption. */
+    readonly text?: string;
+    /** Once edited: every version, the original (at its creation time) up to the current one, oldest first. */
+    readonly history: readonly {readonly editedAt: string; readonly text: string}[];
+    /** Oldest first; `senderName` absent for the user's own. */
+    readonly reactions: readonly (Reaction & {readonly senderName?: string})[];
+    readonly file?: FileInfo;
 }
 
 /** A conversation a message can be forwarded to (`conversations.forwardTargets`). */
@@ -192,6 +218,10 @@ export interface Methods {
             readonly toConversationIds: readonly string[];
         };
         result: object;
+    };
+    readonly 'messages.details': {
+        params: {readonly conversationId: string; readonly messageId: string};
+        result: MessageDetails;
     };
     readonly 'messages.edit': {
         params: {readonly conversationId: string; readonly messageId: string; readonly text: string};

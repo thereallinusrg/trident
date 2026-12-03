@@ -295,8 +295,8 @@ Page {
 
             contentHeight: bubble.height + Theme.paddingMedium
             readonly property bool canSave: model.type === "file" || isVisual || model.type === "audio"
-            menu: model.canReact !== "none" || model.canQuote || model.canForward || model.canEdit || model.text !== ""
-                  || canSave || model.canDeleteForEveryone || model.canDeleteForMe
+            // Every message has Details.
+            menu: messageMenu
                   ? messageMenu : null
             onClicked: {
                 if (model.type === "image") {
@@ -376,6 +376,11 @@ Page {
                         visible: item.canSave
                         text: qsTr("Save to Downloads")
                         onClicked: media.save(page.conversationId, model.id, item.saveName, false)
+                    }
+                    MenuItem {
+                        text: qsTr("Details")
+                        onClicked: pageStack.push(Qt.resolvedUrl("MessageDetailsPage.qml"),
+                                                  {conversationId: page.conversationId, messageId: model.id})
                     }
                     MenuItem {
                         // A location is text upstream, but shown as a card here.

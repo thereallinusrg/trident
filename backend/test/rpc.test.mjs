@@ -95,6 +95,7 @@ test('methods that need a ready backend are refused while unlinked', async () =>
         ['messages.forward', {conversationId: '1', messageId: '2', toConversationIds: ['3']}],
         ['conversations.forwardTargets', undefined],
         ['messages.edit', {conversationId: '1', messageId: '2', text: 'x'}],
+        ['messages.details', {conversationId: '1', messageId: '2'}],
         ['messages.delete', {conversationId: '1', messageId: '2', forEveryone: true}],
         ['conversations.open', {conversationId: '1'}],
         ['conversations.markRead', {conversationId: '1'}],
