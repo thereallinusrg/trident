@@ -4,6 +4,7 @@
 
   import {APP_CONFIG} from '~/app/config';
   import Hint from '~/app/ui/components/atoms/hint/Hint.svelte';
+  import SafeStorageUnavailableNote from '~/app/ui/components/molecules/safe-storage-unavailable-note/SafeStorageUnavailableNote.svelte';
   import {i18n} from '~/app/ui/i18n';
   import type {LinkingWizardSetPasswordProps} from '~/app/ui/linking';
   import Step from '~/app/ui/linking/Step.svelte';
@@ -11,8 +12,12 @@
   import Password from '~/app/ui/svelte-components/blocks/Input/Password.svelte';
   import type {SvelteNullableBinding} from '~/app/ui/utils/svelte';
 
-  const {userPassword, shouldStorePassword, isSafeStorageAvailable}: LinkingWizardSetPasswordProps =
-    $props();
+  const {
+    userPassword,
+    shouldStorePassword,
+    isSafeStorageAvailable,
+    safeStorageUnavailableReason,
+  }: LinkingWizardSetPasswordProps = $props();
 
   let passwordComponent = $state<SvelteNullableBinding<Password>>(null);
 
@@ -20,6 +25,7 @@
   let shouldStorePasswordValue = $state<boolean>(isSafeStorageAvailable);
   let confirmation = $state<string>('');
   let showErrors = $state<boolean>(false);
+  let isSafeStorageUnavailableNoteVisible = $state<boolean>(false);
   const errors: {minPasswordLength: string | undefined; passwordEquality: string | undefined} =
     $derived({
       minPasswordLength:
@@ -58,6 +64,7 @@
     event.preventDefault();
 
     if (!isSafeStorageAvailable) {
+      isSafeStorageUnavailableNoteVisible = true;
       return;
     }
 
@@ -76,7 +83,7 @@
       <p class="intro">
         {$i18n.t(
           'dialog--linking-set-password.prose--intro',
-          'The password will protect your messages, {shortAppName} ID and other data on this computer. You have to enter it when starting {shortAppName} for Desktop.',
+          'The password will protect your messages, {shortAppName} ID and other data on this computer.',
           {
             shortAppName: import.meta.env.SHORT_APP_NAME,
           },
@@ -128,12 +135,12 @@
             <label for="savePassword"
               >{$i18n.t(
                 'dialog--linking-set-password.label--save-password',
-                'Save securely on device',
+                'Save password and log me in automatically',
               )}</label
             >
             <Switch
               bind:checked={shouldStorePasswordValue}
-              disabled={!isSafeStorageAvailable}
+              disabled={!isSafeStorageAvailable && safeStorageUnavailableReason === undefined}
               onclick={handleClickSwitch}
               onkeydown={(event: KeyboardEvent) => {
                 if (event.key === ' ') {
@@ -142,17 +149,11 @@
               }}
             />
           </div>
-          <div class="save">
-            {shouldStorePasswordValue
-              ? $i18n.t(
-                  'dialog--linking-set-password.prose--save-password--hint-true',
-                  'You will be logged in automatically when you open the Desktop app.',
-                )
-              : $i18n.t(
-                  'dialog--linking-set-password.prose---save-password-hint-false',
-                  'You will need to enter your password each time you open the Desktop app.',
-                )}
-          </div>
+          {#if isSafeStorageUnavailableNoteVisible && safeStorageUnavailableReason !== undefined}
+            <div class="safe-storage-note">
+              <SafeStorageUnavailableNote reason={safeStorageUnavailableReason} />
+            </div>
+          {/if}
         </div>
       </div>
     </div>
@@ -205,6 +206,10 @@
       flex-direction: row-reverse;
       gap: rem(8px);
       color: var(--t-text-e2-color);
+    }
+
+    .safe-storage-note {
+      margin-top: rem(8px);
     }
   }
 

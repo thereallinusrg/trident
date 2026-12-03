@@ -16,18 +16,22 @@ import {
 
 const UPDATE_INFO_SCHEMA = v
     .object({
-        latestVersion: v
+        latestAvailableVersion: v
             .object({
                 version: v.string(),
                 versionCode: v.number(),
+                /**
+                 * Flag that allows us to control the displaying of the dialog more granualary
+                 */
+                windows10MigrationAvailable: v.boolean().optional(),
             })
             .rest(v.unknown()),
     })
     .rest(v.unknown());
 
 export type UpdateInfo = Pick<
-    v.Infer<typeof UPDATE_INFO_SCHEMA>['latestVersion'],
-    'version' | 'versionCode'
+    v.Infer<typeof UPDATE_INFO_SCHEMA>['latestAvailableVersion'],
+    'version' | 'versionCode' | 'windows10MigrationAvailable'
 >;
 
 export class Updater {
@@ -60,6 +64,22 @@ export class Updater {
             // Nothing to update.
             return;
         }
+        // Windows 10 users need to migrate, so inform the user instead of offering the update.
+        const {os, osVersion} = this._services.systemInfo;
+        if (os === 'windows' && osVersion.toLowerCase().startsWith('windows 10')) {
+            this._log.info(
+                `Update ${updateInfo.version} is available, but Windows 10 is no longer supported`,
+            );
+
+            // This check is necessary as we need a feature to delay the migration (e.g. if the new
+            // certificate arrives late).
+            if (updateInfo.windows10MigrationAvailable === true) {
+                await this._services.systemDialog.open({type: 'windows-10-migration'});
+            }
+
+            return;
+        }
+
         const context = {
             currentVersion: import.meta.env.BUILD_VERSION,
             latestVersion: updateInfo.version,
@@ -174,9 +194,10 @@ export class Updater {
                     cache: 'no-store',
                     credentials: 'omit',
                     referrerPolicy: 'no-referrer',
+                    // Note: The `user-agent` header is ignored by Chromium and is instead set in
+                    // the Electron main process.
                     headers: {
-                        'user-agent': STATIC_CONFIG.USER_AGENT,
-                        'accept': 'application/json',
+                        accept: 'application/json',
                     },
                 },
             );
@@ -197,7 +218,7 @@ export class Updater {
         let updateInfo: UpdateInfo;
         try {
             const data = (await response.json()) as unknown;
-            updateInfo = UPDATE_INFO_SCHEMA.parse(data).latestVersion;
+            updateInfo = UPDATE_INFO_SCHEMA.parse(data).latestAvailableVersion;
         } catch (error) {
             this._log.error(`Could not parse update info JSON: ${error}`);
             return undefined;
@@ -286,9 +307,10 @@ export class Updater {
             cache: 'no-store',
             credentials: 'omit',
             referrerPolicy: 'no-referrer',
+            // Note: The `user-agent` header is ignored by Chromium and is instead set in the
+            // Electron main process.
             headers: {
-                'user-agent': STATIC_CONFIG.USER_AGENT,
-                'accept': 'application/octet-stream',
+                accept: 'application/octet-stream',
             },
         });
         if (response.body === null) {

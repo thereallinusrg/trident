@@ -3,9 +3,10 @@ packages:
   - packages/*
 
 allowBuilds:
+  '@swc/core': true
   '@threema/eslint-plugin-threema': true
   'argon2@https://codeload.github.com/threema-ch/node-argon2/tar.gz/d25269c471b3ece9831662fab366db531e9cfc90': true
-  'better-sqlcipher@https://codeload.github.com/threema-ch/better-sqlcipher/tar.gz/e74f8b8d8fa5d000071f3e433adbd255fde84a4a': true
+  better-sqlcipher@https://codeload.github.com/threema-ch/better-sqlcipher/tar.gz/30325a3bfd8901035ef9a76d80f7545afa6e7d74: true
   electron: true
   esbuild: true
   eslint-plugin-threema: true
@@ -25,7 +26,7 @@ catalog:
   '@storybook/svelte-vite': 10.3.4
   '@tailwindcss/vite': 4.2.1
   '@types/debug': ~4.1.12
-  '@types/node': ~22.17.0
+  '@types/node': ~24.19.2
   '@typescript-eslint/eslint-plugin': ~8.42.0
   '@typescript-eslint/parser': ~8.42.0
   '@typescript-eslint/rule-tester': ~8.42.0
@@ -39,6 +40,7 @@ catalog:
   eslint-plugin-storybook: 10.3.4
   eslint: ~9.34.0
   globals: 16.3.0
+  i18next-cli: ~1.76.0
   long: 5.3.2
   playwright: 1.56.1
   prettier-plugin-svelte: 3.5.1
@@ -52,6 +54,7 @@ catalog:
   tailwind-merge: ~3.5.0
   tailwind-variants: ~3.2.2
   tailwindcss: 4.2.1
+  tweetnacl: 1.0.3
   typescript-eslint: ~8.42.0
   typescript: ~5.9.2
   vite-plugin-istanbul: 7.1.0
@@ -65,11 +68,13 @@ minimumReleaseAge: 10080
 
 minimumReleaseAgeExclude:
   - '@threema/*'
+  - electron@45.2.3
 
 minimumReleaseAgeStrict: true
 
 overrides:
-  "@electron/rebuild>node-abi": "4.17.0"
+  "@electron/rebuild>node-abi": "4.35.0"
+  "macos-alias>nan": "2.30.0"
 
 pmOnFail: error
 

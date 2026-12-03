@@ -12,10 +12,6 @@
     "label--attach-file": "Attach File",
     "label--create-poll": "Create Poll"
   },
-  "conference-call": {
-    "action--copy-invite": "Copy conference link",
-    "action--invite": "Invite people"
-  },
   "contacts": {
     "action--add-contact": "New Contact",
     "action--add-contact-from-work-directory": "Add Contact from Company Directory",
@@ -66,6 +62,7 @@
   "dialog--auto-app-update-failed": {
     "action--confirm": "Retry now",
     "action--dismiss": "Retry later",
+    "prose--description-manual-download": "If the automatic update fails, please download and install the update manually:",
     "prose--info": "Download failed!"
   },
   "dialog--auto-app-update-prompt": {
@@ -123,7 +120,9 @@
     "action--save": "Save",
     "action--send": "Send",
     "label--locked-due-to-system-suspend": "System Suspension Detected",
-    "prose--locked-due-to-system-suspend": "{fullAppName} was locked to protect your data while your device was suspended."
+    "markup--safe-storage-secret-portal-missing": "Your password cannot be saved securely. First, make sure a system keyring is installed (e.g. GNOME Keyring or KWallet), unlocked, and set as default. Then, restart {shortAppName}. <slot_1>Learn more</slot_1>",
+    "prose--locked-due-to-system-suspend": "{fullAppName} was locked to protect your data while your device was suspended.",
+    "prose--safe-storage-secret-portal-backend-failed": "Your password cannot be saved securely because the system keyring did not provide a key. Make sure your keyring is unlocked and set as default, and restart {shortAppName}."
   },
   "dialog--compose-media-message": {
     "error--failed-to-send": "Failed to send media files",
@@ -385,11 +384,9 @@
     "error--password-length": "Please enter at least {n, plural, =1 {1 character} other {# characters}}",
     "label--password": "Password",
     "label--repeat-password": "Repeat Password",
-    "label--save-password": "Save securely on device",
+    "label--save-password": "Save password and log me in automatically",
     "label--title": "Set Password",
-    "prose---save-password-hint-false": "You will need to enter your password each time you open the Desktop app.",
-    "prose--intro": "The password will protect your messages, {shortAppName} ID, and other data on this computer. You have to enter it when starting the desktop app.",
-    "prose--save-password--hint-true": "You will be logged in automatically when you open the Desktop app.",
+    "prose--intro": "The password will protect your messages, {shortAppName} ID, and other data on this computer.",
     "prose--save-password-tooltip": "Your password is stored using your system's default secure credential storage.",
     "prose--save-password-tooltip-unavailable": "{shortAppName} for Desktop could not detect a default secure credential storage on your device."
   },
@@ -538,6 +535,12 @@
     "prose--level-server-verified-work": "This verification level is only available in {fullAppName}; it indicates that the {shortAppName} ID belongs to an internal company contact.",
     "prose--level-unverified": "The ID and public key have been obtained from the server because you received a message from this contact for the first time or added the ID manually. No matching contact was found in your address book (by phone number or email), and therefore you cannot be sure that the person is who they claim to be in their messages."
   },
+  "dialog--windows-10-migration": {
+    "label--title": "Outdated Operating System",
+    "prose--description": "You are using Windows 10, which is outdated. If possible, please upgrade to Windows 11. If upgrading is not possible, please follow the instructions provided below to ensure that this app can continue to receive updates for the time being:",
+    "prose--faq-link": "https://threema.com/en/faq/desktop-installation-windows",
+    "prose--faq-link-text": "Using Threema for Desktop on Windows 10"
+  },
   "emoji-picker": {
     "error--emoji-picker-preferences": "Emoji picker preferences could not be loaded",
     "label--most-used": "Most used"
@@ -591,6 +594,12 @@
     "prose--leave": "If you leave the group, you can no longer participate in the conversation."
   },
   "messaging": {
+    "action--call-collapse-panel": "Collapse call",
+    "action--call-expand-panel": "Expand call",
+    "action--call-leave": "Leave call",
+    "action--call-toggle-camera": "Camera",
+    "action--call-toggle-microphone": "Microphone",
+    "action--call-toggle-screen-sharing": "Share screen",
     "action--conversation-option-archive": "Archive",
     "action--conversation-option-delete": "Delete",
     "action--conversation-option-pin": "Pin",
@@ -626,7 +635,9 @@
     "error--call-group-calls-disabled": "Group calls are disabled",
     "error--call-group-full": "Maximum reached: No more participants can join this group call",
     "error--call-group-left-kicked-or-removed": "Group call ended because you left the group",
+    "error--call-microphone-unavailable": "Microphone could not be turned on",
     "error--call-not-running": "Call has already ended",
+    "error--call-screen-sharing-unavailable": "Screen could not be shared",
     "error--call-unexpected-error": "Call ended due to an unexpected error",
     "error--chunking-failed": "Could not send message",
     "error--contact-blocked": "You cannot send a message to this contact because it is blocked.",
@@ -665,21 +676,26 @@
     "hint--drop-files-to-send": "Drop files here to send",
     "hint--media-thumbnail": "Media preview",
     "label--call-connecting": "Connecting…",
+    "label--call-default-device": "Default",
     "label--call-join-long": "Join call",
     "label--call-join-short": "Join",
     "label--call-participant-count": "{n, plural, =0 {No Participants} =1 {1 Participant} other {# Participants}}",
+    "label--call-participant-muted": "Microphone is muted",
     "label--call-screen-sharing-picker-title": "Select What to Share",
     "label--call-screen-sharing-picker-title-screens": "Entire Screen",
     "label--call-screen-sharing-picker-title-windows": "Application Window",
     "label--call-screen-sharing-stop": "Stop sharing",
+    "label--call-select-audio-device": "Select audio device",
     "label--call-select-audio-input": "Microphone",
     "label--call-select-audio-output": "Speakers",
+    "label--call-select-camera": "Select camera",
     "label--call-start-long": "Start call",
+    "label--call-unnamed-device": "Device {n}",
     "label--call-video-collapse": "Collapse",
     "label--call-video-expand": "Expand",
     "label--call-video-fullscreen": "Full screen",
+    "label--call-video-of-participant": "Video of {name}",
     "label--call-video-pip": "Picture-in-Picture",
-    "label--call-video-pip-indicator": "Picture-in-picture mode is active",
     "label--compose-area": "Write a message…",
     "label--default-audio-message-preview": "Voice Message",
     "label--default-file-message-preview": "File",
@@ -769,6 +785,7 @@
     "label--threema-work-username": "{fullAppName} Username",
     "label--title": "Settings",
     "label--typing-indicator": "Typing Indicator",
+    "prose--call-settings": "{shortAppName} Calls, Video Calls, Group Calls",
     "prose--do-not-disturb-mentioned-off": "You will not receive any notifications",
     "prose--do-not-disturb-mentioned-on": "You will only receive notifications when you are mentioned"
   },
