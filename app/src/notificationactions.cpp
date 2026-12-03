@@ -2,6 +2,7 @@
 #include "notificationactions.h"
 
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QDebug>
 
 const char *const NotificationActions::Service = "ch.linusrg.trident";
