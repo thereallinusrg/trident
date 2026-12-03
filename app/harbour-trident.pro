@@ -16,6 +16,7 @@ DISTFILES += \
     qml/cover/CoverPage.qml \
     qml/components/PinchZoomImage.qml \
     qml/components/QrCode.qml \
+    qml/components/Avatar.qml \
     qml/pages/StatusPage.qml \
     qml/pages/LinkingPage.qml \
     qml/pages/UnlockPage.qml \

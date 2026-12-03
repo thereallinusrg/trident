@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// conversations.list, kept up to date by conversations.events; newest first.
+// conversations.list, kept up to date by conversations.events; newest first, with each chat's picture.
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     id: page
@@ -27,6 +28,9 @@ Page {
             id: conversation.id,
             name: conversation.name || conversation.identity || "",
             unreadCount: conversation.unreadCount,
+            avatarColor: conversation.avatar ? conversation.avatar.color : "",
+            avatarInitials: conversation.avatar ? conversation.avatar.initials : "",
+            avatarPath: conversation.avatar && conversation.avatar.path ? conversation.avatar.path : "",
             lastUpdate: conversation.lastUpdate || "",
             preview: preview(conversation.lastMessage)
         }
@@ -111,11 +115,21 @@ Page {
             contentHeight: Theme.itemSizeMedium
             onClicked: pageStack.push(Qt.resolvedUrl("ConversationPage.qml"), {conversationId: model.id, name: model.name})
 
+            Avatar {
+                id: avatar
+                x: Theme.horizontalPageMargin
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.itemSizeMedium - 2 * Theme.paddingSmall
+                color: model.avatarColor
+                initials: model.avatarInitials
+                path: model.avatarPath
+            }
+
             Column {
                 anchors {
-                    left: parent.left
+                    left: avatar.right
                     right: unread.left
-                    leftMargin: Theme.horizontalPageMargin
+                    leftMargin: Theme.paddingLarge
                     rightMargin: Theme.paddingMedium
                     verticalCenter: parent.verticalCenter
                 }

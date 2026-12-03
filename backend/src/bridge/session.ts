@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Owns the backend worker and upstream's BackendController, and maps them to RPC v1 (rpc-schema/v1.md).
+import {createHash} from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {Worker as NodeWorker} from 'node:worker_threads';
@@ -53,6 +54,7 @@ import {
     ErrorCode,
     RPC_VERSION,
     type AddContactResult,
+    type Avatar,
     type BridgeState,
     type ConnectionStateName,
     type Contact as ContactDto,
@@ -93,6 +95,7 @@ import {createStubServices} from './stub-services';
 
 type Notify = <TMethod extends keyof Notifications>(method: TMethod, params: Notifications[TMethod]) => void;
 type ConversationStore = RemoteModelStore<Conversation>;
+type ReceiverStore = Awaited<ReturnType<ReturnType<ConversationStore['get']>['controller']['receiver']>>;
 type ContactStore = NonNullable<Awaited<ReturnType<BackendController['model']['contacts']['getByUid']>>>;
 /** A message model store as the endpoint delivers it to this thread. */
 type LastMessageStore = Awaited<
@@ -307,6 +310,14 @@ function editableMessage(store: MessageStore): EditableMessage {
         ...(sentAt !== undefined ? {sentAt: sentAt.getTime()} : {}),
         ...(FILE_MESSAGE_TYPES.has(type) ? {fileState: (view as unknown as FileMessageView).state} : {}),
     };
+}
+
+/** The first `count` characters as the user sees them (grapheme clusters), like upstream's getGraphemeClusters. */
+function graphemes(text: string, count: number): string {
+    const segments = new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text);
+    return Array.from(segments, (segment) => segment.segment)
+        .slice(0, count)
+        .join('');
 }
 
 /** At most `max` characters (code points, so emojis aren't cut in half). */
@@ -674,8 +685,17 @@ export class BridgeSession {
             );
         const lastMessage = await conversation.get().controller.lastMessageStore();
         const id = await conversationId(conversation);
+        // A new name or picture changes the conversation's DTO too.
+        const receiver = await conversation.get().controller.receiver();
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const picture = await receiver.get().controller.profilePicture;
         this._retained.push(
             lastMessage,
+            receiver,
+            picture,
+            // The union of receiver store types defeats inference.
+            onChange(receiver as {subscribe: (subscriber: (value: unknown) => void) => unknown}, notifyConversation),
+            onChange(picture, notifyConversation),
             onChange(conversation, notifyConversation),
             onChange(lastMessage, (message) => {
                 if (message === undefined) {
@@ -707,7 +727,8 @@ export class BridgeSession {
     private async _conversationDto(conversation: ConversationStore): Promise<ConversationDto> {
         const {view, controller} = conversation.get();
         const id = await conversationId(conversation);
-        const receiver = (await controller.receiver()).get();
+        const receiverStore = await controller.receiver();
+        const receiver = receiverStore.get();
         const lastMessage = (await controller.lastMessageStore()).get();
         return {
             id,
@@ -715,10 +736,46 @@ export class BridgeSession {
             // Distribution lists are a stub upstream (DESK-236) and have no name yet.
             name: 'displayName' in receiver.view ? receiver.view.displayName : '',
             ...(receiver.type === ReceiverType.CONTACT ? {identity: receiver.view.identity} : {}),
+            avatar: await this._avatar(receiverStore),
             unreadCount: view.unreadMessageCount,
             ...(view.lastUpdate !== undefined ? {lastUpdate: view.lastUpdate.toISOString()} : {}),
             ...(lastMessage !== undefined ? {lastMessage: await this._messageDto(lastMessage, id, conversation)} : {}),
         };
+    }
+
+    /**
+     * Desktop's profile picture: the picture, else initials on the receiver's color. The picture goes to the media
+     * cache under its hash, so a new picture gets a new path.
+     */
+    private async _avatar(receiverStore: ReceiverStore): Promise<Avatar> {
+        const receiver = receiverStore.get();
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        const {color, picture} = (await receiver.controller.profilePicture).get().view;
+        let initials = '';
+        switch (receiver.type) {
+            case ReceiverType.CONTACT:
+                ({initials} = receiver.view);
+                break;
+            case ReceiverType.GROUP:
+                // getGroupInitials (`ud/common/model/group.ts`)
+                initials =
+                    receiver.view.name.length > 0
+                        ? graphemes(receiver.view.name, 2)
+                        : u64ToHexLe(receiver.view.groupId).substring(0, 2);
+                break;
+            default:
+                break;
+        }
+        let picturePath: string | undefined;
+        if (picture !== undefined && picture.byteLength > 0) {
+            const bytes = picture as Uint8Array;
+            const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 32);
+            // Threema sends JPEG; PNG is recognised by its signature.
+            const mediaType = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : 'image/jpeg';
+            picturePath = (await this._media.get(`avatar-${hash}`, async () => await Promise.resolve({bytes, mediaType})))
+                .path;
+        }
+        return {color, initials, ...(picturePath !== undefined ? {path: picturePath} : {})};
     }
 
     /**

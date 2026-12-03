@@ -144,9 +144,19 @@ export interface Conversation {
     readonly type: 'contact' | 'group' | 'distribution-list';
     readonly name: string;
     readonly identity?: string;
+    readonly avatar: Avatar;
     readonly unreadCount: number;
     readonly lastUpdate?: string;
     readonly lastMessage?: Message;
+}
+
+/** A contact's or group's picture, as Desktop shows it: the picture, else the initials on the color. */
+export interface Avatar {
+    /** Desktop's color name (`deep-orange`, `teal`, …); the app picks the shade. */
+    readonly color: string;
+    readonly initials: string;
+    /** The picture, decrypted, in the media cache (JPEG or PNG). If the file is gone, list again. */
+    readonly path?: string;
 }
 
 /** A contact the user added (acquaintance level `direct`), as in Desktop's contact list. */
