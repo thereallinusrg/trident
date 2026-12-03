@@ -2,17 +2,95 @@
 // One conversation: messages.page, updates from messages.events (conversations.open), and messages.sendText.
 // Long press: react (👍 👎, More…), quote, forward, edit, copy, save, delete; what's offered follows the message's
 // `can` (RPC v1). Deletes wait for a remorse timer, like the rest of Sailfish.
+// Like Whisperfish: a header with the avatar, day separators, sender names in group chats (in the sender's color,
+// like Desktop), and the contact's page attached to the right.
 // Media follow Whisperfish (qml/components/attachment/): images and videos as a cropped thumbnail that opens a viewer,
 // audio as an inline player, other files as icon + name that open from Downloads. Locations open in the browser.
 import QtQuick 2.5 // autoTransform
 import QtMultimedia 5.6
 import Sailfish.Silica 1.0
+import "../components"
+import "../js/colors.js" as Colors
 
 Page {
     id: page
 
     property string conversationId
     property string name
+    // The RPC `Conversation`, if the opener has it; else fetched. Kept up to date from conversations.events.
+    property var conversation: null
+
+    readonly property bool isGroup: conversation !== null && conversation.type === "group"
+    readonly property bool darkTheme: Theme.colorScheme === Theme.LightOnDark
+
+    function subtitle() {
+        if (conversation === null) {
+            return ""
+        }
+        if (conversation.type === "contact") {
+            return conversation.identity || ""
+        }
+        if (conversation.type === "group" && conversation.memberCount !== undefined) {
+            return qsTr("%n member(s)", "", conversation.memberCount)
+        }
+        return ""
+    }
+
+    // The contact's page, attached to the right (Whisperfish: pushAttached). Only for the user's own contacts
+    // (contacts.list); a group page comes with group management.
+    property var attachedContact: null
+
+    function attachContactPage() {
+        if (attachedContact !== null && status === PageStatus.Active && !pageStack.nextPage(page)) {
+            pageStack.pushAttached(Qt.resolvedUrl("ContactPage.qml"), {contact: attachedContact, fromChat: true})
+        }
+    }
+
+    onStatusChanged: attachContactPage()
+    onAttachedContactChanged: attachContactPage()
+
+    function loadConversation() {
+        if (conversation === null) {
+            rpc.call("conversations.list", {}, function (error, result) {
+                if (error) {
+                    return
+                }
+                for (var i = 0; i < result.length; i++) {
+                    if (result[i].id === page.conversationId) {
+                        page.conversation = result[i]
+                        page.loadContact()
+                        return
+                    }
+                }
+            })
+        } else {
+            loadContact()
+        }
+    }
+
+    function loadContact() {
+        if (conversation.type !== "contact" || attachedContact !== null) {
+            return
+        }
+        rpc.call("contacts.list", {}, function (error, result) {
+            if (error) {
+                return
+            }
+            for (var i = 0; i < result.length; i++) {
+                if (result[i].identity === page.conversation.identity) {
+                    page.attachedContact = result[i]
+                    return
+                }
+            }
+        })
+    }
+
+    // Day separators: ListView sections keyed by local midnight.
+    function dayOf(iso) {
+        var d = new Date(iso)
+        d.setHours(0, 0, 0, 0)
+        return d.toISOString()
+    }
 
     // Like Desktop's MessageList: read while the user sees the conversation, i.e. this page is on top and the app
     // is in the foreground (not minimized to its cover).
@@ -179,6 +257,8 @@ Page {
             type: message.type,
             outbound: outbound,
             senderName: outbound ? qsTr("You") : message.senderName || message.senderIdentity || "",
+            senderColor: message.senderColor || "",
+            day: dayOf(message.createdAt),
             // Text messages: the text; media: the caption; locations: shown as a card instead.
             text: location ? "" : message.text || (shownTypes.indexOf(message.type) >= 0 ? "" : "[" + message.type + "]"),
             createdAt: message.createdAt,
@@ -238,6 +318,7 @@ Page {
     function open() {
         rpc.call("conversations.open", {conversationId: conversationId})
         reload()
+        loadConversation()
     }
 
     Component.onCompleted: open()
@@ -246,7 +327,10 @@ Page {
     Connections {
         target: rpc
         onNotification: {
-            if (method === "messages.removed" && params.conversationId === page.conversationId) {
+            if (method === "conversations.events" && params.conversation.id === page.conversationId) {
+                page.conversation = params.conversation
+                page.name = params.conversation.name || params.conversation.identity || page.name
+            } else if (method === "messages.removed" && params.conversationId === page.conversationId) {
                 page.remove(params.messageId)
                 if (params.messageId === page.editId) {
                     page.clearEdit()
@@ -277,7 +361,45 @@ Page {
         clip: true
         model: messages
 
-        header: PageHeader { title: page.name }
+        header: PageHeader {
+            id: header
+            title: page.name
+            description: page.subtitle()
+            // Leave room for the avatar on the left (Whisperfish: ConversationPageHeader.qml).
+            leftMargin: headerAvatar.width + 2 * Theme.horizontalPageMargin
+
+            Avatar {
+                id: headerAvatar
+                x: Theme.horizontalPageMargin
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.itemSizeSmall
+                visible: page.conversation !== null
+                color: page.conversation && page.conversation.avatar ? page.conversation.avatar.color : ""
+                initials: page.conversation && page.conversation.avatar ? page.conversation.avatar.initials : ""
+                path: page.conversation && page.conversation.avatar && page.conversation.avatar.path
+                      ? page.conversation.avatar.path : ""
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: page.attachedContact !== null
+                    onClicked: pageStack.navigateForward()
+                }
+            }
+        }
+
+        section {
+            property: "day"
+            delegate: Label {
+                x: Theme.horizontalPageMargin
+                width: list.width - 2 * Theme.horizontalPageMargin
+                height: implicitHeight + Theme.paddingLarge
+                verticalAlignment: Text.AlignBottom
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.highlightColor
+                text: Format.formatDate(new Date(section), Formatter.TimepointSectionRelative)
+            }
+        }
 
         delegate: ListItem {
             id: item
@@ -412,8 +534,21 @@ Page {
                 id: bubble
                 x: model.outbound ? parent.width - width - Theme.horizontalPageMargin : Theme.horizontalPageMargin
                 width: attachment.item ? attachment.width
-                                       : Math.min(Math.max(body.implicitWidth, quote.implicitWidth, reactionRow.implicitWidth),
+                                       : Math.min(Math.max(body.implicitWidth, quote.implicitWidth, reactionRow.implicitWidth,
+                                                           senderLabel.visible ? senderLabel.implicitWidth : 0),
                                                   page.width * 0.75)
+
+                // Group chats: who sent it, in their color (Desktop: Sender.svelte).
+                Label {
+                    id: senderLabel
+                    visible: page.isGroup && !model.outbound
+                    width: parent.width
+                    truncationMode: TruncationMode.Fade
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    font.bold: true
+                    color: Colors.shade(model.senderColor, page.darkTheme, Theme.secondaryHighlightColor)
+                    text: model.senderName
+                }
 
                 // The quoted message (Whisperfish: QuotedMessagePreview.qml); tapping it shows it in the list.
                 BackgroundItem {

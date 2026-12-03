@@ -32,6 +32,8 @@ Page {
             avatarInitials: conversation.avatar ? conversation.avatar.initials : "",
             avatarPath: conversation.avatar && conversation.avatar.path ? conversation.avatar.path : "",
             lastUpdate: conversation.lastUpdate || "",
+            // For the chat's header, without fetching the list again.
+            json: JSON.stringify(conversation),
             preview: preview(conversation.lastMessage)
         }
         for (var i = 0; i < conversations.count; i++) {
@@ -113,7 +115,8 @@ Page {
 
         delegate: ListItem {
             contentHeight: Theme.itemSizeMedium
-            onClicked: pageStack.push(Qt.resolvedUrl("ConversationPage.qml"), {conversationId: model.id, name: model.name})
+            onClicked: pageStack.push(Qt.resolvedUrl("ConversationPage.qml"), {
+                conversationId: model.id, name: model.name, conversation: JSON.parse(model.json)})
 
             Avatar {
                 id: avatar

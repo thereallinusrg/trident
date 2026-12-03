@@ -736,6 +736,13 @@ export class BridgeSession {
             // Distribution lists are a stub upstream (DESK-236) and have no name yet.
             name: 'displayName' in receiver.view ? receiver.view.displayName : '',
             ...(receiver.type === ReceiverType.CONTACT ? {identity: receiver.view.identity} : {}),
+            // `members` excludes the user (GroupView), who counts while still a member.
+            ...(receiver.type === ReceiverType.GROUP
+                ? {
+                      memberCount:
+                          receiver.view.members.size + (receiver.view.userState === GroupUserState.MEMBER ? 1 : 0),
+                  }
+                : {}),
             avatar: await this._avatar(receiverStore),
             unreadCount: view.unreadMessageCount,
             ...(view.lastUpdate !== undefined ? {lastUpdate: view.lastUpdate.toISOString()} : {}),
@@ -800,6 +807,7 @@ export class BridgeSession {
                 direction: 'inbound',
                 senderIdentity: sender.identity,
                 ...(sender.name !== undefined ? {senderName: sender.name} : {}),
+                ...(sender.color !== undefined ? {senderColor: sender.color} : {}),
             };
         } else {
             const status =
@@ -844,17 +852,18 @@ export class BridgeSession {
     }
 
     /** The sender of a message: the contact for inbound messages, the user for outbound ones (no name). */
-    private async _sender(store: MessageStore): Promise<{identity: string; name?: string}> {
+    private async _sender(store: MessageStore): Promise<{identity: string; name?: string; color?: string}> {
         const message = store.get();
         if (message.ctx !== MessageDirection.INBOUND) {
             return {identity: this._identity!};
         }
         // Only inbound controllers have `sender()`; `ctx` does not narrow the remote controller type.
         const controller = message.controller as unknown as {
-            sender: () => Promise<{get: () => {view: {identity: string; displayName: string}}}>;
+            sender: () => Promise<{get: () => {view: {identity: string; displayName: string; color: string}}}>;
         };
         const {view} = (await controller.sender()).get();
-        return {identity: view.identity, name: view.displayName};
+        // Desktop colors sender names with the contact's color (Sender.svelte, getMessageSenderData).
+        return {identity: view.identity, name: view.displayName, color: view.color};
     }
 
     /** Like upstream's getMessageQuote (`ud/common/viewmodel/conversation/main/message/regular-message/store`). */

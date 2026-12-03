@@ -8,6 +8,8 @@ Page {
     id: page
 
     property var contact
+    // Attached to the contact's chat: no "Open chat".
+    property bool fromChat
 
     readonly property var verificationTexts: ({
         "unverified": qsTr("Not verified"),
@@ -25,6 +27,7 @@ Page {
         contentHeight: column.height
 
         PullDownMenu {
+            visible: !page.fromChat
             MenuItem {
                 text: qsTr("Open chat")
                 // Directly above the chat list, like ContactsPage.

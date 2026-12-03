@@ -302,6 +302,22 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     doesn't do; Remove already ends at the linking screen. *Accept:* ⏸ the phone shows the new device name; after
     Remove the phone no longer lists Trident and linking from scratch works.
 
+**G. UI polish** (from the Whisperfish comparison, 2026-12-03; order agreed with the human)
+
+36. **Group chat readability**: chat header with avatar and subtitle (ID or member count), the contact's page attached
+    to the right, day separators, sender names in groups in Desktop's per-contact color (`Message.senderColor`,
+    `Conversation.memberCount`, RPC v1 additive). *Accept:* ⏸ a group chat on the Jolla shows who wrote what.
+37. **Notifications and cover** (#30): Nemo notifications with Reply and Mark as read; cover with unread count and
+    the latest chats. First verify what the bridge does while the window is closed. *Accept:* ⏸ a message from the
+    phone notifies while Trident is in the background.
+38. **Compose bar**: multi-line field, send button, drafts per chat; then "+" to attach a picture or file (tasks
+    25–26). *Accept:* ⏸ a multi-line text arrives with its line breaks.
+39. **Message text**: clickable links, Threema markup (`*bold*`, `_italic_`, `~strike~`), large emoji-only
+    messages, status icons.
+40. **Chat list**: pin and archive (task 32), date sections, search, draft marker.
+41. **Image gallery**: swipe between a chat's images, pinch zoom.
+42. **Settings and About** (task 33), then `qsTrId` for translations.
+
 ---
 
 ## 5. Known risks / blockers (ordered by expected pain)

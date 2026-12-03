@@ -46,6 +46,8 @@ export interface Message {
     readonly senderIdentity?: string;
     /** Inbound messages: the sender's display name. */
     readonly senderName?: string;
+    /** Inbound messages: the sender's color (an `Avatar` color name), for the name in group chats. */
+    readonly senderColor?: string;
     readonly createdAt: string;
     readonly status?: 'pending' | 'sent' | 'delivered' | 'read';
     readonly file?: FileInfo;
@@ -144,6 +146,8 @@ export interface Conversation {
     readonly type: 'contact' | 'group' | 'distribution-list';
     readonly name: string;
     readonly identity?: string;
+    /** Groups: members, the user included while still a member. */
+    readonly memberCount?: number;
     readonly avatar: Avatar;
     readonly unreadCount: number;
     readonly lastUpdate?: string;
