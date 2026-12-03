@@ -9,6 +9,7 @@
 import QtQuick 2.5 // autoTransform
 import QtMultimedia 5.6
 import Sailfish.Silica 1.0
+import Nemo.Configuration 1.0
 import "../components"
 import "../js/colors.js" as Colors
 
@@ -181,9 +182,14 @@ Page {
     property string editId
     property string editType
     property string editOriginal
+    // The draft while editing; it comes back afterwards.
+    property string editStash
 
     function startEdit(messageId, type, text) {
         clearQuote()
+        if (editId === "") {
+            editStash = input.text
+        }
         editId = messageId
         editType = type
         editOriginal = text
@@ -194,7 +200,8 @@ Page {
 
     function clearEdit() {
         if (editId !== "") {
-            input.text = ""
+            input.text = editStash
+            editStash = ""
         }
         editId = ""
         editType = ""
@@ -325,7 +332,10 @@ Page {
     }
 
     Component.onCompleted: open()
-    Component.onDestruction: rpc.call("conversations.close", {conversationId: conversationId})
+    Component.onDestruction: {
+        saveDraft()
+        rpc.call("conversations.close", {conversationId: conversationId})
+    }
 
     Connections {
         target: rpc
@@ -869,7 +879,7 @@ Page {
     // The message being quoted, above the text field (Desktop's compose bar quote).
     Item {
         id: quoteBar
-        anchors.bottom: input.top
+        anchors.bottom: composer.top
         width: parent.width
         readonly property bool editing: page.editId !== ""
         height: visible ? quoteBarColumn.height + Theme.paddingMedium : 0
@@ -919,49 +929,108 @@ Page {
         }
     }
 
-    TextField {
-        id: input
-        anchors.bottom: parent.bottom
-        width: parent.width
-        placeholderText: qsTr("Message")
-        label: qsTr("Message")
-        // Captions may be edited to nothing (Desktop allows it); texts may not.
-        EnterKey.enabled: text.trim() !== "" || (page.editId !== "" && page.editType !== "text")
-        EnterKey.iconSource: "image://theme/icon-m-enter-accept"
-        EnterKey.onClicked: {
-            if (page.editId !== "") {
-                var edit = {id: page.editId, type: page.editType, original: page.editOriginal, text: text}
-                page.clearEdit()
-                if (edit.text === edit.original) {
-                    return
-                }
-                rpc.call("messages.edit", {conversationId: page.conversationId, messageId: edit.id, text: edit.text},
-                         function (error) {
-                    if (error) {
-                        page.startEdit(edit.id, edit.type, edit.original)
-                        input.text = edit.text
-                        Notices.show(error.message, Notice.Short)
-                    }
-                })
+    // The compose bar (Whisperfish: ChatTextInput.qml): a text area that grows up to three lines' worth, then
+    // scrolls; Enter makes a new line, the button sends (or applies an edit).
+    readonly property bool canSend: input.text.trim() !== "" || (editId !== "" && editType !== "text")
+
+    function send() {
+        if (!canSend) {
+            return
+        }
+        if (editId !== "") {
+            var edit = {id: editId, type: editType, original: editOriginal, text: input.text}
+            clearEdit()
+            if (edit.text === edit.original) {
                 return
             }
-            var message = text
-            var params = {conversationId: page.conversationId, text: message}
-            var quote = {id: page.quoteId, sender: page.quoteSender, text: page.quoteText}
-            if (quote.id !== "") {
-                params.quotedMessageId = quote.id
-            }
-            text = ""
-            page.clearQuote()
-            rpc.call("messages.sendText", params, function (error) {
+            rpc.call("messages.edit", {conversationId: conversationId, messageId: edit.id, text: edit.text},
+                     function (error) {
                 if (error) {
-                    input.text = message
-                    if (quote.id !== "") {
-                        page.startQuote(quote.id, quote.sender, quote.text)
-                    }
+                    page.startEdit(edit.id, edit.type, edit.original)
+                    input.text = edit.text
                     Notices.show(error.message, Notice.Short)
                 }
             })
+            return
+        }
+        var message = input.text
+        var params = {conversationId: conversationId, text: message}
+        var quote = {id: quoteId, sender: quoteSender, text: quoteText}
+        if (quote.id !== "") {
+            params.quotedMessageId = quote.id
+        }
+        input.text = ""
+        clearQuote()
+        rpc.call("messages.sendText", params, function (error) {
+            if (error) {
+                input.text = message
+                if (quote.id !== "") {
+                    page.startQuote(quote.id, quote.sender, quote.text)
+                }
+                Notices.show(error.message, Notice.Short)
+            }
+        })
+    }
+
+    // The unsent text survives leaving the chat and restarts, per chat (Whisperfish keeps drafts too). Not while
+    // editing a message: that text isn't a draft.
+    ConfigurationValue {
+        id: draft
+        key: "/apps/harbour-trident/drafts/" + page.conversationId
+        defaultValue: ""
+    }
+
+    function saveDraft() {
+        var text = editId === "" ? input.text : editStash
+        if (text.trim() === "") {
+            draft.value = ""
+        } else if (draft.value !== text) {
+            draft.value = text
+        }
+    }
+
+    Timer {
+        id: draftTimer
+        interval: 1000
+        onTriggered: page.saveDraft()
+    }
+
+
+    Item {
+        id: composer
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: input.height
+
+        TextArea {
+            id: input
+            anchors {
+                left: parent.left
+                right: sendButton.left
+                bottom: parent.bottom
+            }
+            readonly property real maxHeight: 3 * Theme.itemSizeLarge
+            height: Math.min(Math.max(implicitHeight, Theme.itemSizeMedium), maxHeight)
+            font.pixelSize: Theme.fontSizeSmall
+            placeholderText: qsTr("Message")
+            labelVisible: false
+            textRightMargin: 0
+            focusOutBehavior: FocusBehavior.KeepFocus
+            Component.onCompleted: text = draft.value
+            onTextChanged: draftTimer.restart()
+        }
+
+        IconButton {
+            id: sendButton
+            anchors {
+                right: parent.right
+                rightMargin: Theme.horizontalPageMargin - Theme.paddingMedium
+                bottom: parent.bottom
+                bottomMargin: Theme.paddingMedium
+            }
+            enabled: page.canSend
+            icon.source: page.editId !== "" ? "image://theme/icon-m-accept" : "image://theme/icon-m-send"
+            onClicked: page.send()
         }
     }
 }

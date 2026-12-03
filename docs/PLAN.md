@@ -316,6 +316,8 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     Running on after the window is closed is #30.
 38. **Compose bar**: multi-line field, send button, drafts per chat; then "+" to attach a picture or file (tasks
     25–26). *Accept:* ⏸ a multi-line text arrives with its line breaks.
+    Done first: Whisperfish's growing TextArea (Enter = new line), a send button (accept while editing), drafts in
+    dconf (`/apps/harbour-trident/drafts/<conversationId>`, Nemo.Configuration); a draft survives editing a message.
 39. **Message text**: clickable links, Threema markup (`*bold*`, `_italic_`, `~strike~`), large emoji-only
     messages, status icons.
 40. **Chat list**: pin and archive (task 32), date sections, search, draft marker.
@@ -427,3 +429,4 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   - The notification categories in `/usr/share/lipstick/notificationcategories/` give sound, LED and a banner.
   - Upstream's NotificationService calls the creator for every inbound message that should notify, including while
     another device has already read it (DESK-255); unread count 0 closes it on Trident.
+- Drafts (task 38): Nemo.Configuration can write `/apps/harbour-trident/…` in dconf from inside the sandbox.
