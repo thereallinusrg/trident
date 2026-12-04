@@ -171,7 +171,8 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
   - No systemd unit: the app starts the backend (see risk 7).
 - **Node runtime: bundle a pinned Node matching upstream `.nvmrc`.** Do not depend on the OpenRepos
   nodejs package. The official linux-arm64 tarball runs on Sailfish 5.2 (#7).
-- `.desktop` declares `[X-Sailjail]` permissions (start with: Internet, Pictures, Downloads, Camera, Documents).
+- `.desktop` declares `[X-Sailjail]` permissions: Internet, Pictures, Videos, Music, MediaIndexing, Downloads,
+  Documents, Secrets, Audio, each with a comment saying what uses it (#65). Camera comes with QR scanning (#39).
 - Use our own app ID, name, icon and data dir. No Threema name or logo (trademark).
 - **Names (decided):** package, binary, `.desktop`, icon and `/usr/share` dir are `harbour-trident` (Sailfish
   convention against clashes; Jolla's store requires it). `[X-Sailjail]`: `OrganizationName=ch.linusrg` (reverse
