@@ -14,6 +14,7 @@ import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 
 import type {I18nType} from '~/app/ui/i18n-types';
 import {EMOJI_LIST} from '~/app/ui/linking/emoji-list';
+import {getGroupReceiverDataMemberCount} from '~/app/ui/components/partials/group-detail/internal/group-content/helpers';
 import {sanitizeAndParseTextToHtml} from '~/app/ui/utils/text';
 import type {ServicesForBackendController} from '~/common/backend';
 import type {
@@ -40,12 +41,19 @@ import {
 import type {Logger, LoggerFactory} from '~/common/logging';
 import type {Conversation} from '~/common/model';
 import type {RemoteModelStore} from '~/common/model/utils/model-store';
-import type {DbConversationUid} from '~/common/db';
+import type {
+    DbContactReceiverLookup,
+    DbContactUid,
+    DbConversationUid,
+    DbGroupReceiverLookup,
+    DbReceiverLookup,
+} from '~/common/db';
 import {
     ensureEmojiReaction,
     FEATURE_MASK_FLAG,
     isDeviceName,
     isIdentityString,
+    type IdentityString,
     type MessageId,
 } from '~/common/network/types';
 import {randomMessageId} from '~/common/network/protocol/utils';
@@ -56,6 +64,7 @@ import type {AnyMention} from '~/common/viewmodel/utils/mentions';
 import type {FileBytesAndMediaType} from '~/common/utils/file';
 import type {ReadableStore} from '~/common/utils/store';
 import {WritableStore} from '~/common/utils/store';
+import type {GroupReceiverData} from '~/common/viewmodel/utils/receiver';
 
 import {
     ErrorCode,
@@ -68,6 +77,7 @@ import {
     type Conversation as ConversationDto,
     type FileInfo,
     type ForwardTarget,
+    type Group as GroupDto,
     type LinkingEvent,
     type Location,
     type MediaPart,
@@ -102,12 +112,18 @@ import {
 } from './message-rules';
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createNotificationCreator, type NotificationTarget} from './notification-creator';
+import {receiverOf, type Receiver, type TaggedLookup} from './receivers';
 import {createStubServices} from './stub-services';
 import {desktopHtmlToStyledText, hasFormatting, mentionsAsText} from './text-html';
 
 type Notify = <TMethod extends keyof Notifications>(method: TMethod, params: Notifications[TMethod]) => void;
 type ConversationStore = RemoteModelStore<Conversation>;
-type ReceiverStore = Awaited<ReturnType<ReturnType<ConversationStore['get']>['controller']['receiver']>>;
+/** A group's detail view model, the only way to a group (see `receivers.ts`). */
+interface GroupViewModel {
+    readonly bundle: NonNullable<Awaited<ReturnType<BackendController['viewModel']['groupDetail']>>>;
+    readonly receiver: GroupReceiverData;
+}
+type ProfilePictureStore = NonNullable<Awaited<ReturnType<BackendController['model']['groups']['getProfilePicture']>>>;
 type ContactStore = NonNullable<Awaited<ReturnType<BackendController['model']['contacts']['getByUid']>>>;
 /** A message model store as the endpoint delivers it to this thread. */
 type LastMessageStore = Awaited<
@@ -161,13 +177,15 @@ const PAGE_PARAMS = v.object({
     before: v.string().optional(),
     limit: v.number().optional(),
 });
-// Desktop's MAX_CONTACT_NAME_BYTES (`ud/app/ui/utils/constants.ts`).
-const MAX_CONTACT_NAME_BYTES = 256;
-const contactName = v
-    .string()
-    .assert((name) => Buffer.byteLength(name) <= MAX_CONTACT_NAME_BYTES, 'name too long')
-    .optional();
+// Desktop's MAX_CONTACT_NAME_BYTES and MAX_GROUP_NAME_BYTES (`ud/app/ui/utils/constants.ts`).
+const MAX_NAME_BYTES = 256;
+const boundedName = v.string().assert((name) => Buffer.byteLength(name) <= MAX_NAME_BYTES, 'name too long');
+const contactName = boundedName.optional();
 const ADD_CONTACT_PARAMS = v.object({identity: v.string(), firstName: contactName, lastName: contactName});
+const CREATE_GROUP_PARAMS = v.object({name: boundedName, members: v.array(v.string())});
+const RENAME_GROUP_PARAMS = v.object({conversationId: v.string(), name: boundedName});
+const GROUP_MEMBERS_PARAMS = v.object({conversationId: v.string(), members: v.array(v.string())});
+const LEAVE_GROUP_PARAMS = v.object({conversationId: v.string(), delete: v.boolean().optional()});
 const RENAME_DEVICE_PARAMS = v.object({name: v.string()});
 const SEND_TEXT_PARAMS = v.object({
     conversationId: v.string(),
@@ -502,6 +520,16 @@ export class BridgeSession {
             'conversations.forwardTargets': async () => await this._forwardTargets(),
             'contacts.list': async () => await this._listContacts(),
             'contacts.add': async (params) => await this._addContact(parseParams(ADD_CONTACT_PARAMS, params)),
+            'groups.get': async (params) =>
+                await this._getGroup(parseParams(CONVERSATION_PARAMS, params).conversationId),
+            'groups.create': async (params) => await this._createGroup(parseParams(CREATE_GROUP_PARAMS, params)),
+            'groups.rename': async (params) => await this._renameGroup(parseParams(RENAME_GROUP_PARAMS, params)),
+            'groups.setMembers': async (params) =>
+                await this._setGroupMembers(parseParams(GROUP_MEMBERS_PARAMS, params)),
+            'groups.leave': async (params) => await this._leaveGroup(parseParams(LEAVE_GROUP_PARAMS, params)),
+            'groups.disband': async (params) => await this._disbandGroup(parseParams(LEAVE_GROUP_PARAMS, params)),
+            'groups.delete': async (params) =>
+                await this._deleteGroup(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'profile.get': async () => await this._getProfile(),
             'device.rename': async (params) => await this._renameDevice(parseParams(RENAME_DEVICE_PARAMS, params).name),
             'device.unlink': async () => await this._unlink(),
@@ -751,19 +779,22 @@ export class BridgeSession {
             );
         const lastMessage = await conversation.get().controller.lastMessageStore();
         const id = await conversationId(conversation);
-        // A new name or picture changes the conversation's DTO too.
-        const receiver = await conversation.get().controller.receiver();
-        // eslint-disable-next-line @typescript-eslint/await-thenable
-        const picture = await receiver.get().controller.profilePicture;
-        // eslint-disable-next-line @typescript-eslint/await-thenable
-        this._notificationTags.set(await receiver.get().controller.notificationTag, conversation);
+        const lookup = await this._receiverLookup(conversation);
+        // A new name, members or picture change the conversation's DTO too.
+        const receiver = await this._receiver(lookup, true);
+        if (receiver.kind === 'contact' && receiver.contact !== undefined) {
+            // eslint-disable-next-line @typescript-eslint/await-thenable
+            this._notificationTags.set(await receiver.contact.get().controller.notificationTag, conversation);
+            this._retained.push(receiver.contact, onChange(receiver.contact, notifyConversation));
+        } else if (receiver.kind === 'group' && receiver.group !== undefined) {
+            const store = receiver.group.bundle.viewModelStore;
+            this._retained.push(store, onChange(store, notifyConversation));
+        }
+        if (receiver.kind !== 'distribution-list' && receiver.picture !== undefined) {
+            this._retained.push(receiver.picture, onChange(receiver.picture, notifyConversation));
+        }
         this._retained.push(
             lastMessage,
-            receiver,
-            picture,
-            // The union of receiver store types defeats inference.
-            onChange(receiver as {subscribe: (subscriber: (value: unknown) => void) => unknown}, notifyConversation),
-            onChange(picture, notifyConversation),
             onChange(conversation, notifyConversation),
             onChange(lastMessage, (message) => {
                 if (message === undefined) {
@@ -778,17 +809,26 @@ export class BridgeSession {
         );
     }
 
-    /** Upstream's notification tag → conversation (`_watchConversation` fills it for every conversation). */
+    /**
+     * Upstream's notification tag → conversation. `_watchConversation` fills it for contacts. A group's tag holds its
+     * creator and group ID, which only the group's model store knows (see `_receiverLookup`), so a group's
+     * conversation is found by the message on its first notification.
+     */
     private readonly _notificationTags = new Map<string, ConversationStore>();
 
     private async _notificationTarget(tag: string, messageId: string): Promise<NotificationTarget | undefined> {
-        const conversation = this._notificationTags.get(tag);
+        let conversation = this._notificationTags.get(tag);
+        let message: MessageStore | undefined;
         if (conversation === undefined) {
-            return undefined;
+            ({conversation, message} = (await this._findGroupMessage(messageId)) ?? {});
+            if (conversation === undefined) {
+                return undefined;
+            }
+            this._notificationTags.set(tag, conversation);
         }
         let messageType: string | undefined;
         try {
-            messageType = (await this._getMessage(conversation, messageId)).get().type;
+            messageType = (message ?? (await this._getMessage(conversation, messageId))).get().type;
         } catch {
             // Gone already: the app shows the notification without the type.
         }
@@ -796,6 +836,23 @@ export class BridgeSession {
             conversationId: await conversationId(conversation),
             ...(messageType !== undefined ? {messageType} : {}),
         };
+    }
+
+    /** The group conversation holding a message, among the watched ones. */
+    private async _findGroupMessage(
+        messageId: string,
+    ): Promise<{conversation: ConversationStore; message: MessageStore} | undefined> {
+        const id = parseId(messageId, 'messageId') as MessageId;
+        for (const conversation of this._watched) {
+            if ((await this._receiverLookup(conversation)).type !== ReceiverType.GROUP) {
+                continue;
+            }
+            const message = await conversation.get().controller.getMessage(id);
+            if (message !== undefined) {
+                return {conversation, message};
+            }
+        }
+        return undefined;
     }
 
     private _readyBackend(): BackendController {
@@ -812,26 +869,77 @@ export class BridgeSession {
         return conversation;
     }
 
+    /**
+     * Never fetch a group's model store: upstream posts each new view of a store it handed out, and a group's view
+     * holds contact stores, which can't be cloned (DataCloneError, the worker dies). Groups go through Desktop's group
+     * view model instead, like Desktop's UI.
+     */
+    private async _receiverLookup(conversation: ConversationStore): Promise<DbReceiverLookup> {
+        // eslint-disable-next-line @typescript-eslint/await-thenable
+        return await conversation.get().controller.receiverLookup;
+    }
+
+    /**
+     * The conversation's contact or group (`receivers.ts`): a contact's model store, a group's detail view model, and
+     * the profile picture as Desktop's ProfilePictureService gets it (`ud/common/dom/ui/profile-picture.ts`).
+     */
+    private async _receiver(
+        lookup: DbReceiverLookup,
+        withPicture = false,
+    ): Promise<Receiver<ContactStore, GroupViewModel, ProfilePictureStore>> {
+        const backend = this._readyBackend();
+        let tagged: TaggedLookup<DbContactReceiverLookup, DbGroupReceiverLookup>;
+        switch (lookup.type) {
+            case ReceiverType.CONTACT:
+                tagged = {kind: 'contact', lookup};
+                break;
+            case ReceiverType.GROUP:
+                tagged = {kind: 'group', lookup};
+                break;
+            default:
+                tagged = {kind: 'distribution-list'};
+        }
+        return await receiverOf(
+            tagged,
+            {
+                contact: async (contact) => await backend.model.contacts.getByUid(contact.uid),
+                // eslint-disable-next-line @typescript-eslint/await-thenable
+                contactPicture: async (contact) => await contact.get().controller.profilePicture,
+                groupDetail: async (group) => await this._groupViewModel(group),
+                groupPicture: async (group) => await backend.model.groups.getProfilePicture(group.uid),
+            },
+            withPicture,
+        );
+    }
+
     private async _conversationDto(conversation: ConversationStore): Promise<ConversationDto> {
         const {view, controller} = conversation.get();
         const id = await conversationId(conversation);
-        const receiverStore = await controller.receiver();
-        const receiver = receiverStore.get();
+        const lookup = await this._receiverLookup(conversation);
+        const found = await this._receiver(lookup, true);
+        let receiver: Pick<ConversationDto, 'name' | 'identity' | 'memberCount'>;
+        let initials = '';
+        if (found.kind === 'contact') {
+            const contact = found.contact?.get().view;
+            receiver = {name: contact?.displayName ?? '', ...(contact !== undefined ? {identity: contact.identity} : {})};
+            initials = contact?.initials ?? '';
+        } else if (found.kind === 'group') {
+            const group = found.group?.receiver;
+            receiver = {
+                name: group?.name ?? '',
+                ...(group !== undefined ? {memberCount: getGroupReceiverDataMemberCount(group)} : {}),
+            };
+            initials = group?.initials ?? '';
+        } else {
+            // Distribution lists are a stub upstream (DESK-236) and have no name yet.
+            receiver = {name: ''};
+        }
         const lastMessage = (await controller.lastMessageStore()).get();
         return {
             id,
-            type: RECEIVER_TYPE_NAMES[receiver.type],
-            // Distribution lists are a stub upstream (DESK-236) and have no name yet.
-            name: 'displayName' in receiver.view ? receiver.view.displayName : '',
-            ...(receiver.type === ReceiverType.CONTACT ? {identity: receiver.view.identity} : {}),
-            // `members` excludes the user (GroupView), who counts while still a member.
-            ...(receiver.type === ReceiverType.GROUP
-                ? {
-                      memberCount:
-                          receiver.view.members.size + (receiver.view.userState === GroupUserState.MEMBER ? 1 : 0),
-                  }
-                : {}),
-            avatar: await this._avatar(receiverStore),
+            type: RECEIVER_TYPE_NAMES[lookup.type],
+            ...receiver,
+            avatar: await this._avatar(found.kind !== 'distribution-list' ? found.picture : undefined, initials),
             visibility: VISIBILITY_NAMES[view.visibility],
             // Desktop: a private chat's preview reads "Private" (conversation-preview-list/helpers.ts).
             private: view.category === ConversationCategory.PROTECTED,
@@ -845,25 +953,8 @@ export class BridgeSession {
      * Desktop's profile picture: the picture, else initials on the receiver's color. The picture goes to the media
      * cache under its hash, so a new picture gets a new path.
      */
-    private async _avatar(receiverStore: ReceiverStore): Promise<Avatar> {
-        const receiver = receiverStore.get();
-        // eslint-disable-next-line @typescript-eslint/await-thenable
-        const {color, picture} = (await receiver.controller.profilePicture).get().view;
-        let initials = '';
-        switch (receiver.type) {
-            case ReceiverType.CONTACT:
-                ({initials} = receiver.view);
-                break;
-            case ReceiverType.GROUP:
-                // getGroupInitials (`ud/common/model/group.ts`)
-                initials =
-                    receiver.view.name.length > 0
-                        ? graphemes(receiver.view.name, 2)
-                        : u64ToHexLe(receiver.view.groupId).substring(0, 2);
-                break;
-            default:
-                break;
-        }
+    private async _avatar(pictureStore: ProfilePictureStore | undefined, initials: string): Promise<Avatar> {
+        const {color, picture} = pictureStore?.get().view ?? {color: 'grey' as const, picture: undefined};
         let picturePath: string | undefined;
         if (picture !== undefined && picture.byteLength > 0) {
             const bytes = picture as Uint8Array;
@@ -1125,6 +1216,144 @@ export class BridgeSession {
             throw new RpcError(ErrorCode.BACKEND_ERROR, `Contact not found after adding: ${identity}`);
         }
         return {status: lookup?.type === 'exists-direct' ? 'already-added' : 'added', contact: await this._contactDto(contact)};
+    }
+
+    /** The contacts' uids; group members must be contacts (Desktop picks them from the contact list). */
+    private async _contactUids(identities: readonly string[]): Promise<Set<DbContactUid>> {
+        const backend = this._readyBackend();
+        const uids = new Set<DbContactUid>();
+        for (const identity of identities) {
+            const contact = isIdentityString(identity) ? await backend.model.contacts.getByIdentity(identity) : undefined;
+            if (contact === undefined) {
+                throw new RpcError(ErrorCode.NOT_FOUND, `Unknown contact: ${identity}`);
+            }
+            uids.add(contact.get().ctx);
+        }
+        return uids;
+    }
+
+    /** The group of a conversation and its detail view model, which Desktop's group pages use. */
+    private async _groupDetail(conversationId: string): Promise<{
+        lookup: DbGroupReceiverLookup;
+        bundle: NonNullable<Awaited<ReturnType<BackendController['viewModel']['groupDetail']>>>;
+        receiver: GroupReceiverData;
+    }> {
+        const lookup = await this._receiverLookup(await this._getConversation(conversationId));
+        if (lookup.type !== ReceiverType.GROUP) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, `Not a group: ${conversationId}`);
+        }
+        const detail = await this._groupViewModel(lookup);
+        if (detail === undefined) {
+            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown group: ${conversationId}`);
+        }
+        return {lookup, ...detail};
+    }
+
+    private async _groupViewModel(lookup: DbGroupReceiverLookup): Promise<GroupViewModel | undefined> {
+        const bundle = await this._readyBackend().viewModel.groupDetail(lookup);
+        const data = bundle?.viewModelStore.get();
+        return bundle === undefined || data === undefined ? undefined : {bundle, receiver: data.receiver};
+    }
+
+    /** Mirrors upstream's checks (`ud/common/model/group.ts`): only the creator edits or disbands, others leave. */
+    private static _requireGroupRole(receiver: GroupReceiverData, role: 'creator' | 'member' | 'left'): void {
+        const isCreator = receiver.creator.type === 'self';
+        const allowed =
+            role === 'left' ? receiver.isLeft : !receiver.isLeft && isCreator === (role === 'creator');
+        if (!allowed) {
+            throw new RpcError(
+                ErrorCode.WRONG_STATE,
+                role === 'left'
+                    ? 'Leave or disband the group first'
+                    : role === 'creator'
+                      ? 'Only the creator of an active group can do this'
+                      : 'Only members of an active group can leave it',
+            );
+        }
+    }
+
+    private async _getGroup(conversationId: string): Promise<GroupDto> {
+        const backend = this._readyBackend();
+        const {receiver} = await this._groupDetail(conversationId);
+        const contactDto = async (identity: IdentityString): Promise<ContactDto | undefined> => {
+            const contact = await backend.model.contacts.getByIdentity(identity);
+            return contact === undefined ? undefined : await this._contactDto(contact);
+        };
+        const creator = receiver.creator.type === 'self' ? undefined : await contactDto(receiver.creator.identity);
+        const members = await Promise.all(
+            receiver.members.flatMap((member) => (member.type === 'contact' ? [contactDto(member.identity)] : [])),
+        );
+        return {
+            conversationId,
+            name: receiver.name,
+            ...(creator !== undefined ? {creator} : {}),
+            members: members.filter((member) => member !== undefined).sort((a, b) => a.name.localeCompare(b.name)),
+            isLeft: receiver.isLeft,
+        };
+    }
+
+    /** Desktop's GroupAddForm.svelte without a picture. */
+    private async _createGroup(params: {name: string; members: string[]}): Promise<{conversationId: string}> {
+        const backend = this._readyBackend();
+        const members = await this._contactUids(params.members);
+        const {viewModelController} = await backend.viewModel.receiverList();
+        const uid = await viewModelController.createGroup({name: params.name.trim()}, members, undefined);
+        const conversation =
+            uid === undefined
+                ? undefined
+                : await backend.model.conversations.getForReceiver({type: ReceiverType.GROUP, uid});
+        if (conversation === undefined) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Creating the group failed');
+        }
+        return {conversationId: await conversationId(conversation)};
+    }
+
+    private async _renameGroup(params: {conversationId: string; name: string}): Promise<object> {
+        const {bundle, receiver} = await this._groupDetail(params.conversationId);
+        BridgeSession._requireGroupRole(receiver, 'creator');
+        if (!(await bundle.viewModelController.edit({type: 'group', name: params.name.trim()}))) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Renaming the group failed');
+        }
+        return {};
+    }
+
+    /** Desktop's EditGroupMembersModal.svelte: the new set of members, without the creator. */
+    private async _setGroupMembers(params: {conversationId: string; members: string[]}): Promise<object> {
+        const {lookup, receiver} = await this._groupDetail(params.conversationId);
+        BridgeSession._requireGroupRole(receiver, 'creator');
+        const members = await this._contactUids(params.members);
+        const edit = await this._readyBackend().viewModel.groupEdit(lookup);
+        if (edit === undefined || !(await edit.viewModelController.setMembers(members))) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Changing the members failed');
+        }
+        return {};
+    }
+
+    private async _leaveGroup(params: {conversationId: string; delete?: boolean}): Promise<object> {
+        const {bundle, receiver} = await this._groupDetail(params.conversationId);
+        BridgeSession._requireGroupRole(receiver, 'member');
+        if (!(await bundle.viewModelController.leave(params.delete === true ? 'leave-and-delete' : 'leave'))) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Leaving the group failed');
+        }
+        return {};
+    }
+
+    private async _disbandGroup(params: {conversationId: string; delete?: boolean}): Promise<object> {
+        const {bundle, receiver} = await this._groupDetail(params.conversationId);
+        BridgeSession._requireGroupRole(receiver, 'creator');
+        if (!(await bundle.viewModelController.disband(params.delete === true ? 'disband-and-delete' : 'disband'))) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Disbanding the group failed');
+        }
+        return {};
+    }
+
+    private async _deleteGroup(conversationId: string): Promise<object> {
+        const {bundle, receiver} = await this._groupDetail(conversationId);
+        BridgeSession._requireGroupRole(receiver, 'left');
+        if (!(await bundle.viewModelController.delete())) {
+            throw new RpcError(ErrorCode.BACKEND_ERROR, 'Deleting the group failed');
+        }
+        return {};
     }
 
     private async _getProfile(): Promise<Profile> {
@@ -1500,10 +1729,13 @@ export class BridgeSession {
         conversation: ConversationStore,
         blocked: ReadonlySet<string>,
     ): Promise<{receiver: ForwardReceiver; target?: Omit<ForwardTarget, 'conversationId'>}> {
-        const receiver = (await conversation.get().controller.receiver()).get();
-        switch (receiver.type) {
-            case ReceiverType.CONTACT: {
-                const {view} = receiver;
+        const found = await this._receiver(await this._receiverLookup(conversation));
+        switch (found.kind) {
+            case 'contact': {
+                const view = found.contact?.get().view;
+                if (view === undefined) {
+                    return {receiver: {type: 'contact', direct: false, blocked: false, invalid: true}};
+                }
                 return {
                     receiver: {
                         type: 'contact',
@@ -1514,15 +1746,16 @@ export class BridgeSession {
                     target: {type: 'contact', name: view.displayName, identity: view.identity},
                 };
             }
-            case ReceiverType.GROUP: {
-                const {view} = receiver;
+            case 'group': {
+                const group = found.group?.receiver;
+                if (group === undefined) {
+                    // Gone: not a target, like a group the user left.
+                    return {receiver: {type: 'group', left: true}};
+                }
                 return {
-                    receiver: {
-                        type: 'group',
-                        // isGroupReceiverLeft (`ud/common/viewmodel/utils/receiver.ts`)
-                        left: view.userState === GroupUserState.KICKED || view.userState === GroupUserState.LEFT,
-                    },
-                    target: {type: 'group', name: view.displayName},
+                    // isGroupReceiverLeft (`ud/common/viewmodel/utils/receiver.ts`), via the view model.
+                    receiver: {type: 'group', left: group.isLeft},
+                    target: {type: 'group', name: group.name},
                 };
             }
             default:

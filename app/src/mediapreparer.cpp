@@ -2,6 +2,7 @@
 #include "mediapreparer.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
@@ -40,8 +41,11 @@ QString write(const QString &dir, const QImage &image, const char *format, int q
         ? image.convertToFormat(QImage::Format_RGB32) : image;
     if (!writer.write(out)) {
         *error = writer.errorString();
+        QFile::remove(path);
         return QString();
     }
+    // Owner only, like the media cache: these are the user's pictures, decoded.
+    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     return path;
 }
 
@@ -109,7 +113,9 @@ QVariantMap MediaPreparer::prepareFile(const QString &outboxDir, const QString &
     if (sendAsFile || (!resizable && !keptAsIs)) {
         return file;
     }
-    if (!QDir().mkpath(outboxDir)) {
+    if (!QDir().mkpath(outboxDir)
+        || !QFile::setPermissions(outboxDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                                 | QFileDevice::ExeOwner)) {
         *error = QStringLiteral("Can't create %1").arg(outboxDir);
         return QVariantMap();
     }

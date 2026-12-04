@@ -297,6 +297,9 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
 30. **Add contact by Threema ID.** *Accept:* ⏸ a real test ID becomes a contact and syncs to the phone.
 31. **New group + group details** (members, rename, edit members, leave, dissolve, delete).
     *Accept:* ⏸ a group created on the Jolla shows on the phone; rename and leave work.
+    Done (#45, merged onto #50 by #51): the bridge never fetches a group's model store (`bridge/receivers.ts`);
+    groups go through Desktop's group detail view model, their pictures through `model.groups.getProfilePicture`.
+    The group page is attached to the right of a group chat, like the contact page.
 32. **Conversation options** (pin, empty, delete). *Accept:* ⏸ pin survives a restart and syncs.
 33. **Settings and profile** (auto-download; change password incl. the Secrets copy, forget saved password; About
     with licenses, source link and Whisperfish credits). *Accept:* ⏸ password change works; auto-download off stops
@@ -454,3 +457,7 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
 - Drafts (task 38): Nemo.Configuration can write `/apps/harbour-trident/…` in dconf from inside the sandbox.
 - Sending files (task 25): `QImageReader::setAutoTransform` rotates Jolla camera JPEGs upright; Qt on the phone
   decodes WebP (else it goes as a file); upstream's `sendMessage` runs under Node with only the bytes (no DOM).
+- Groups (#51): a group's model store handed to the bridge's thread kills the worker with `DataCloneError` on the
+  next change to the group (found while testing #45), and the group detail view model and
+  `model.groups.getProfilePicture` don't. Not yet checked on the Jolla with the merged branch: create, rename and
+  change members of a group while the app runs; a group's notification opens its chat (found by the message ID).

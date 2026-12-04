@@ -219,6 +219,18 @@ export interface Settings {
     readonly restrictedLimitMb: number;
 }
 
+/** A group (`groups.get`). Members are contacts, possibly ones known only from groups. */
+export interface Group {
+    readonly conversationId: string;
+    readonly name: string;
+    /** Absent if the user created the group. */
+    readonly creator?: Contact;
+    /** Everyone else, without the creator and the user. */
+    readonly members: readonly Contact[];
+    /** The user left the group or was removed from it. */
+    readonly isLeft: boolean;
+}
+
 export interface Profile {
     readonly identity: string;
     /** The name the phone shows for this linked device. */
@@ -257,6 +269,19 @@ export interface Methods {
         params: {readonly identity: string; readonly firstName?: string; readonly lastName?: string};
         result: AddContactResult;
     };
+    readonly 'groups.get': {params: {readonly conversationId: string}; result: Group};
+    readonly 'groups.create': {
+        params: {readonly name: string; readonly members: readonly string[]};
+        result: {readonly conversationId: string};
+    };
+    readonly 'groups.rename': {params: {readonly conversationId: string; readonly name: string}; result: object};
+    readonly 'groups.setMembers': {
+        params: {readonly conversationId: string; readonly members: readonly string[]};
+        result: object;
+    };
+    readonly 'groups.leave': {params: {readonly conversationId: string; readonly delete?: boolean}; result: object};
+    readonly 'groups.disband': {params: {readonly conversationId: string; readonly delete?: boolean}; result: object};
+    readonly 'groups.delete': {params: {readonly conversationId: string}; result: object};
     readonly 'profile.get': {params: undefined; result: Profile};
     readonly 'settings.get': {params: undefined; result: Settings};
     readonly 'settings.update': {params: {readonly autoDownload?: Settings['autoDownload']}; result: Settings};

@@ -38,18 +38,24 @@ Page {
         return ""
     }
 
-    // The contact's page, attached to the right (Whisperfish: pushAttached). Only for the user's own contacts
-    // (contacts.list); a group page comes with group management.
+    // The contact's or group's page, attached to the right (Whisperfish: pushAttached). Only for the user's own
+    // contacts (contacts.list).
     property var attachedContact: null
 
-    function attachContactPage() {
-        if (attachedContact !== null && status === PageStatus.Active && !pageStack.nextPage(page)) {
+    function attachDetails() {
+        if (status !== PageStatus.Active || pageStack.nextPage(page)) {
+            return
+        }
+        if (isGroup) {
+            pageStack.pushAttached(Qt.resolvedUrl("GroupPage.qml"), {conversationId: conversationId, name: name})
+        } else if (attachedContact !== null) {
             pageStack.pushAttached(Qt.resolvedUrl("ContactPage.qml"), {contact: attachedContact, fromChat: true})
         }
     }
 
-    onStatusChanged: attachContactPage()
-    onAttachedContactChanged: attachContactPage()
+    onStatusChanged: attachDetails()
+    onAttachedContactChanged: attachDetails()
+    onIsGroupChanged: attachDetails()
 
     function loadConversation() {
         if (conversation === null) {
@@ -427,7 +433,7 @@ Page {
 
                 MouseArea {
                     anchors.fill: parent
-                    enabled: page.attachedContact !== null
+                    enabled: page.attachedContact !== null || page.isGroup
                     onClicked: pageStack.navigateForward()
                 }
             }

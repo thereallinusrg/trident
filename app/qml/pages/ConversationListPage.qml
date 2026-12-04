@@ -10,7 +10,7 @@ import "../components"
 
 Page {
     id: page
-    objectName: "chats"   // ContactsPage and ContactPage open chats above this page
+    objectName: "chats"   // ContactsPage, ContactPage and the dialogs open chats above this page
 
     ListModel { id: conversations }
 
@@ -71,6 +71,7 @@ Page {
         return {
             id: conversation.id,
             name: conversation.name || conversation.identity || "",
+            type: conversation.type,
             unreadCount: conversation.unreadCount,
             avatarColor: conversation.avatar ? conversation.avatar.color : "",
             avatarInitials: conversation.avatar ? conversation.avatar.initials : "",
@@ -187,6 +188,11 @@ Page {
                         page.query = ""
                     }
                 }
+            }
+            MenuItem {
+                text: qsTr("New group")
+                visible: !page.showArchived
+                onClicked: pageStack.push(Qt.resolvedUrl("GroupDialog.qml"), {chats: page})
             }
             MenuItem {
                 text: qsTr("New chat")
