@@ -401,10 +401,38 @@ Page {
         }
     }
 
+    // Fixed above the messages, so it doesn't scroll away (Whisperfish: ConversationPage.qml, pageHeader).
+    PageHeader {
+        id: header
+        anchors.top: parent.top
+        title: page.name
+        description: page.subtitle()
+        // Leave room for the avatar on the left (Whisperfish: ConversationPageHeader.qml).
+        leftMargin: headerAvatar.width + 2 * Theme.horizontalPageMargin
+
+        Avatar {
+            id: headerAvatar
+            x: Theme.horizontalPageMargin
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.itemSizeSmall
+            visible: page.conversation !== null
+            color: page.conversation && page.conversation.avatar ? page.conversation.avatar.color : ""
+            initials: page.conversation && page.conversation.avatar ? page.conversation.avatar.initials : ""
+            path: page.conversation && page.conversation.avatar && page.conversation.avatar.path
+                  ? page.conversation.avatar.path : ""
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: page.attachedContact !== null || page.isGroup
+                onClicked: pageStack.navigateForward()
+            }
+        }
+    }
+
     SilicaListView {
         id: list
         anchors {
-            top: parent.top
+            top: header.bottom
             left: parent.left
             right: parent.right
             bottom: quoteBar.top
@@ -412,31 +440,6 @@ Page {
         clip: true
         model: messages
 
-        header: PageHeader {
-            id: header
-            title: page.name
-            description: page.subtitle()
-            // Leave room for the avatar on the left (Whisperfish: ConversationPageHeader.qml).
-            leftMargin: headerAvatar.width + 2 * Theme.horizontalPageMargin
-
-            Avatar {
-                id: headerAvatar
-                x: Theme.horizontalPageMargin
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.itemSizeSmall
-                visible: page.conversation !== null
-                color: page.conversation && page.conversation.avatar ? page.conversation.avatar.color : ""
-                initials: page.conversation && page.conversation.avatar ? page.conversation.avatar.initials : ""
-                path: page.conversation && page.conversation.avatar && page.conversation.avatar.path
-                      ? page.conversation.avatar.path : ""
-
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: page.attachedContact !== null || page.isGroup
-                    onClicked: pageStack.navigateForward()
-                }
-            }
-        }
 
         section {
             property: "day"
