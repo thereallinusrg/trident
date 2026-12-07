@@ -53,7 +53,6 @@ Page {
         }
     }
 
-    onStatusChanged: attachDetails()
     onAttachedContactChanged: attachDetails()
     onIsGroupChanged: attachDetails()
 
@@ -1012,7 +1011,10 @@ Page {
     // Picked files waiting for this page to be on top again, to open SendFilesDialog.
     property var picked: null
 
+    // The only onStatusChanged: Qt 5.6 refuses a second handler for the same signal ("Property value set multiple
+    // times"), Qt 5.15 accepts it.
     onStatusChanged: {
+        attachDetails()
         if (status === PageStatus.Active && picked !== null) {
             var files = picked
             picked = null
