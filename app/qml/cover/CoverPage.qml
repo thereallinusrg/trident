@@ -2,7 +2,7 @@
 // Like Whisperfish's cover: the unread count, then the latest chats (name, last message; never a private chat's),
 // fading out at the bottom.
 // Before the account is ready, or while offline, the state instead.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 CoverBackground {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Version, license and source (AGPL: every user can get the source), and credits; like Whisperfish's About.qml.
 // No messenger name or logo here (CLAUDE.md).
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Page {

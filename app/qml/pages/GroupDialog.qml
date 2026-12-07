@@ -4,7 +4,7 @@
 // qml/pages/NewGroup.qml; members are picked from contacts.list plus the group's current members, which may be
 // contacts known only from groups. Accepting works like AddContactDialog: the RPC calls run first (acceptBlocked),
 // then a new group's chat opens above `chats`, or an edited group pops back to its page.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Dialog {

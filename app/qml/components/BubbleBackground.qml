@@ -3,7 +3,7 @@
 // top right and bottom left for your own messages, top left and bottom right for others'.
 // Drawn as two clipped halves of a rounded Rectangle, each pushed past the edge where its corner stays square, so
 // nothing overlaps (a faint colour would show the overlap) and no layer or shader is needed.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Item {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Message details (messages.details): Desktop's details dialog (times, message ID, file, edit history), plus who
 // reacted with what. Whisperfish's MessageInfoPage.qml is the layout reference. Updates while shown.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Page {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Linked account: own ID, this device's name (Desktop: Settings > Devices) and "Remove ID and data"
 // (Desktop: Settings > Profile, DeleteProfileModal.svelte), which unlinks and resets Trident to the linking screen.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Page {

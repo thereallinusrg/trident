@@ -3,7 +3,7 @@
 // Like Desktop: pinned chats first, then newest first; archived chats apart (here a second view of the same page, like
 // Whisperfish's); a draft shows instead of the last message, and a private chat's message never shows.
 // Like Whisperfish: date sections, search from the pull-down menu, long press to pin or archive.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
 import "../components"
@@ -299,8 +299,8 @@ Page {
                     textFormat: Text.StyledText
                     text: draft.value !== ""
                           ? "<font color=\"" + Theme.highlightColor + "\">" + qsTr("Draft:") + "</font> "
-                            + page.escape(draft.value)
-                          : page.escape(model.preview)
+                            + page.escapeHtml(draft.value)
+                          : page.escapeHtml(model.preview)
                 }
             }
 
@@ -332,7 +332,7 @@ Page {
     }
 
     // For StyledText (the preview may contain anything).
-    function escape(text) {
+    function escapeHtml(text) {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, " ")
     }
 }
