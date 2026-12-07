@@ -1014,12 +1014,24 @@ Page {
     // The only onStatusChanged: Qt 5.6 refuses a second handler for the same signal ("Property value set multiple
     // times"), Qt 5.15 accepts it.
     onStatusChanged: {
-        attachDetails()
-        if (status === PageStatus.Active && picked !== null) {
-            var files = picked
-            picked = null
-            var dialog = pageStack.push(Qt.resolvedUrl("SendFilesDialog.qml"), {files: files})
-            dialog.accepted.connect(function () { page.sendFiles(dialog.result) })
+        if (status === PageStatus.Active) {
+            activated.restart()
+        }
+    }
+
+    // Changing the page stack inside onStatusChanged made Qt 5.6 report a binding loop on `status`; do it right after
+    // (Qt.callLater needs Qt 5.8).
+    Timer {
+        id: activated
+        interval: 0
+        onTriggered: {
+            page.attachDetails()
+            if (page.status === PageStatus.Active && page.picked !== null) {
+                var files = page.picked
+                page.picked = null
+                var dialog = pageStack.push(Qt.resolvedUrl("SendFilesDialog.qml"), {files: files})
+                dialog.accepted.connect(function () { page.sendFiles(dialog.result) })
+            }
         }
     }
 

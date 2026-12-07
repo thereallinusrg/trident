@@ -315,8 +315,11 @@ Page {
                     anchors.right: parent.right
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: delegate.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                    // The section header gives the day; pinned chats have none (Whisperfish: SessionDelegate.qml).
                     text: model.lastUpdate !== ""
-                          ? Format.formatDate(new Date(model.lastUpdate), Formatter.TimepointRelativeCurrentDay) : ""
+                          ? Format.formatDate(new Date(model.lastUpdate),
+                                              model.section === "pinned" ? Formatter.Timepoint : Formatter.TimeValue)
+                          : ""
                 }
                 Label {
                     anchors.right: parent.right
