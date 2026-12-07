@@ -2,7 +2,7 @@
 // "More…" from a message's reaction row: pick any single emoji. Desktop opens a full emoji picker; here a grid of
 // common ones, and a field for anything else from the keyboard's emoji layout. The bridge checks that it is a single
 // emoji (messages.react).
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Page {

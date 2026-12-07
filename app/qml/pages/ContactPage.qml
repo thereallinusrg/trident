@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Read-only contact details (a Contact from contacts.list). Read-only text fields as in Whisperfish's
 // qml/pages/RecipientProfilePage.qml.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Page {

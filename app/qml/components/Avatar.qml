@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A contact's or group's picture (RPC `Avatar`), round like Desktop's and Whisperfish's: the picture if there is one,
 // else the initials in the receiver's color on a faint disc of it (Desktop: 15% background opacity).
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../js/colors.js" as Colors
 

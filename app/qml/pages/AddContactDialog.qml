@@ -3,7 +3,7 @@
 // (acceptBlocked, canAccept stays false); on success the dialog opens the chat above `chats`. No acceptDestination:
 // Silica creates that page before the lookup could set its properties. The opener passes `chats`, since
 // pageStack.find misbehaves inside a Dialog since SFOS 4.0.1 (harbour-fernschreiber ChatSelectionPage.qml).
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Dialog {

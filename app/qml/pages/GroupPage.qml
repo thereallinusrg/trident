@@ -2,7 +2,7 @@
 // Group details (groups.get): members, and in the pull-down what Desktop's group details offer: edit (creator),
 // leave (members), dissolve (creator), delete. Member list and pull-down as in Whisperfish's
 // qml/pages/GroupProfilePage.qml; destructive actions behind a remorse timer.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Page {

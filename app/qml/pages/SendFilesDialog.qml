@@ -2,7 +2,7 @@
 // The picked files before sending, like Desktop's media message dialog (ud/app/ui/modal/media-message/): a caption
 // per file, and "send as file" for images (sent unscaled, as a file message; upstream's `sendAsFile`). One message
 // per file. Videos and audio always go as files for now (rpc-schema/v1.md, SendFile).
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Dialog {

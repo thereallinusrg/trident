@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // contacts.list with a search field. Tap opens the chat (every contact has a conversation); the menu shows details.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Page {

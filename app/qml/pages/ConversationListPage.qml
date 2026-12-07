@@ -3,7 +3,7 @@
 // Like Desktop: pinned chats first, then newest first; archived chats apart (here a second view of the same page, like
 // Whisperfish's); a draft shows instead of the last message, and a private chat's message never shows.
 // Like Whisperfish: date sections, search from the pull-down menu, long press to pin or archive.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
 import "../components"

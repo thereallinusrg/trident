@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Forward a message to one or more chats, like Desktop's forward dialog: the user's contacts and groups
 // (conversations.forwardTargets), by name, with a search field; Accept sends messages.forward.
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 
 Dialog {

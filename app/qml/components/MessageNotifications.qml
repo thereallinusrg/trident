@@ -5,7 +5,7 @@
 // `notificationActions` over D-Bus). The layout follows Whisperfish (harbour-whisperfish-main.qml).
 // Read on any device (unread count 0): the chat's notification goes. The app closes all of them when it exits, since
 // their actions need it running (src/notificationactions.h).
-import QtQuick 2.0
+import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Nemo.Notifications 1.0
 

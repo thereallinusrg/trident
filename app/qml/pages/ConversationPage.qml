@@ -6,7 +6,7 @@
 // like Desktop), and the contact's page attached to the right.
 // Media follow Whisperfish (qml/components/attachment/): images and videos as a cropped thumbnail that opens a viewer,
 // audio as an inline player, other files as icon + name that open from Downloads. Locations open in the browser.
-import QtQuick 2.5 // autoTransform
+import QtQuick 2.6
 import QtMultimedia 5.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
@@ -604,7 +604,7 @@ Page {
                                   : Theme.horizontalPageMargin + item.pad
                 y: item.pad
                 width: attachment.item ? attachment.width
-                                       : Math.min(Math.max(body.implicitWidth, quote.implicitWidth, reactionRow.implicitWidth,
+                                       : Math.min(Math.max(body.implicitWidth, quote.implicitWidth, reactionRow.chipsWidth,
                                                            senderLabel.visible ? senderLabel.implicitWidth : 0),
                                                   page.width * 0.75 - 2 * item.pad)
 
@@ -697,8 +697,8 @@ Page {
                     width: parent.width
                     layoutDirection: model.outbound ? Qt.RightToLeft : Qt.LeftToRight
                     spacing: Theme.paddingSmall
-                    // Flow has no useful implicitWidth: the sum of its chips.
-                    implicitWidth: {
+                    // Flow has no useful implicitWidth (and it's read-only in Qt 5.6): the sum of its chips.
+                    readonly property real chipsWidth: {
                         var sum = 0
                         for (var i = 0; i < reactionRepeater.count; i++) {
                             var chip = reactionRepeater.itemAt(i)
