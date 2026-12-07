@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Version, license and source (AGPL: every user can get the source), and credits; like Whisperfish's About.qml.
+// No messenger name or logo here (CLAUDE.md).
+import QtQuick 2.0
+import Sailfish.Silica 1.0
+
+Page {
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: column.height + Theme.paddingLarge
+
+        Column {
+            id: column
+            width: parent.width
+            spacing: Theme.paddingLarge
+
+            PageHeader { title: qsTr("About") }
+
+            Image {
+                anchors.horizontalCenter: parent.horizontalCenter
+                source: "/usr/share/icons/hicolor/172x172/apps/harbour-trident.png"
+                width: Theme.itemSizeHuge
+                height: width
+            }
+
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                font.pixelSize: Theme.fontSizeLarge
+                color: Theme.highlightColor
+                text: "Trident " + Qt.application.version
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                color: Theme.secondaryHighlightColor
+                text: qsTr("A linked secondary device for your messenger account, built on the AGPL-licensed "
+                           + "backend of its desktop client.")
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Source code")
+                onClicked: Qt.openUrlExternally("https://github.com/thereallinusrg/trident")
+            }
+
+            SectionHeader { text: qsTr("License") }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryColor
+                text: qsTr("Trident is free software under the GNU Affero General Public License, version 3. You can "
+                           + "get, change and share its source, including the bundled backend. The license text is in "
+                           + "/usr/share/harbour-trident/LICENSE.")
+            }
+
+            SectionHeader { text: qsTr("Thanks") }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryColor
+                textFormat: Text.StyledText
+                linkColor: Theme.highlightColor
+                text: qsTr("Much of the interface follows <a href=\"https://github.com/whisperfish/whisperfish\">"
+                           + "Whisperfish</a>, the Signal client for Sailfish OS; the zoomable image viewer is its "
+                           + "code (AGPL).")
+                onLinkActivated: Qt.openUrlExternally(link)
+            }
+        }
+
+        VerticalScrollDecorator {}
+    }
+}

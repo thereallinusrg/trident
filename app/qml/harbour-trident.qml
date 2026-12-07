@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import "components"
 import "pages"
 
 ApplicationWindow {
@@ -114,6 +115,24 @@ ApplicationWindow {
                 window.unlock(password, false, true)
             }
         }
+    }
+
+    // Opens a chat from a notification: directly above the chat list, so Back goes there.
+    function openConversation(conversationId) {
+        activate()
+        var current = pageStack.currentPage
+        if (rpc.state.state !== "ready" || (current && current.conversationId === conversationId)) {
+            return
+        }
+        var chats = pageStack.find(function (page) { return page.objectName === "chats" })
+        if (chats) {
+            pageStack.replaceAbove(chats, Qt.resolvedUrl("pages/ConversationPage.qml"),
+                                   {conversationId: conversationId}, PageStackAction.Immediate)
+        }
+    }
+
+    MessageNotifications {
+        onOpenRequested: window.openConversation(conversationId)
     }
 
     // Here, not in a page: a save can finish after its page is gone.

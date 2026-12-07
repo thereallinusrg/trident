@@ -6,7 +6,16 @@ Icon=harbour-trident
 X-Nemo-Application-Type=silica-qt5
 
 [X-Sailjail]
-# The app starts the backend as a child process, so these permissions cover both.
-Permissions=Internet;Pictures;Downloads;Camera;Documents;Secrets;Audio
+# The app starts the backend as a child process, so these permissions cover both. What uses each:
+#   Internet        the backend's connection to the mediator, rendezvous and blob servers
+#   Pictures        sending pictures (the file picker), opening sent and received ones
+#   Videos, Music   the same for videos and audio files (PLAN §6: the picker lists them only with these)
+#   MediaIndexing   the picker lists files at all (PLAN §6, confirmed on the Jolla with #46)
+#   Downloads       "Save to Downloads" for received media
+#   Documents       sending documents (the file picker)
+#   Secrets         the saved key-storage password (PasswordStore, Sailfish Secrets)
+#   Audio           playing audio and video messages (MediaPlayer)
+# No Camera: nothing uses it yet; QR scanning for linking (#39) adds it with the scanner.
+Permissions=Internet;Pictures;Videos;Music;MediaIndexing;Downloads;Documents;Secrets;Audio
 OrganizationName=ch.linusrg
 ApplicationName=trident

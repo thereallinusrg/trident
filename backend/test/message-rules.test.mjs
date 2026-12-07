@@ -3,7 +3,19 @@
 import {test} from 'node:test';
 import * as assert from 'node:assert/strict';
 
-import {canQuote, reactionAction, reactMode} from '../src/bridge/message-rules.ts';
+import {
+    canDeleteForEveryone,
+    canDeleteForMe,
+    canEdit,
+    canForward,
+    canQuote,
+    editTextProblem,
+    isForwardTarget,
+    mustSendAsFile,
+    reactionAction,
+    reactMode,
+    sendFileProblem,
+} from '../src/bridge/message-rules.ts';
 
 const contact = {type: 'contact', isDisabled: false, isBlocked: false};
 const group = {type: 'group', isDisabled: false, isLeft: false};
@@ -50,4 +62,93 @@ test('reactionAction: legacy mode', () => {
     assert.equal(reactionAction('legacy', '❤️', false).type, 'refused');
     assert.equal(reactionAction('legacy', '👍', true).type, 'refused');
     assert.equal(reactionAction('none', '👍', false).type, 'refused');
+});
+
+test('canForward', () => {
+    assert.equal(canForward('text', undefined), true);
+    assert.equal(canForward('image', 'synced'), true);
+    assert.equal(canForward('image', 'unsynced'), false);
+    assert.equal(canForward('file', 'syncing'), false);
+    assert.equal(canForward('file', 'failed'), false);
+    assert.equal(canForward('poll', undefined), false);
+    assert.equal(canForward('deleted', undefined), false);
+});
+
+test('isForwardTarget', () => {
+    const own = {type: 'contact', direct: true, blocked: false, invalid: false};
+    assert.equal(isForwardTarget(own), true);
+    assert.equal(isForwardTarget({...own, direct: false}), false);
+    assert.equal(isForwardTarget({...own, blocked: true}), false);
+    assert.equal(isForwardTarget({...own, invalid: true}), false);
+    assert.equal(isForwardTarget({type: 'group', left: false}), true);
+    assert.equal(isForwardTarget({type: 'group', left: true}), false);
+    assert.equal(isForwardTarget({type: 'distribution-list'}), false);
+});
+
+// A mocked clock: `now` is passed in.
+const HOUR = 3_600_000;
+const NOW = 1_800_000_000_000;
+const sent = (hoursAgo, extra = {}) => ({direction: 'outbound', type: 'text', sentAt: NOW - hoursAgo * HOUR, ...extra});
+const notes = {...group, isNotes: true};
+
+test('canEdit: the 6-hour rule', () => {
+    assert.equal(canEdit(contact, sent(0), true, NOW), true);
+    assert.equal(canEdit(contact, sent(5.99), true, NOW), true);
+    assert.equal(canEdit(contact, sent(6), true, NOW), false);
+    assert.equal(canEdit(contact, sent(48), true, NOW), false);
+    assert.equal(canEdit(notes, sent(48), true, NOW), true);
+    // A notes group the user left is limited again.
+    assert.equal(canEdit({...notes, isLeft: true}, sent(1), true, NOW), false);
+});
+
+test('canEdit: what can be edited', () => {
+    assert.equal(canEdit(contact, sent(1), false, NOW), false);
+    assert.equal(canEdit(contact, {direction: 'outbound', type: 'text'}, true, NOW), false);
+    assert.equal(canEdit(contact, {...sent(1), direction: 'inbound'}, true, NOW), false);
+    assert.equal(canEdit(contact, sent(1, {type: 'image'}), true, NOW), true);
+    assert.equal(canEdit(contact, sent(1, {type: 'audio'}), true, NOW), false);
+    assert.equal(canEdit(contact, sent(1, {type: 'poll'}), true, NOW), false);
+    assert.equal(canEdit(contact, sent(1, {type: 'deleted'}), true, NOW), false);
+    assert.equal(canEdit({...group, isLeft: true}, sent(1), true, NOW), false);
+});
+
+test('canDeleteForEveryone: the 6-hour rule', () => {
+    assert.equal(canDeleteForEveryone(contact, sent(5.99), true, NOW), true);
+    assert.equal(canDeleteForEveryone(contact, sent(6), true, NOW), false);
+    assert.equal(canDeleteForEveryone(notes, sent(100), true, NOW), true);
+    assert.equal(canDeleteForEveryone(contact, sent(1), false, NOW), false);
+    assert.equal(canDeleteForEveryone(contact, {...sent(1), direction: 'inbound'}, true, NOW), false);
+    assert.equal(canDeleteForEveryone(contact, {direction: 'outbound', type: 'text'}, true, NOW), false);
+    assert.equal(canDeleteForEveryone(contact, sent(1, {type: 'deleted'}), true, NOW), false);
+    // Unlike edits, Desktop allows it in left groups and for audio.
+    assert.equal(canDeleteForEveryone({...group, isLeft: true}, sent(1, {type: 'audio'}), true, NOW), true);
+});
+
+test('canDeleteForMe', () => {
+    assert.equal(canDeleteForMe({direction: 'inbound', type: 'text'}), true);
+    assert.equal(canDeleteForMe({direction: 'inbound', type: 'deleted'}), true);
+    assert.equal(canDeleteForMe({direction: 'inbound', type: 'image', fileState: 'syncing'}), false);
+    assert.equal(canDeleteForMe({direction: 'inbound', type: 'image', fileState: 'failed'}), true);
+});
+
+test('editTextProblem', () => {
+    assert.equal(editTextProblem('text', 'fixed', 5), undefined);
+    assert.notEqual(editTextProblem('text', '  ', 2), undefined);
+    assert.equal(editTextProblem('image', '', 0), undefined);
+    assert.notEqual(editTextProblem('text', 'x', 6001), undefined);
+});
+
+test('sendFileProblem', () => {
+    assert.equal(sendFileProblem(1, 0), undefined);
+    assert.equal(sendFileProblem(100 * 1024 * 1024, 6000), undefined);
+    assert.notEqual(sendFileProblem(0, 0), undefined);
+    assert.notEqual(sendFileProblem(100 * 1024 * 1024 + 1, 0), undefined);
+    assert.notEqual(sendFileProblem(1, 6001), undefined);
+});
+
+test('mustSendAsFile', () => {
+    assert.equal(mustSendAsFile('video/mp4'), true);
+    assert.equal(mustSendAsFile('audio/mp4'), true);
+    assert.equal(mustSendAsFile('image/jpeg'), false);
+    assert.equal(mustSendAsFile('application/pdf'), false);
 });

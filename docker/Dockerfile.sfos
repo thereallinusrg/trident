@@ -25,4 +25,4 @@ RUN set -eu; \
     rm -f "/tmp/${file}" /tmp/SHASUMS256.txt
 # Build dependencies of the app that the base target lacks (harbour-trident.spec BuildRequires; rpmbuild doesn't
 # install them). sb2 finds its targets in mersdk's home.
-RUN HOME=/home/mersdk sb2 -m sdk-install -R zypper --non-interactive in libsailfishsecrets-devel
+RUN HOME=/home/mersdk sb2 -m sdk-install -R zypper --non-interactive in libsailfishsecrets-devel qt5-qtdbus-devel

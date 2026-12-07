@@ -6,7 +6,13 @@
 /** What the bridge knows about a conversation's receiver, from upstream's conversation view model. */
 export type ReceiverState =
     | {readonly type: 'contact'; readonly isDisabled: boolean; readonly isBlocked: boolean}
-    | {readonly type: 'group'; readonly isDisabled: boolean; readonly isLeft: boolean}
+    | {
+          readonly type: 'group';
+          readonly isDisabled: boolean;
+          readonly isLeft: boolean;
+          /** A group of only the user (Desktop's notes group): no time limit on edits and deletes. */
+          readonly isNotes?: boolean;
+      }
     | {readonly type: 'distribution-list'};
 
 /**
@@ -98,4 +104,140 @@ export function reactionAction(mode: ReactMode, emoji: string, withdraw: boolean
         default:
             return {type: 'refused', reason: `Unknown reaction mode: ${String(mode)}`};
     }
+}
+
+/** mirrors RegularMessage.svelte (`enabledOptions.forward`): not polls or deleted messages, files only once synced. */
+export function canForward(type: string, fileState: string | undefined): boolean {
+    return type !== 'poll' && type !== 'deleted' && (fileState === undefined || fileState === 'synced');
+}
+
+/** A conversation's receiver, as far as forwarding cares. */
+export type ForwardReceiver =
+    | {
+          readonly type: 'contact';
+          /** Added by the user (acquaintance level `direct`), not only known from a group. */
+          readonly direct: boolean;
+          readonly blocked: boolean;
+          /** Revoked or unknown ID. */
+          readonly invalid: boolean;
+      }
+    | {readonly type: 'group'; readonly left: boolean}
+    | {readonly type: 'distribution-list'};
+
+/**
+ * mirrors MessageForwardModal.svelte and receiver-nav/helpers.ts (receiverListToGroupedAddressBookItems with
+ * filterLeftGroups and filterInvalidContacts): the user's own contacts that aren't blocked or invalid, and groups the
+ * user is still in. Inactive contacts stay (Desktop hides them only if the user chose to hide inactive contacts).
+ */
+export function isForwardTarget(receiver: ForwardReceiver): boolean {
+    switch (receiver.type) {
+        case 'contact':
+            return receiver.direct && !receiver.blocked && !receiver.invalid;
+        case 'group':
+            return !receiver.left;
+        default:
+            return false;
+    }
+}
+
+// mirrors ud/common/network/protocol/constants.ts (EDIT_ and DELETE_MESSAGE_GRACE_PERIOD_IN_MINUTES)
+export const EDIT_GRACE_PERIOD_MS = 360 * 60_000;
+export const DELETE_GRACE_PERIOD_MS = 360 * 60_000;
+
+/** A message, as far as edits and deletes care. */
+export interface EditableMessage {
+    readonly direction: 'inbound' | 'outbound';
+    readonly type: string;
+    /** Outbound: when the server took it (ms since the epoch); absent while pending. */
+    readonly sentAt?: number;
+    readonly fileState?: string;
+}
+
+function isNotes(receiver: ReceiverState): boolean {
+    return receiver.type === 'group' && receiver.isNotes === true && !receiver.isLeft;
+}
+
+/**
+ * mirrors RegularMessage.svelte (`showEditButton`, and `edit.disabled` without feature support): own sent messages,
+ * not audio or polls, not in a left group, within 6 hours (no limit in a notes group), and the receiver supports
+ * edits.
+ */
+export function canEdit(
+    receiver: ReceiverState,
+    message: EditableMessage,
+    editsSupported: boolean,
+    now: number,
+): boolean {
+    return (
+        message.direction === 'outbound' &&
+        message.type !== 'deleted' &&
+        message.sentAt !== undefined &&
+        !(receiver.type === 'group' && receiver.isLeft) &&
+        message.type !== 'audio' &&
+        message.type !== 'poll' &&
+        editsSupported &&
+        (now - message.sentAt < EDIT_GRACE_PERIOD_MS || isNotes(receiver))
+    );
+}
+
+/** mirrors ud/app/ui/components/partials/conversation/internal/delete-message-modal/helpers.ts
+ * (deleteForEveryoneSupported). */
+export function canDeleteForEveryone(
+    receiver: ReceiverState,
+    message: EditableMessage,
+    deletesSupported: boolean,
+    now: number,
+): boolean {
+    return (
+        message.type !== 'deleted' &&
+        message.direction === 'outbound' &&
+        message.sentAt !== undefined &&
+        deletesSupported &&
+        (now - message.sentAt < DELETE_GRACE_PERIOD_MS || isNotes(receiver))
+    );
+}
+
+/** mirrors RegularMessage.svelte (`enabledOptions.deleteMessage`): anything but a file still up- or downloading. */
+export function canDeleteForMe(message: EditableMessage): boolean {
+    return message.fileState !== 'syncing';
+}
+
+// mirrors ud/config/vite.config.ts (MAX_TEXT_MESSAGE_BYTES)
+export const MAX_TEXT_MESSAGE_BYTES = 6000;
+
+/** mirrors ConversationView.svelte (handleClickApplyEdit): texts can't become empty, captions can. Returns why not. */
+export function editTextProblem(type: string, text: string, byteLength: number): string | undefined {
+    if (type === 'text' && text.trim() === '') {
+        return 'A text message can not be empty';
+    }
+    if (byteLength > MAX_TEXT_MESSAGE_BYTES) {
+        return `The text is too long (at most ${MAX_TEXT_MESSAGE_BYTES} bytes)`;
+    }
+    return undefined;
+}
+
+// mirrors ud/config/vite.config.ts (MAX_FILE_MESSAGE_BYTES, MAX_FILE_MESSAGE_CAPTION_BYTES)
+export const MAX_FILE_MESSAGE_BYTES = 100 * 1024 * 1024;
+export const MAX_FILE_MESSAGE_CAPTION_BYTES = 6000;
+
+/** mirrors ud/app/ui/modal/media-message/index.ts (isFileTooLarge, isCaptionTooLong). Returns why not. */
+export function sendFileProblem(size: number, captionBytes: number): string | undefined {
+    if (size === 0) {
+        return 'The file is empty';
+    }
+    if (size > MAX_FILE_MESSAGE_BYTES) {
+        return 'The file is too large (at most 100 MiB)';
+    }
+    if (captionBytes > MAX_FILE_MESSAGE_CAPTION_BYTES) {
+        return `The caption is too long (at most ${MAX_FILE_MESSAGE_CAPTION_BYTES} bytes)`;
+    }
+    return undefined;
+}
+
+/**
+ * Upstream transcodes videos and audio with WebCodecs (mediabunny), which plain Node lacks; until that is checked
+ * (PLAN §4 task 26, #38) they go as files, which is upstream's own fallback when transcoding fails.
+ */
+export function mustSendAsFile(mediaType: string): boolean {
+    return mediaType.startsWith('video/') || mediaType.startsWith('audio/');
 }
