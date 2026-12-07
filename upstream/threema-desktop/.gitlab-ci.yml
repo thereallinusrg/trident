@@ -1,3 +1,19 @@
+include:
+  # Dependency scanning using CycloneDX Software Bill of Materials (SBOM). See:
+  # https://docs.gitlab.com/user/application_security/dependency_scanning/dependency_scanning_sbom
+  - template: Jobs/Dependency-Scanning.v2.gitlab-ci.yml
+    inputs:
+      stage: test
+      # The `Cargo.lock` files live 4-5 levels deep (e.g. `apps/desktop/src/rust/launcher/`), so we
+      # need to increase the scan depth to more than the default of 2.
+      max_scan_depth: -1
+      # This repository contains no Maven/Gradle/Python manifests, so the `.pre` stage dependency
+      # resolution jobs that the template defines are never needed.
+      disabled_resolution_jobs: 'maven,gradle,python'
+      # Only report dependencies that are actually shipped. Note: This is not supported for Cargo,
+      # so the `Cargo.lock` SBOMs still contain dev dependencies.
+      include_dev_dependencies: false
+
 variables:
   # Keep in sync with `libthreema`.
   BINARYEN_VERSION: '123'
@@ -6,7 +22,7 @@ variables:
   GIT_STRATEGY: clone
   # Clone git repository recursively.
   GIT_SUBMODULE_STRATEGY: recursive
-  NODE_VERSION: '22.17.0'
+  NODE_VERSION: '24.22.1'
   NVM_VERSION: '0.40.3'
   # Major.minor channel form of RUST_VERSION (e.g. 1.94). Used for rustup and Dockerfiles.
   RUST_CHANNEL: '1.94'
@@ -16,8 +32,10 @@ variables:
   WASM_BINDGEN_VERSION: '0.2.114'
   # Repositories used by the protocol drift checks. They are cloned via `CI_JOB_TOKEN`, which
   # requires this project to be on each repository's job token allowlist.
-  STRUCTBUF_TYPESCRIPT_REPO: '${CI_SERVER_HOST}/clients/protocols/structbuf-typescript.git'
-  THREEMA_PROTOCOLS_REPO: '${CI_SERVER_HOST}/clients/protocols/threema-protocols.git'
+  STRUCTBUF_TYPESCRIPT_REPO: '${CI_SERVER_HOST}/technology-org/libraries/protocols/structbuf-typescript.git'
+  THREEMA_PROTOCOLS_REPO: '${CI_SERVER_HOST}/technology-org/libraries/protocols/threema-protocols.git'
+  # Path to central image registry
+  THREEMA_REGISTRY_IMAGE: $CI_REGISTRY_THREEMA/$CI_PROJECT_NAME
 
 default:
   image: node:${NODE_VERSION}-bookworm
@@ -35,17 +53,27 @@ default:
           chown -R root:root "${CI_PROJECT_DIR}"
         fi
 
-# Workflow triggers:
-# - Run for tags, branches and merge requests.
-# - However, do not trigger a branch workflow when a MR is open. In that case, only run the MR
-#   workflow.
 workflow:
   rules:
-    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"
+    # Always run when manually triggered from the UI (Build > Pipelines > Run pipeline)
+    - if: $CI_PIPELINE_SOURCE =~ /^(web|api|trigger)$/
+    # Skip draft MR pipelines, unless the MR is labeled `workflow:ci`. Note: GitLab does not
+    # distinguish between automatic and manually triggered MR pipelines ("Run pipeline" button in
+    # the MR), so the label is used to opt in. With the label set, click "Run pipeline" in the MR.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_DRAFT == "true" && $CI_MERGE_REQUEST_LABELS !~ /(^|,)workflow::ci(,|$)/
       when: never
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_TAG
+    # Always run on develop/stable (e.g. right after a merge lands there)
+    - if: $CI_COMMIT_BRANCH == "develop" || $CI_COMMIT_BRANCH == "stable"
+    # Skip every other branch-triggered pipeline (push, web, schedule, api, etc.) -
+    # feature branches only run via their MR pipeline
     - if: $CI_COMMIT_BRANCH
+      when: never
+    # Non-draft MR pipeline
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # Tags always run
+    - if: $CI_COMMIT_TAG
+    # Anything else don't run
+    - when: never
 
 # CI stages.
 stages:
@@ -55,19 +83,19 @@ stages:
 
 .container-build-steps: &container-build-steps
   stage: build
-  image: $CI_REGISTRY_IMAGE/buildah:latest
+  image: $THREEMA_REGISTRY_IMAGE/buildah:latest
   before_script:
     - set -euo pipefail
     - buildah info
     - buildah login -u $DOCKERHUB_USER -p $DOCKERHUB_TOKEN docker.io
-    - buildah login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - buildah login -u $CI_REGISTRY_THREEMA_USER -p $CI_REGISTRY_THREEMA_TOKEN $CI_REGISTRY
   tags:
     - docker-privileged
   # Build image and push it to the registry
   script:
     # Determine image path
-    - export IMAGE_FULL=$CI_REGISTRY_IMAGE/$IMAGE
-    - export IMAGE_CACHE=$CI_REGISTRY_IMAGE/cache/$IMAGE
+    - export IMAGE_FULL=$THREEMA_REGISTRY_IMAGE/$IMAGE
+    - export IMAGE_CACHE=$THREEMA_REGISTRY_IMAGE/${IMAGE}-cache
     - 'echo "Image path: ${IMAGE_FULL}"'
     # Pull image from cache
     - buildah pull ${IMAGE_FULL}:latest || true
@@ -255,7 +283,7 @@ image:libthreema:
 libthreema:
   stage: build
   needs: [image:libthreema]
-  image: $CI_REGISTRY_IMAGE/libthreema:latest
+  image: $THREEMA_REGISTRY_IMAGE/libthreema:latest
   <<: *linux_nodejs_config
   artifacts:
     paths:
@@ -306,7 +334,7 @@ launcher:
 pages:
   stage: build
   needs: [image:mdbook]
-  image: ${CI_REGISTRY_IMAGE}/mdbook:latest
+  image: $THREEMA_REGISTRY_IMAGE/mdbook:latest
   rules:
     - if: $CI_COMMIT_BRANCH == 'develop'
   artifacts:
@@ -337,6 +365,17 @@ audit:
     - bash scripts/run-with-retry.sh --retries 3 --delay 15 -- pnpm ci
     - pnpm audit --audit-level moderate
 
+# Generates a CycloneDX SBOM per discovered lockfile (`pnpm-lock.yaml`, `Cargo.lock`, etc.) and
+# reports it to GitLab. Note: The job itself comes from the `Jobs/Dependency-Scanning.v2` template
+# included at the top of this file, only the scheduling is adjusted here.
+dependency-scanning:
+  needs: []
+  rules:
+    - if: $DEPENDENCY_SCANNING_DISABLED == 'true'
+      when: never
+    # Run in every pipeline that the `workflow:` rules above let through.
+    - when: on_success
+
 lint:
   stage: test
   needs: [libthreema]
@@ -352,7 +391,7 @@ lint:
 test:vitest:
   stage: test
   needs: [libthreema, image:node-browsers]
-  image: $CI_REGISTRY_IMAGE/node-browsers:latest
+  image: $THREEMA_REGISTRY_IMAGE/node-browsers:latest
   <<: *linux_nodejs_config
   variables:
     <<: *linux_nodejs_variables
@@ -375,7 +414,7 @@ test:vitest:
 test:desktop:karma:consumer-sandbox:linux:
   stage: test
   needs: [libthreema, image:node-browsers]
-  image: $CI_REGISTRY_IMAGE/node-browsers:latest
+  image: $THREEMA_REGISTRY_IMAGE/node-browsers:latest
   <<: *linux_nodejs_config
   artifacts:
     when: always
@@ -788,28 +827,43 @@ diff:translations:
         echo -e "\e[32mNo changes detected after running 'pnpm run generate:desktop:translations'\e[0m"
       fi
 
-validate:desktop:flatpak:metainfo:
+# Generate the Flatpak metainfo and the Flathub manifests of the Flathub flavors, which are
+# linted by the `validate:desktop:flatpak:*` jobs below.
+generate:desktop:flatpak:lint-inputs:
   stage: test
   needs: []
+  <<: *linux_nodejs_config
+  artifacts:
+    expire_in: 1d
+    paths:
+      - build/flatpak-metadata/
   before_script:
-    - apt-get update && apt-get install -y appstream-util
+    - set -euo pipefail
+    # Python packages required by the Flatpak source generators.
+    - apt-get update && apt-get install -y python3-aiohttp python3-tomlkit python3-yaml
+    - *linux_nodejs_before_script
   script:
     - set -euo pipefail
-    - |
-      G_DEBUG=fatal-criticals
-      SUCCESS_VALIDATE=1
-      appstream-util validate apps/desktop/packaging/metadata/ch.threema.threema-desktop.metainfo.xml || SUCCESS_VALIDATE=0
-      if [[ "$SUCCESS_VALIDATE" -ne 1 ]]; then
-        # If regular validation failed, validate with "validate-relax". If that
-        # succeeds, mark the build as "successful with warnings" (though the
-        # custom exit code).
-        echo "Validation with 'validate' failed. Retrying with 'validate-relax'."
-        appstream-util validate-relax apps/desktop/packaging/metadata/ch.threema.threema-desktop.metainfo.xml
-        exit 123
-      fi
-  allow_failure:
-    exit_codes:
-      - 123
+    - bash scripts/run-with-retry.sh --retries 3 --delay 15 -- pnpm ci
+    # The packaging script imports `@threema/ts-utils`, which must be built first.
+    - pnpm exec turbo run build --filter=@threema/ts-utils
+    # Generate the metainfo for the `consumer-live` and `work-live` flavors from the templates.
+    - pnpm --filter ./apps/desktop run generate:flatpak-metadata consumer-live build/flatpak-metadata
+    - pnpm --filter ./apps/desktop run generate:flatpak-metadata work-live build/flatpak-metadata
+
+# Lint the generated metainfo with the Flathub linter (wraps `appstreamcli validate`). The external
+# releases are picked up from `releases/<app-id>.releases.xml` next to the metainfo.
+validate:desktop:flatpak:metainfo:
+  stage: test
+  needs: [generate:desktop:flatpak:lint-inputs]
+  # TODO(101): Remove allow_failure after beta68
+  allow_failure: true
+  image:
+    name: ghcr.io/flathub-infra/flatpak-builder-lint:latest
+    entrypoint: ['']
+  script:
+    - flatpak-builder-lint appstream build/flatpak-metadata/ch.threema.threema-desktop.metainfo.xml
+    - flatpak-builder-lint appstream build/flatpak-metadata/ch.threema.threema-work-desktop.metainfo.xml
 
 validate:peer-dependencies-met:
   stage: test
@@ -897,7 +951,7 @@ validate:rust-versions-in-sync:
     - set -euo pipefail
     # Base dependencies.
     - apt-get update
-    - apt-get install -y flatpak jq lftp elfutils libyaml-dev libglib2.0-dev libcurl4-gnutls-dev libxml2-dev libxslt1-dev python3-aiohttp python3-toml
+    - apt-get install -y flatpak jq lftp elfutils libyaml-dev libglib2.0-dev libcurl4-gnutls-dev libxml2-dev libxslt1-dev python3-aiohttp python3-tomlkit python3-yaml
     # Set up Rust (Cargo) environment.
     - *linux_rust_before_script
     # Set up NodeJS environment.
@@ -956,15 +1010,6 @@ validate:rust-versions-in-sync:
           echo "Invalid build type: $BUILD_TYPE"
           exit 1
       esac
-    # Patch metadata for nightlies.
-    - |
-      if [ "$BUILD_TYPE" = "nightly" ]; then
-        VERSION=$(jq -r '.version' package.json)
-        GIT_REVISION=$(git rev-parse --short HEAD)
-        DATE=$(date +%Y-%m-%d)
-        # Metainfo file
-        sed -i "s/\(^.*version=\"$VERSION\".*\)/<release version=\"${VERSION}-nightly-${GIT_REVISION}\" date=\"$DATE\" \/>\n\1/" apps/desktop/packaging/metadata/ch.threema.threema-desktop.metainfo.xml
-      fi
     # Split flavors.
     - IFS=',' read -ra flavors <<< "$FLAVORS"
     # Build Flatpak package.
@@ -974,7 +1019,7 @@ validate:rust-versions-in-sync:
       for flavor in "${flavors[@]}"; do
         pnpm run "package:desktop:$flavor"
       done
-    # Create `.flatpakref` files.
+    # Create `.flatpakref` files and, if `END_OF_LIFE` is set, mark the apps as end-of-life.
     - |
       for flavor in "${flavors[@]}"; do
         case "$flavor" in
@@ -1020,9 +1065,27 @@ validate:rust-versions-in-sync:
         echo "$FREF:"
         cat $FREF
         echo "---"
+
+        # Re-commit the app ref with an end-of-life marker, so that users of this (deprecated)
+        # repository are asked to switch to the Flathub package with the same app ID. Their app
+        # data is kept, because it is stored per app ID.
+        if [[ "${END_OF_LIFE:-false}" = "true" ]]; then
+          REF="app/${APPID}/$(flatpak --default-arch)/${BRANCH}"
+          EOL_REASON="This version of Threema is no longer updated. Threema is now available on Flathub. To switch and keep your data, run: flatpak install --reinstall flathub ${APPID}"
+          echo "Marking $REF as end-of-life"
+          flatpak build-commit-from \
+            --gpg-sign="$GPG_ID" \
+            --end-of-life="$EOL_REASON" \
+            --src-ref="$REF" \
+            --no-update-summary \
+            apps/desktop/packaging/flatpak/repo "$REF"
+        fi
       done
-    # Copy screenshot(s).
-    - cp apps/desktop/packaging/flatpak/screenshot-* apps/desktop/packaging/flatpak/repo/
+      # Update the (signed) summary and appstream data once, so that clients see the end-of-life
+      # markers.
+      if [[ "${END_OF_LIFE:-false}" = "true" ]]; then
+        flatpak build-update-repo --gpg-sign="$GPG_ID" apps/desktop/packaging/flatpak/repo
+      fi
     # Dump gpg public key.
     - gpg --export --armor $GPG_ID > apps/desktop/packaging/flatpak/repo/signkey.pub
     # Sync to server.
@@ -1074,12 +1137,17 @@ package:desktop:flatpak:publish:internal:
 
 # Note: Public builds are also pushed to the internal fileserver, and are then published using a
 # separate script.
+#
+# Deprecated: The public flavors are now published on Flathub. Builds of this job are marked as
+# end-of-life (see `END_OF_LIFE`), pointing users to the Flathub package. Remove this job after the
+# final release.
 package:desktop:flatpak:publish:public:
   <<: *linux_flatpak_config
   rules:
     - if: $CI_COMMIT_TAG =~ /^v[0-9a-z\.-]*$/
   variables:
     <<: *linux_nodejs_variables
+    END_OF_LIFE: 'true'
     FLAVORS: consumer-live,work-live
     FTP_HOST: $FLATPAK_PUBLIC_FTP_HOST
     FTP_PASS: $FLATPAK_PUBLIC_FTP_PASS

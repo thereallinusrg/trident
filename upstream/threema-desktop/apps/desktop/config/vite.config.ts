@@ -222,6 +222,7 @@ function determineUrls(
                 limitations: 'hidden',
                 forgotPassword: 'hidden',
                 resetProfile: 'hidden',
+                secretPortal: 'hidden',
                 presetOppfUrl,
                 support: 'hidden',
             };
@@ -239,6 +240,7 @@ function determineUrls(
         limitations: {full: 'https://threema.ch/faq/md_limit'},
         forgotPassword: {full: 'https://threema.ch/faq/md_password'},
         resetProfile: {full: 'https://threema.ch/faq/md_reset'},
+        secretPortal: {full: 'https://threema.ch/faq/md-linux-storepass'},
         presetOppfUrl: undefined,
         support,
     };
@@ -251,6 +253,7 @@ function makeConfig(pkg: PackageJson, env: ConfigEnv): Omit<ImportMeta['env'], '
     let appName;
     let deepLink: string | undefined = undefined;
     let presetOppfUrl: {readonly full: string} | undefined = undefined;
+    let appIdentifier: string | undefined = undefined;
     if (buildFlavor === 'custom-onprem') {
         const currentConfigOrError = readCustomConfig();
         if (currentConfigOrError instanceof Error) {
@@ -266,6 +269,7 @@ function makeConfig(pkg: PackageJson, env: ConfigEnv): Omit<ImportMeta['env'], '
             currentConfig.presetOppfUrl === undefined
                 ? undefined
                 : {full: currentConfig.presetOppfUrl};
+        appIdentifier = currentConfig.appIdentifier;
     } else {
         shortAppName = 'Threema';
         deepLink = determineDeepLinkScheme(buildFlavor);
@@ -355,6 +359,8 @@ function makeConfig(pkg: PackageJson, env: ConfigEnv): Omit<ImportMeta['env'], '
             env.mode === 'testing'
                 ? [...ONPREM_CONFIG_TRUSTED_PUBLIC_KEYS, ...ONPREM_CONFIG_TEST_PUBLIC_KEY]
                 : [...ONPREM_CONFIG_TRUSTED_PUBLIC_KEYS],
+
+        ONPREM_APP_IDENTIFIER: appIdentifier,
 
         // Public-key pins (HPKP)
         TLS_CERTIFICATE_PINS:
@@ -639,7 +645,7 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
             target:
                 // Highest bar is currently: FinalizationRegistry
                 // https://caniuse.com/mdn-javascript_builtins_finalizationregistry
-                ['chrome110', 'node22'],
+                ['chrome110', 'node24'],
             outDir: `../build/${env.target}/${env.entry}`,
             emptyOutDir: true,
             assetsDir: '',
