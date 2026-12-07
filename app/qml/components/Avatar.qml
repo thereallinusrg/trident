@@ -45,7 +45,7 @@ Item {
         source: avatar.path !== "" ? "file://" + avatar.path : ""
     }
 
-    // Qt 5.6 can't clip to a circle without QtGraphicalEffects; a tiny shader does it. Threema's pictures are square.
+    // Qt 5.6 can't clip to a circle without QtGraphicalEffects; a tiny shader does it. Profile pictures arrive square.
     ShaderEffect {
         anchors.fill: parent
         visible: avatar.showPicture
