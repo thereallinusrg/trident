@@ -299,8 +299,8 @@ Page {
                     textFormat: Text.StyledText
                     text: draft.value !== ""
                           ? "<font color=\"" + Theme.highlightColor + "\">" + qsTr("Draft:") + "</font> "
-                            + page.escape(draft.value)
-                          : page.escape(model.preview)
+                            + page.escapeHtml(draft.value)
+                          : page.escapeHtml(model.preview)
                 }
             }
 
@@ -332,7 +332,7 @@ Page {
     }
 
     // For StyledText (the preview may contain anything).
-    function escape(text) {
+    function escapeHtml(text) {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, " ")
     }
 }
