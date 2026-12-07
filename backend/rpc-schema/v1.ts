@@ -43,9 +43,18 @@ export interface Message {
     readonly direction: 'inbound' | 'outbound';
     readonly type: string;
     readonly text?: string;
+    /** `text` as Desktop shows it, in Qt's StyledText (`<b>`, `<i>`, `<s>`, `<a href>`, `<br>`): markup, mentions
+     *  with names, links. Only if there is any formatting; else show `text` as plain text. */
+    readonly html?: string;
+    /** `text` with mentions as `@Name`, for previews; only if it differs from `text`. */
+    readonly plainText?: string;
+    /** `text` is 1 to 3 emoji only: show them large. */
+    readonly bigEmoji?: boolean;
     readonly senderIdentity?: string;
     /** Inbound messages: the sender's display name. */
     readonly senderName?: string;
+    /** Inbound messages: the sender's color (an `Avatar` color name), for the name in group chats. */
+    readonly senderColor?: string;
     readonly createdAt: string;
     readonly status?: 'pending' | 'sent' | 'delivered' | 'read';
     readonly file?: FileInfo;
@@ -54,7 +63,8 @@ export interface Message {
     readonly reactions: readonly Reaction[];
     /** The message this one quotes; `'not-found'` if it isn't on this device. */
     readonly quote?: Quote | 'not-found';
-    /** Set once the message was edited; `history` holds the earlier texts, oldest first. */
+    /** Set once the message was edited; `history` holds every version (the original at its creation time, up to the
+     *  current one), oldest first. */
     readonly editedAt?: string;
     readonly history?: readonly {readonly editedAt: string; readonly text: string}[];
     /** What the user may do with the message. Only on `messages.page` results and on `messages.events` of open
@@ -76,7 +86,7 @@ export interface Quote {
     readonly senderIdentity: string;
     /** The sender's display name; absent for the user's own messages. */
     readonly senderName?: string;
-    /** Text or caption, at most 250 characters. */
+    /** Text or caption, at most 250 characters, mentions as `@Name`. */
     readonly text?: string;
 }
 
@@ -87,6 +97,57 @@ export interface MessageActions {
     readonly quote: boolean;
     /** Not polls or deleted messages; files only once downloaded (`file.state` `synced`). */
     readonly forward: boolean;
+    /** Own sent messages (not audio or polls), within 6 hours, if the receiver supports edits. */
+    readonly edit: boolean;
+    /** Own sent messages, within 6 hours, if the receiver supports it. */
+    readonly deleteForEveryone: boolean;
+    /** From this device only; not while a file is being transferred. */
+    readonly deleteForMe: boolean;
+}
+
+/** `messages.details`: what Desktop's message details dialog shows, plus who reacted. Times are ISO strings. */
+export interface MessageDetails {
+    readonly id: string;
+    /** The message ID as Desktop shows it (64-bit, hex, little endian). */
+    readonly idHex: string;
+    readonly type: string;
+    readonly direction: 'inbound' | 'outbound';
+    readonly createdAt: string;
+    /** Inbound. */
+    readonly receivedAt?: string;
+    /** Outbound. */
+    readonly sentAt?: string;
+    readonly deliveredAt?: string;
+    readonly readAt?: string;
+    readonly editedAt?: string;
+    readonly deletedAt?: string;
+    /** The current text or caption. */
+    readonly text?: string;
+    /** Once edited: every version, the original (at its creation time) up to the current one, oldest first. */
+    readonly history: readonly {readonly editedAt: string; readonly text: string}[];
+    /** Oldest first; `senderName` absent for the user's own. */
+    readonly reactions: readonly (Reaction & {readonly senderName?: string})[];
+    readonly file?: FileInfo;
+}
+
+/**
+ * A file for `messages.sendFiles`, one message each. The app prepares images like Desktop (≤2000 px at quality 0.85,
+ * GIF/WebP untouched, thumbnail ≤512 px at 0.8, JPEG or PNG for PNGs). Paths must be below the home directory;
+ * files in the app's outbox (`<cache>/outbox/`) are deleted once sent. Videos and audio go as files for now.
+ */
+export interface SendFile {
+    readonly path: string;
+    readonly mediaType: string;
+    readonly fileName: string;
+    /** At most 6000 bytes. */
+    readonly caption?: string;
+    /** Send an image as a file (original quality). */
+    readonly sendAsFile?: boolean;
+    readonly thumbnailPath?: string;
+    readonly thumbnailMediaType?: string;
+    /** Images: the size of the file sent. */
+    readonly width?: number;
+    readonly height?: number;
 }
 
 /** A conversation a message can be forwarded to (`conversations.forwardTargets`). */
@@ -112,9 +173,25 @@ export interface Conversation {
     readonly type: 'contact' | 'group' | 'distribution-list';
     readonly name: string;
     readonly identity?: string;
+    /** Groups: members, the user included while still a member. */
+    readonly memberCount?: number;
+    readonly avatar: Avatar;
+    /** Pinned chats go first; archived ones are listed apart (Desktop: last). */
+    readonly visibility: 'show' | 'pinned' | 'archived';
+    /** A private chat: don't show its messages in the list, the cover or notifications. */
+    readonly private: boolean;
     readonly unreadCount: number;
     readonly lastUpdate?: string;
     readonly lastMessage?: Message;
+}
+
+/** A contact's or group's picture, as Desktop shows it: the picture, else the initials on the color. */
+export interface Avatar {
+    /** Desktop's color name (`deep-orange`, `teal`, …); the app picks the shade. */
+    readonly color: string;
+    readonly initials: string;
+    /** The picture, decrypted, in the media cache (JPEG or PNG). If the file is gone, list again. */
+    readonly path?: string;
 }
 
 /** A contact the user added (acquaintance level `direct`), as in Desktop's contact list. */
@@ -133,6 +210,26 @@ export interface Contact {
 export type AddContactResult =
     | {readonly status: 'added' | 'already-added'; readonly contact: Contact}
     | {readonly status: 'own-id' | 'invalid'};
+
+/** This device's settings (`settings.get`). Desktop's media settings; local to this device. */
+export interface Settings {
+    /** Download received files automatically: never, if smaller than `restrictedLimitMb`, or always. Thumbnails always
+     *  come. */
+    readonly autoDownload: 'off' | 'restricted' | 'always';
+    readonly restrictedLimitMb: number;
+}
+
+/** A group (`groups.get`). Members are contacts, possibly ones known only from groups. */
+export interface Group {
+    readonly conversationId: string;
+    readonly name: string;
+    /** Absent if the user created the group. */
+    readonly creator?: Contact;
+    /** Everyone else, without the creator and the user. */
+    readonly members: readonly Contact[];
+    /** The user left the group or was removed from it. */
+    readonly isLeft: boolean;
+}
 
 export interface Profile {
     readonly identity: string;
@@ -162,13 +259,32 @@ export interface Methods {
     readonly 'conversations.open': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.close': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.markRead': {params: {readonly conversationId: string}; result: object};
+    readonly 'conversations.setVisibility': {
+        params: {readonly conversationId: string; readonly visibility: Conversation['visibility']};
+        result: object;
+    };
     readonly 'conversations.forwardTargets': {params: undefined; result: readonly ForwardTarget[]};
     readonly 'contacts.list': {params: undefined; result: readonly Contact[]};
     readonly 'contacts.add': {
         params: {readonly identity: string; readonly firstName?: string; readonly lastName?: string};
         result: AddContactResult;
     };
+    readonly 'groups.get': {params: {readonly conversationId: string}; result: Group};
+    readonly 'groups.create': {
+        params: {readonly name: string; readonly members: readonly string[]};
+        result: {readonly conversationId: string};
+    };
+    readonly 'groups.rename': {params: {readonly conversationId: string; readonly name: string}; result: object};
+    readonly 'groups.setMembers': {
+        params: {readonly conversationId: string; readonly members: readonly string[]};
+        result: object;
+    };
+    readonly 'groups.leave': {params: {readonly conversationId: string; readonly delete?: boolean}; result: object};
+    readonly 'groups.disband': {params: {readonly conversationId: string; readonly delete?: boolean}; result: object};
+    readonly 'groups.delete': {params: {readonly conversationId: string}; result: object};
     readonly 'profile.get': {params: undefined; result: Profile};
+    readonly 'settings.get': {params: undefined; result: Settings};
+    readonly 'settings.update': {params: {readonly autoDownload?: Settings['autoDownload']}; result: Settings};
     readonly 'device.rename': {params: {readonly name: string}; result: object};
     readonly 'device.unlink': {params: undefined; result: object};
     readonly 'messages.page': {
@@ -179,12 +295,28 @@ export interface Methods {
         params: {readonly conversationId: string; readonly text: string; readonly quotedMessageId?: string};
         result: {readonly messageId: string};
     };
+    readonly 'messages.sendFiles': {
+        params: {readonly conversationId: string; readonly files: readonly SendFile[]};
+        result: object;
+    };
     readonly 'messages.forward': {
         params: {
             readonly conversationId: string;
             readonly messageId: string;
             readonly toConversationIds: readonly string[];
         };
+        result: object;
+    };
+    readonly 'messages.details': {
+        params: {readonly conversationId: string; readonly messageId: string};
+        result: MessageDetails;
+    };
+    readonly 'messages.edit': {
+        params: {readonly conversationId: string; readonly messageId: string; readonly text: string};
+        result: object;
+    };
+    readonly 'messages.delete': {
+        params: {readonly conversationId: string; readonly messageId: string; readonly forEveryone?: boolean};
         result: object;
     };
     readonly 'messages.react': {
@@ -202,11 +334,34 @@ export interface Methods {
     };
 }
 
+/**
+ * `notifications.events`: upstream decided a message notifies (it honors mute and mention settings). `new`: show it,
+ * replacing the conversation's notification. `update` (edited) and `delete` (deleted for everyone): only replace the
+ * conversation's notification if it still shows `messageId`, like Desktop.
+ */
+export interface MessageNotification {
+    readonly kind: 'new' | 'update' | 'delete';
+    readonly conversationId: string;
+    readonly messageId: string;
+    readonly conversationName: string;
+    /** Groups: who wrote it. */
+    readonly senderName?: string;
+    readonly unreadCount: number;
+    /** Text messages: the text, mentions resolved. `''`: a private chat, don't show it. Absent: not a text. */
+    readonly body?: string;
+    /** If the message is still on this device. */
+    readonly messageType?: string;
+    /** The conversation is set to notify without sound. */
+    readonly silent: boolean;
+}
+
 export interface Notifications {
     readonly 'state.events': State;
     readonly 'linking.events': LinkingEvent;
     readonly 'conversations.events': {readonly conversation: Conversation};
     readonly 'messages.events': {readonly message: Message};
+    readonly 'messages.removed': {readonly conversationId: string; readonly messageId: string};
+    readonly 'notifications.events': MessageNotification;
 }
 
 export const ErrorCode = {

@@ -33,14 +33,25 @@ async function main(): Promise<void> {
     }
     const appPath = path.resolve(profileDir);
     fs.mkdirSync(appPath, {recursive: true, mode: 0o700});
-    const media = new MediaCache(path.join(path.resolve(cacheDir ?? path.join(appPath, 'cache')), 'media'));
+    const cacheRoot = path.resolve(cacheDir ?? path.join(appPath, 'cache'));
+    const media = new MediaCache(path.join(cacheRoot, 'media'));
     media.purge();
     process.on('exit', () => media.purge());
+    // The app's prepared files for messages.sendFiles; leftovers of a crash go too.
+    const outbox = path.join(cacheRoot, 'outbox');
+    fs.rmSync(outbox, {recursive: true, force: true});
+    process.on('exit', () => fs.rmSync(outbox, {recursive: true, force: true}));
 
     const logging = TagLogger.styled(CONSOLE_LOGGER, 'bridge', 'color: white; background: #1d5b8f;');
     // The server needs the session's handlers and the session needs the server's notify: late-bind.
     let server: RpcServer | undefined;
-    const session = new BridgeSession(appPath, media, logging, (method, params) => server?.notify(method, params));
+    const session = new BridgeSession(
+        appPath,
+        media,
+        logging,
+        (method, params) => server?.notify(method, params),
+        outbox,
+    );
     server = new RpcServer(session.handlers, logging.logger('rpc'));
     await server.listen(socketPath ?? path.join(appPath, 'trident.sock'));
     await session.start();
