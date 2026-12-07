@@ -47,14 +47,26 @@ Page {
             return
         }
         if (isGroup) {
-            pageStack.pushAttached(Qt.resolvedUrl("GroupPage.qml"), {conversationId: conversationId, name: name})
+            pageStack.pushAttached(Qt.resolvedUrl("GroupPage.qml"), {conversationId: conversationId, name: name, chat: page})
         } else if (attachedContact !== null) {
-            pageStack.pushAttached(Qt.resolvedUrl("ContactPage.qml"), {contact: attachedContact, fromChat: true})
+            pageStack.pushAttached(Qt.resolvedUrl("ContactPage.qml"), {contact: attachedContact, chat: page})
         }
     }
 
     onAttachedContactChanged: attachDetails()
     onIsGroupChanged: attachDetails()
+
+    // For the details page's pull-down (pin, archive), like the chat list's context menu.
+    readonly property string visibility: conversation !== null ? conversation.visibility : ""
+
+    function setVisibility(visibility) {
+        rpc.call("conversations.setVisibility", {conversationId: conversationId, visibility: visibility},
+                 function (error) {
+            if (error) {
+                Notices.show(error.message, Notice.Short)
+            }
+        })
+    }
 
     function loadConversation() {
         if (conversation === null) {
@@ -401,10 +413,38 @@ Page {
         }
     }
 
+    // Fixed above the messages, so it doesn't scroll away (Whisperfish: ConversationPage.qml, pageHeader).
+    PageHeader {
+        id: header
+        anchors.top: parent.top
+        title: page.name
+        description: page.subtitle()
+        // Leave room for the avatar on the left (Whisperfish: ConversationPageHeader.qml).
+        leftMargin: headerAvatar.width + 2 * Theme.horizontalPageMargin
+
+        Avatar {
+            id: headerAvatar
+            x: Theme.horizontalPageMargin
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.itemSizeSmall
+            visible: page.conversation !== null
+            color: page.conversation && page.conversation.avatar ? page.conversation.avatar.color : ""
+            initials: page.conversation && page.conversation.avatar ? page.conversation.avatar.initials : ""
+            path: page.conversation && page.conversation.avatar && page.conversation.avatar.path
+                  ? page.conversation.avatar.path : ""
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: page.attachedContact !== null || page.isGroup
+                onClicked: pageStack.navigateForward()
+            }
+        }
+    }
+
     SilicaListView {
         id: list
         anchors {
-            top: parent.top
+            top: header.bottom
             left: parent.left
             right: parent.right
             bottom: quoteBar.top
@@ -412,31 +452,6 @@ Page {
         clip: true
         model: messages
 
-        header: PageHeader {
-            id: header
-            title: page.name
-            description: page.subtitle()
-            // Leave room for the avatar on the left (Whisperfish: ConversationPageHeader.qml).
-            leftMargin: headerAvatar.width + 2 * Theme.horizontalPageMargin
-
-            Avatar {
-                id: headerAvatar
-                x: Theme.horizontalPageMargin
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.itemSizeSmall
-                visible: page.conversation !== null
-                color: page.conversation && page.conversation.avatar ? page.conversation.avatar.color : ""
-                initials: page.conversation && page.conversation.avatar ? page.conversation.avatar.initials : ""
-                path: page.conversation && page.conversation.avatar && page.conversation.avatar.path
-                      ? page.conversation.avatar.path : ""
-
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: page.attachedContact !== null || page.isGroup
-                    onClicked: pageStack.navigateForward()
-                }
-            }
-        }
 
         section {
             property: "day"
@@ -1014,12 +1029,24 @@ Page {
     // The only onStatusChanged: Qt 5.6 refuses a second handler for the same signal ("Property value set multiple
     // times"), Qt 5.15 accepts it.
     onStatusChanged: {
-        attachDetails()
-        if (status === PageStatus.Active && picked !== null) {
-            var files = picked
-            picked = null
-            var dialog = pageStack.push(Qt.resolvedUrl("SendFilesDialog.qml"), {files: files})
-            dialog.accepted.connect(function () { page.sendFiles(dialog.result) })
+        if (status === PageStatus.Active) {
+            activated.restart()
+        }
+    }
+
+    // Changing the page stack inside onStatusChanged made Qt 5.6 report a binding loop on `status`; do it right after
+    // (Qt.callLater needs Qt 5.8).
+    Timer {
+        id: activated
+        interval: 0
+        onTriggered: {
+            page.attachDetails()
+            if (page.status === PageStatus.Active && page.picked !== null) {
+                var files = page.picked
+                page.picked = null
+                var dialog = pageStack.push(Qt.resolvedUrl("SendFilesDialog.qml"), {files: files})
+                dialog.accepted.connect(function () { page.sendFiles(dialog.result) })
+            }
         }
     }
 

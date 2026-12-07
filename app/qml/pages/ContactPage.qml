@@ -8,8 +8,8 @@ Page {
     id: page
 
     property var contact
-    // Attached to the contact's chat: no "Open chat".
-    property bool fromChat
+    // The ConversationPage this page is attached to, if any: no "Open chat", but its pin and archive.
+    property var chat: null
 
     readonly property var verificationTexts: ({
         "unverified": qsTr("Not verified"),
@@ -27,8 +27,19 @@ Page {
         contentHeight: column.height
 
         PullDownMenu {
-            visible: !page.fromChat
+            // The chat's visibility, as in the chat list's context menu.
             MenuItem {
+                visible: page.chat !== null && page.chat.visibility !== "archived"
+                text: page.chat !== null && page.chat.visibility === "pinned" ? qsTr("Unpin") : qsTr("Pin to top")
+                onClicked: page.chat.setVisibility(page.chat.visibility === "pinned" ? "show" : "pinned")
+            }
+            MenuItem {
+                visible: page.chat !== null
+                text: page.chat !== null && page.chat.visibility === "archived" ? qsTr("Restore to chats") : qsTr("Archive")
+                onClicked: page.chat.setVisibility(page.chat.visibility === "archived" ? "show" : "archived")
+            }
+            MenuItem {
+                visible: page.chat === null
                 text: qsTr("Open chat")
                 // Directly above the chat list, like ContactsPage.
                 onClicked: pageStack.replaceAbove(pageStack.find(function (p) { return p.objectName === "chats" }),

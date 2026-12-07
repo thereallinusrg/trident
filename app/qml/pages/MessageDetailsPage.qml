@@ -13,7 +13,7 @@ Page {
     property string error
 
     function formatTime(iso) {
-        return iso ? Format.formatDate(new Date(iso), Formatter.TimepointRelativeCurrentDay) : ""
+        return iso ? Format.formatDate(new Date(iso), Formatter.Timepoint) : ""
     }
 
     function typeName(type) {

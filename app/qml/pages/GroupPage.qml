@@ -11,6 +11,8 @@ Page {
     property string conversationId
     property string name
     property var group
+    // The ConversationPage this page is attached to: its pin and archive.
+    property var chat: null
 
     readonly property bool isCreator: !!group && !group.creator
     readonly property bool isLeft: !!group && group.isLeft
@@ -101,6 +103,17 @@ Page {
 
         PullDownMenu {
             visible: !!page.group
+            // The chat's visibility, as in the chat list's context menu.
+            MenuItem {
+                visible: page.chat !== null && page.chat.visibility !== "archived"
+                text: page.chat !== null && page.chat.visibility === "pinned" ? qsTr("Unpin") : qsTr("Pin to top")
+                onClicked: page.chat.setVisibility(page.chat.visibility === "pinned" ? "show" : "pinned")
+            }
+            MenuItem {
+                visible: page.chat !== null
+                text: page.chat !== null && page.chat.visibility === "archived" ? qsTr("Restore to chats") : qsTr("Archive")
+                onClicked: page.chat.setVisibility(page.chat.visibility === "archived" ? "show" : "archived")
+            }
             MenuItem {
                 text: qsTr("Delete group")
                 onClicked: remorse.execute(qsTr("Deleting group"), page.remove)
