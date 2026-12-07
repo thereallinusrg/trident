@@ -386,7 +386,7 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
 
 ## 6. Unverified assumptions (verify, don't trust)
 
-Findings come from the wayfinder map (GitHub issue #2); each research ticket links its findings file.
+Findings come from the wayfinder map (GitHub issue #2); the findings files are in `docs/research/`.
 
 - ~~The exact Node 22 global `WebSocket` behaviour vs what `common/dom/network/transport/websocket.ts` expects
   (`binaryType`, protocols, close codes).~~ **Confirmed compatible (#8, Node 22.17 probes):**
