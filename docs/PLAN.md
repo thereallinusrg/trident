@@ -117,6 +117,8 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
   `pnpm install --lockfile-only` and review the diff.
 - The backend core is **not** a package. It is only reachable via the `~/common/*`, `~/worker/*`
   tsconfig aliases into `apps/desktop/src/`. Mirror those aliases in our tsconfig and vite config.
+- Record every upstream change Trident had to follow (API drift, Node, native deps) in
+  `docs/upstream-changes.md`, one entry per bump.
 
 ---
 
@@ -171,7 +173,8 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
   - No systemd unit: the app starts the backend (see risk 7).
 - **Node runtime: bundle a pinned Node matching upstream `.nvmrc`.** Do not depend on the OpenRepos
   nodejs package. The official linux-arm64 tarball runs on Sailfish 5.2 (#7).
-- `.desktop` declares `[X-Sailjail]` permissions (start with: Internet, Pictures, Downloads, Camera, Documents).
+- `.desktop` declares `[X-Sailjail]` permissions: Internet, Pictures, Videos, Music, MediaIndexing, Downloads,
+  Documents, Secrets, Audio, each with a comment saying what uses it (#65). Camera comes with QR scanning (#39).
 - Use our own app ID, name, icon and data dir. No Threema name or logo (trademark).
 - **Names (decided):** package, binary, `.desktop`, icon and `/usr/share` dir are `harbour-trident` (Sailfish
   convention against clashes; Jolla's store requires it). `[X-Sailjail]`: `OrganizationName=ch.linusrg` (reverse
@@ -229,6 +232,126 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
 12. **upstream-bump.yml.**
     *Accept:* manual dispatch against current tag yields a no-op PR or "already up to date".
 
+### Media, reactions and app options (details, decisions and RPC sketch: `docs/messaging.md`)
+
+All with zero upstream patches. Notifications and background operation (#30) come before or with phase F.
+
+**A. Foundation**
+
+13. **RPC v1.** `v1.md`/`v1.ts`, `RPC_VERSION = 1` on both sides. Extended `Message`/`Conversation` (reactions, quote,
+    edit, delete, file metadata, `can`); `conversations.open/close/markRead`; `messages.events` for open conversations;
+    `messages.removed`. Split `session.ts` into `dto/` and `methods/`. Unit tests for the `can.*` rules and location
+    parsing. *Accept:* with the Node test client, a reaction from the phone to an older message arrives as
+    `messages.events`; `markRead` clears the unread count on the phone.
+14. **C++ `MessageModel` + `MessageDelegate`** with Loaders per type; `markRead` while the page is active.
+    *Accept:* builds; ⏸ text chat works as before and read state reaches the phone.
+15. **Sailjail permissions** `Videos;Music;MediaIndexing;Audio` (names checked on the device).
+    *Accept:* ⏸ starts sandboxed, the gallery picker lists pictures, a cached file plays.
+
+**B. Receiving media**
+
+16. **`media.fetch` + cache** (third backend argument, 0600, purge on start/exit, LRU cap, error −32004).
+    *Accept:* the test client fetches thumbnail and file of a phone-sent image; cache empty after restart.
+17. **Images, GIFs, stickers + viewer.** *Accept:* ⏸ photo, GIF and sticker display; the viewer zooms.
+18. **Video, audio, file** display, save and open. *Accept:* ⏸ a video and a voice message play; a PDF saves and opens.
+19. **Location card.** *Accept:* ⏸ a phone-sent location shows as a card and opens in Maps or the browser.
+
+**C. Reactions, quotes, edits, deletes**
+
+Message actions are the priority (2026-12-02): React, Quote, Copy first, then Forward (35), Edit/Delete, Details. The
+bridge sends `can` per message; the rules copied from upstream's UI are in `backend/src/bridge/message-rules.ts`.
+
+20. **Reactions** (👍 👎 + "More…", legacy rule). *Accept:* ⏸ react/withdraw both ways; 👍 to an old client arrives as ack.
+21. **Quotes and reply.** Desktop calls it "Quote"; there is no separate reply. *Accept:* ⏸ replies show as quotes in
+    both directions.
+35. **Forward** (pulled forward from "Later", 2026-12-02): `messages.forward {conversationId, messageId,
+    toConversationIds}` over the receiver list's `forwardMessage`, and a conversation picker page. Desktop's rule:
+    not polls, not deleted, files only once synced. Implemented as `conversations.forwardTargets` (Desktop's list:
+    own contacts not blocked or invalid, groups not left) and `messages.forward`, a multi-select `ForwardDialog`.
+    *Accept:* ⏸ a text and a photo forwarded from the Jolla arrive in another chat on the phone.
+22. **Edit and delete** (remorse, 6-hour rule). *Accept:* ⏸ edit and delete-for-everyone reach the phone; the
+    6-hour rule is unit-tested with a mocked clock. Implemented as `messages.edit`, `messages.delete {forEveryone}` and
+    `messages.removed`; Edit fills the text field, deletes run behind a remorse timer.
+23. **Message details page.** *Accept:* timestamps, edit history, reactions with names. Implemented as
+    `messages.details` and `MessageDetailsPage` ("Details" in the message menu).
+
+**D. Sending media**
+
+24. ⏸ **Spike: Qt image preparation and video frames** on Qt 5.6 in the sandbox (EXIF, WebP/AVIF, thumbnailer vs
+    `QMediaPlayer`). *Accept:* report which approach works on the device.
+25. **Send images and files** (picker, caption page, outbox, `messages.sendFiles`, upload state).
+    *Accept:* ⏸ a 12 MP photo arrives upright, ≤2000 px, with thumbnail; a PDF arrives as file; a GIF animated.
+    Done (2026-12-03, with task 38): attach button → `MultiContentPickerDialog`; the text becomes the first file's
+    caption; `MediaPreparer` (Qt, thread pool) writes the scaled image and thumbnail to `<cache>/outbox/`;
+    `messages.sendFiles` → upstream's `sendMessage({type: 'files'})`. Then (gaps): Desktop's media dialog as
+    `SendFilesDialog` (a caption per file, "send as file" for images); "Uploading…" / "Upload failed" from the file
+    state (upstream has no progress and no upload resumption, DESK-961). Videos and audio go as files until task 26.
+26. **Send video and audio**: does mediabunny repackage Jolla MP4/m4a? Record in §6; files are the accepted fallback
+    (#38). *Accept:* ⏸ a camera video arrives as a video message, or the fallback is documented.
+
+**E. Polls**
+
+27. **Display, vote, close.** *Accept:* ⏸ vote on a phone poll; close one of ours.
+28. **Create poll page.** *Accept:* ⏸ a poll from the Jolla is answerable on the phone.
+
+**F. Options**
+
+29. **Contacts** page, read-only contact details, "New chat". *Accept:* ⏸ open a chat with a contact that had none.
+30. **Add contact by Threema ID.** *Accept:* ⏸ a real test ID becomes a contact and syncs to the phone.
+31. **New group + group details** (members, rename, edit members, leave, dissolve, delete).
+    *Accept:* ⏸ a group created on the Jolla shows on the phone; rename and leave work.
+    Done (#45, merged onto #50 by #51): the bridge never fetches a group's model store (`bridge/receivers.ts`);
+    groups go through Desktop's group detail view model, their pictures through `model.groups.getProfilePicture`.
+    The group page is attached to the right of a group chat, like the contact page.
+32. **Conversation options** (pin, empty, delete). *Accept:* ⏸ pin survives a restart and syncs.
+33. **Settings and profile** (auto-download; change password incl. the Secrets copy, forget saved password; About
+    with licenses, source link and Whisperfish credits). *Accept:* ⏸ password change works; auto-download off stops
+    full downloads. The own ID and the device name moved to the **Linked account** page (34).
+34. **Linked account page** (pulled forward, 2026-12-02): own ID, rename this device (`device.rename`), **Remove ID and
+    data** (`device.unlink`: self-kick, stop worker, delete the profile, back to `unlinked`; the app forgets the
+    saved password). No Relink: Desktop's keeps a backup and restores it after linking again, which the bridge
+    doesn't do; Remove already ends at the linking screen. *Accept:* ⏸ the phone shows the new device name; after
+    Remove the phone no longer lists Trident and linking from scratch works.
+
+**G. UI polish** (from the Whisperfish comparison, 2026-12-03; order agreed with the human)
+
+36. **Group chat readability**: chat header with avatar and subtitle (ID or member count), the contact's page attached
+    to the right, day separators, sender names in groups in Desktop's per-contact color (`Message.senderColor`,
+    `Conversation.memberCount`, RPC v1 additive). *Accept:* ⏸ a group chat on the Jolla shows who wrote what.
+37. **Notifications and cover** (#30): Nemo notifications with Reply and Mark as read; cover with unread count and
+    the latest chats. *Accept:* ⏸ a message from the phone notifies while Trident is in the background.
+    The backend runs as the app's child, so it stays up while the app is minimized to its cover and stops when the
+    app is closed; no D-Bus activation, and the app closes its notifications on exit. Upstream's NotificationService
+    decides what notifies (mute, mention-only groups, private chats without text); the bridge replaces the stubbed
+    `notification` creator (`backend/src/bridge/notification-creator.ts`) and forwards `notifications.events`.
+    Running on after the window is closed is #30.
+38. **Compose bar**: multi-line field, send button, drafts per chat; then "+" to attach a picture or file (tasks
+    25–26). *Accept:* ⏸ a multi-line text arrives with its line breaks.
+    Done first: Whisperfish's growing TextArea (Enter = new line), a send button (accept while editing), drafts in
+    dconf (`/apps/harbour-trident/drafts/<conversationId>`, Nemo.Configuration); a draft survives editing a message.
+39. **Message text**: clickable links, Threema markup (`*bold*`, `_italic_`, `~strike~`), large emoji-only
+    messages, status icons.
+    Done: the bridge runs upstream's `sanitizeAndParseTextToHtml` (markup, mentions with contact names, autolinker)
+    and turns its spans into StyledText (`text-html.ts`, unit-tested) as `Message.html`; `bigEmoji` for 1–3 emoji.
+    Ticks ◷ ✓ ✓✓ for the status. Mentions in quotes, previews and the cover: `@Name` (`Message.plainText`, `mentionsAsText`).
+40. **Chat list**: pin and archive (task 32), date sections, search, draft marker.
+    Done: `Conversation.visibility`/`private`, `conversations.setVisibility` (Desktop's Pin / Archive, synced);
+    pinned first, then newest (conversationCompareFn); archived chats in a second view of the page; "Draft:" first
+    and "Private" instead of a private chat's message (Desktop's preview rules), also on the cover. Empty and delete
+    (rest of task 32) still open.
+41. **Image gallery**: swipe between a chat's images, pinch zoom. Done: SlideshowView over the loaded image messages,
+    PinchZoomImage per slide (no swiping while zoomed), "n / m"; only the slides next to the current one fetch.
+42. **Settings and About** (task 33), then `qsTrId` for translations.
+    Done: Settings page (Desktop's auto-download: never / below 10 MB / always via `settings.get`/`update`; the saved
+    password; Linked account and About in its pull-down), About page (version from the RPM, AGPL text and source link,
+    Whisperfish credits; no messenger name). Still open from task 33: change password. Translations: `qsTr` already
+    works with lupdate; `sailfishapp_i18n` writes `.ts` files into the source tree, which the read-only CI mount
+    refuses, so the translations step needs its own decision.
+43. **Message bubbles** (asked after the comparison): each message on a faint background like Whisperfish's and the
+    Messages app. Done: `BubbleBackground.qml` (Whisperfish's colours and opposite rounded corners, drawn as two clipped
+    halves so no shader or layer is needed); only the bubble lights up when pressed; stickers and emoji-only messages
+    have none.
+
 ---
 
 ## 5. Known risks / blockers (ordered by expected pain)
@@ -240,7 +363,8 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
    If they do, Node-side code likely moves behind IPC and the host shim must follow.
 3. **Logic living in upstream's frontend must be reimplemented:**
    - unlock/password, key-storage migration and the linking wizard. Unlock (#13): the app keeps the password
-     in Sailfish Secrets behind the device lock ("Remember password", on by default) and calls `unlock` itself.
+     in Sailfish Secrets behind the device lock ("Remember password", on by default) and calls `unlock` itself; after
+     a boot, Sailfish asks for the device lock code once (§6).
    - notifications and i18n
    - **media preprocessing** (thumbnails, image scaling, video frames use DOM APIs in
      `common/dom/ui/media.ts`, `app/ui/modal/media-message/`). Plan to do this in Qt.
@@ -310,8 +434,33 @@ Findings come from the wayfinder map (GitHub issue #2); each research ticket lin
   from the phone was received. wasm-bindgen looks globals up on `self` before `globalThis`, so the worker's
   `self` shim must fall back to `globalThis`. The updater asks for a `manual-app-update` dialog on start; the
   bridge must drop it.
-- Whether a sandboxed app can keep the key-storage password in Sailfish Secrets (#13). The sailjail permission
-  `Secrets` exists (`sailjail-permissions/permissions/Secrets.permission`: session-bus name
-  `org.sailfishos.secrets.daemon.discovery` and the p2p socket dir `${RUNUSER}/sailfishsecretsd`). Not yet
-  checked: that libsailfishsecrets is in the 5.2 SDK target, and that a DeviceLock-protected collection works
-  for a sandboxed app on the Jolla Phone.
+- ~~Whether a sandboxed app can keep the key-storage password in Sailfish Secrets (#13).~~ **Confirmed (Jolla
+  Phone, 5.2.0.22):** with the sailjail permission `Secrets`, the app stores and reads a standalone DeviceLock secret
+  (`OwnerOnlyMode`); `libsailfishsecrets-devel` installs into the 5.2.0.15 SDK target. **But** unlocking the phone
+  does not unlock Secrets: after each boot a read fails with "Collection is locked and requires device lock
+  authentication" until the device lock code is entered once in the system's prompt (`SystemInteraction`), which
+  sends the app to the background meanwhile. So the app reads with `SystemInteraction` (one prompt per boot) and
+  saves/deletes with `PreventInteraction`. A missing secret is `InvalidSecretError`; a standalone secret can't be
+  overwritten (delete first). In Qt 5.6, a C++ or RPC callback into a page that was destroyed meanwhile can quit the
+  app: the unlock flow lives in the window.
+- ~~Whether Qt 5.6 in the sandbox can prepare images for sending (task 24, image half).~~ **Confirmed (Jolla Phone,
+  5.2.0.22, #46):** `QImageReader::setAutoTransform` turns camera photos upright; re-encoding with `QImageWriter`
+  (≤2000 px q85, thumbnail ≤512 px q80) drops EXIF; the device has Qt image plugins for GIF, JPEG, WebP, TIFF, SVG
+  and ICO, but none for AVIF or HEIC (those go as files). `Sailfish.Pickers` `MultiContentPickerDialog` lists files in
+  the sandbox with `MediaIndexing` (plus `Pictures`, `Videos`, `Music`, `Documents`, `Downloads`). Still open: video
+  frames for thumbnails (task 24's video half, with task 26).
+- Notifications (task 37), not yet checked on the Jolla:
+  - sailjail lets the app own the D-Bus name `ch.linusrg.trident` (its `OrganizationName.ApplicationName`), so
+    lipstick can call the notification actions. Whisperfish owns its name the same way.
+  - Lipstick appends the text typed into an action's `input` field as the last D-Bus argument
+    (`reply(conversationId, text)`).
+  - The notification categories in `/usr/share/lipstick/notificationcategories/` give sound, LED and a banner.
+  - Upstream's NotificationService calls the creator for every inbound message that should notify, including while
+    another device has already read it (DESK-255); unread count 0 closes it on Trident.
+- Drafts (task 38): Nemo.Configuration can write `/apps/harbour-trident/…` in dconf from inside the sandbox.
+- Sending files (task 25): `QImageReader::setAutoTransform` rotates Jolla camera JPEGs upright; Qt on the phone
+  decodes WebP (else it goes as a file); upstream's `sendMessage` runs under Node with only the bytes (no DOM).
+- Groups (#51): a group's model store handed to the bridge's thread kills the worker with `DataCloneError` on the
+  next change to the group (found while testing #45), and the group detail view model and
+  `model.groups.getProfilePicture` don't. Not yet checked on the Jolla with the merged branch: create, rename and
+  change members of a group while the app runs; a group's notification opens its chat (found by the message ID).

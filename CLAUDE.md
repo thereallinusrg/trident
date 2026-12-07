@@ -28,6 +28,7 @@ scripts/assemble.sh                 # create build/ from upstream + patches + ba
 cd build && pnpm install --frozen-lockfile
 scripts/build-backend.sh            # JS bundle + libthreema .wasm
 scripts/build-rpm.sh                # inside the Sailfish SDK container only
+scripts/deploy.sh [--qml]           # install on the Jolla over SSH (human runs it: devel-su password)
 scripts/bump-upstream.sh <tag>      # move to a new upstream release
 ```
 

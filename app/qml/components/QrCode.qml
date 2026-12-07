@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Draws a QR code from the backend's {size, modules} (rpc-schema/v0.md, `Qr`), with a 4-module light margin.
+// Draws a QR code from the backend's {size, modules} (rpc-schema/v1.md, `Qr`), with a 4-module light margin.
 import QtQuick 2.0
 
 Canvas {

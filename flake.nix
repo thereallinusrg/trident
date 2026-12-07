@@ -41,6 +41,7 @@
       # Hashes for the binaries nixpkgs doesn't carry at the exact version.
       # After an upstream bump: nix store prefetch-file <url>, add the hash here.
       hashes = {
+        node."24.22.1" = "sha256-bBcqmrZxj3uAH7WnvUhq8u5eMnWAhqBLhPzOKqdwleY=";
         node."22.17.0" = "sha256-MlwPEmHgxhvK42mhJ0Ao6c+3q3lJwFUSxbHmMPfoDhI=";
         binaryen."124" = "sha256-ApDDd5/t9ZK42g3tMDL/VcQaK3v6LWv3t7rG8ObiiWM=";
         protoc."35.1" = "sha256-8CHfXvnjXZa5PZM7dXXvWaB0djjaS8hi2lPQLh450Lc=";

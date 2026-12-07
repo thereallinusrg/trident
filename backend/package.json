@@ -8,7 +8,7 @@
         "build": "cd ../desktop && vite build -m production -c ../trident-backend/vite.config.ts",
         "lint:tsc": "tsc --noEmit -p tsconfig.json",
         "start": "node dist/index.cjs",
-        "test": "node --test test/*.test.mjs"
+        "test": "node --experimental-strip-types --test test/*.test.mjs"
     },
     "dependencies": {
         "@badrap/valita": "catalog:",
@@ -18,7 +18,7 @@
         "@threema/ts-utils": "workspace:*",
         "@threema/webrtc": "workspace:*",
         "argon2": "threema-ch/node-argon2#threema-20250402",
-        "better-sqlcipher": "threema-ch/better-sqlcipher#12.10.0-sqlcipher4.16.0-bearssl0.6",
+        "better-sqlcipher": "threema-ch/better-sqlcipher#13.0.3-sqlcipher4.19.0-bearssl0.6",
         "qrcode": "^1.5.3",
         "undici": "6.25.0"
     },

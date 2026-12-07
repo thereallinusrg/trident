@@ -13,7 +13,7 @@ class BackendProcess : public QObject
 
 public:
     BackendProcess(const QString &shareDir, const QString &profileDir, const QString &socketPath,
-                   QObject *parent = nullptr);
+                   const QString &cacheDir, QObject *parent = nullptr);
     ~BackendProcess() override;
 
     void start();

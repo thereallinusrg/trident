@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// This device's settings (settings.get / settings.update), laid out like Whisperfish's Settings.qml: Desktop's
+// media setting, the saved password, and the account and About pages in the pull-down menu.
+import QtQuick 2.0
+import Sailfish.Silica 1.0
+
+Page {
+    id: page
+
+    property var settings: null
+
+    function apply(params) {
+        rpc.call("settings.update", params, function (error, result) {
+            if (error) {
+                Notices.show(error.message, Notice.Short)
+                return
+            }
+            page.settings = result
+        })
+    }
+
+    Component.onCompleted: rpc.call("settings.get", {}, function (error, result) {
+        if (!error) {
+            page.settings = result
+        }
+    })
+
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: column.height + Theme.paddingLarge
+
+        PullDownMenu {
+            MenuItem {
+                text: qsTr("About Trident")
+                onClicked: pageStack.push(Qt.resolvedUrl("AboutPage.qml"))
+            }
+            MenuItem {
+                text: qsTr("Linked account")
+                onClicked: pageStack.push(Qt.resolvedUrl("AccountPage.qml"))
+            }
+        }
+
+        Column {
+            id: column
+            width: parent.width
+
+            PageHeader { title: qsTr("Settings") }
+
+            SectionHeader { text: qsTr("Media") }
+
+            // Desktop: "Never download", "Download if smaller than 10 MB", "Always download".
+            ComboBox {
+                id: autoDownload
+                enabled: page.settings !== null
+                label: qsTr("Download received files")
+                description: qsTr("Previews always download. Tap a file to download it.")
+                readonly property var values: ["off", "restricted", "always"]
+                currentIndex: page.settings ? values.indexOf(page.settings.autoDownload) : 1
+                menu: ContextMenu {
+                    MenuItem { text: qsTr("Never") }
+                    MenuItem {
+                        text: qsTr("If smaller than %1 MB").arg(page.settings ? page.settings.restrictedLimitMb : 10)
+                    }
+                    MenuItem { text: qsTr("Always") }
+                }
+                onCurrentIndexChanged: {
+                    if (page.settings && values[currentIndex] !== page.settings.autoDownload) {
+                        page.apply({autoDownload: values[currentIndex]})
+                    }
+                }
+            }
+
+            SectionHeader { text: qsTr("Security") }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryHighlightColor
+                text: passwordStore.saved
+                      ? qsTr("The password is saved in the device's keychain, so Trident unlocks by itself.")
+                      : qsTr("The password is not saved; Trident asks for it on every start.")
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: passwordStore.saved
+                text: qsTr("Forget saved password")
+                onClicked: passwordStore.forget()
+            }
+        }
+
+        VerticalScrollDecorator {}
+    }
+}

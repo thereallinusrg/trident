@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as process from 'node:process';
 import {pathToFileURL, URL} from 'node:url';
@@ -16,6 +17,7 @@ import {Menu, type IpcMainEvent, type MenuItemConstructorOptions} from 'electron
 // eslint-disable-next-line import/no-extraneous-dependencies
 import * as electron from 'electron';
 
+import {STATIC_CONFIG} from '~/common/config';
 import type {DeleteProfileOptions, ErrorDetails, SystemInfo} from '~/common/electron-ipc';
 import {ElectronIpcCommand, ScreenSharingReminderIpcCommand} from '~/common/enum';
 import {extractErrorTraceback} from '~/common/error';
@@ -34,15 +36,27 @@ import {
     DEFAULT_ELECTRON_SETTINGS,
 } from '~/common/node/electron-settings';
 import type {LogFileInfo, LogInfo} from '~/common/node/file-storage/log-info';
-import {directoryModeInternalObjectIfPosix, fileModeInternalObjectIfPosix} from '~/common/node/fs';
+import {directoryModeInternalObjectIfPosix} from '~/common/node/fs';
 import {FileLogger} from '~/common/node/logging';
 import {removeOldProfiles, getLatestProfilePath} from '~/common/node/old-profiles';
 import {getSafeStoragePasswordPath} from '~/common/node/safe-storage/helpers';
+import {
+    hasSecretPortalEncryptionFeature,
+    isRunningInFlatpak,
+    isSecretPortalAvailable,
+} from '~/common/node/safe-storage/secret-portal';
+import {
+    getSecureStorageStatus,
+    loadUserPassword,
+    storeUserPassword,
+    type UserPasswordContext,
+} from '~/common/node/safe-storage/user-password';
 import {
     ensureRemoteSecretMonitorErrorType,
     type RemoteSecretErrorType,
 } from '~/common/remote-secret';
 import {ensureSpkiValue, type DomainCertificatePin, type i53} from '~/common/types';
+import {buildUpdaterUserAgent} from '~/common/user-agent';
 import {
     assert,
     assertUnreachable,
@@ -342,6 +356,19 @@ function buildElectronMenu(): electron.Menu {
     );
 }
 
+function getOperatingSystem(): SystemInfo['os'] {
+    switch (process.platform) {
+        case 'win32':
+            return 'windows';
+        case 'darwin':
+            return 'macos';
+        case 'linux':
+            return 'linux';
+        default:
+            return 'other';
+    }
+}
+
 function getMainAppLogPath(appPath: string): string {
     return path.join(appPath, ...import.meta.env.LOG_PATH.MAIN_AND_APP);
 }
@@ -626,6 +653,23 @@ function main(
         }
     }
 
+    function userPasswordContext(): UserPasswordContext {
+        return {
+            safeStorage: electron.safeStorage,
+            platform: process.platform,
+            passwordFilePath: getSafeStoragePasswordPath(appPath),
+            log,
+            diagnostics: {
+                isFlatpak: isRunningInFlatpak(),
+                isSecretPortalEncryptionFeatureEnabled: () =>
+                    hasSecretPortalEncryptionFeature(
+                        electron.app.commandLine.getSwitchValue('enable-features'),
+                    ),
+                isSecretPortalAvailable: async () => await isSecretPortalAvailable(log),
+            },
+        };
+    }
+
     // Main app window.
     let window: electron.BrowserWindow | undefined;
     let screenSharingReminderWindow: electron.BrowserWindow | undefined;
@@ -895,78 +939,33 @@ function main(
                 throw new Error(`Failed to load test data file: ${testDataFileName}`);
             }
         });
-        electron.ipcMain.handle(ElectronIpcCommand.LOAD_USER_PASSWORD, (event) => {
+        electron.ipcMain.handle(ElectronIpcCommand.LOAD_USER_PASSWORD, async (event) => {
             validateSenderFrame(event.senderFrame);
-
-            const safeStoragePasswordPath = getSafeStoragePasswordPath(appPath);
-            if (!fs.existsSync(safeStoragePasswordPath)) {
-                log.info('Password file not found, loading password skipped.');
-                return undefined;
-            }
-
-            if (electron.safeStorage.isEncryptionAvailable()) {
-                try {
-                    const encryptedPassword = fs.readFileSync(safeStoragePasswordPath);
-                    return electron.safeStorage.decryptString(encryptedPassword);
-                } catch {
-                    log.warn(`Failed to read or decrypt the password.`);
-                }
-            } else {
-                log.warn(
-                    'Electron safeStorage is not available (no password manager?), loading password skipped.',
-                );
-            }
-            return undefined;
+            return await loadUserPassword(userPasswordContext());
         });
         electron.ipcMain.handle(
             ElectronIpcCommand.STORE_USER_PASSWORD,
-            (event, password: string) => {
+            async (event, password: string) => {
                 validateSenderFrame(event.senderFrame);
-
-                if (electron.safeStorage.isEncryptionAvailable()) {
-                    const safeStoragePasswordPath = getSafeStoragePasswordPath(appPath);
-                    try {
-                        const encryptedPassword = electron.safeStorage.encryptString(password);
-                        const options = {...fileModeInternalObjectIfPosix()};
-                        fs.writeFileSync(safeStoragePasswordPath, encryptedPassword, options);
-                        return true;
-                    } catch {
-                        log.error(`Failed to store or encrypt the password.`);
-                    }
-                } else {
-                    log.warn(
-                        'Electron safeStorage is not available (no password manager?), storing password skipped.',
-                    );
-                }
-                return false;
+                return await storeUserPassword(userPasswordContext(), password);
             },
         );
         electron.ipcMain.handle(
             ElectronIpcCommand.GET_SYSTEM_INFO,
-            // eslint-disable-next-line @typescript-eslint/require-await
             async (event): Promise<SystemInfo> => {
                 validateSenderFrame(event.senderFrame);
-                let operatingSystem: SystemInfo['os'];
-                switch (process.platform) {
-                    case 'win32':
-                        operatingSystem = 'windows';
-                        break;
-                    case 'darwin':
-                        operatingSystem = 'macos';
-                        break;
-                    case 'linux':
-                        operatingSystem = 'linux';
-                        break;
-                    default:
-                        operatingSystem = 'other';
-                        break;
-                }
+                const safeStorageStatus = await getSecureStorageStatus(userPasswordContext());
                 return {
-                    os: operatingSystem,
+                    os: getOperatingSystem(),
+                    osVersion: os.version(),
+                    osRelease: os.release(),
                     arch: process.arch,
                     // TODO(DESK-1122): Improve this
                     locale: electron.app.getLocale(),
-                    isSafeStorageAvailable: electron.safeStorage.isEncryptionAvailable(),
+                    isSafeStorageAvailable: safeStorageStatus.available,
+                    safeStorageUnavailableReason: safeStorageStatus.available
+                        ? undefined
+                        : safeStorageStatus.reason,
                 };
             },
         );
@@ -1184,6 +1183,33 @@ function main(
             // Block everything else.
             log.warn(`Request to ${url} blocked`);
             return callback({cancel: true});
+        });
+
+        // Chromium ignores a `user-agent` header set via `fetch` and always sends the default
+        // Electron user agent instead, so we have to override it here. See
+        // https://bugs.chromium.org/p/chromium/issues/detail?id=571722
+        const updaterUserAgent = buildUpdaterUserAgent({
+            os: getOperatingSystem(),
+            osRelease: os.release(),
+            arch: process.arch,
+        });
+        session.webRequest.onBeforeSendHeaders((details, callback) => {
+            const url = new URL(details.url);
+
+            // Only override for network requests; internal schemes (threemadesktop:, devtools:, …)
+            // don't need a user agent.
+            if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) {
+                return callback({requestHeaders: details.requestHeaders});
+            }
+
+            return callback({
+                requestHeaders: {
+                    ...details.requestHeaders,
+                    'User-Agent': details.url.startsWith(STATIC_CONFIG.UPDATE_SERVER_URL.href)
+                        ? updaterUserAgent
+                        : STATIC_CONFIG.USER_AGENT,
+                },
+            });
         });
 
         const isMacOrWindows = process.platform === 'win32' || process.platform === 'darwin';
@@ -1429,12 +1455,14 @@ function main(
             //
             // - fullscreen: For video playback
             // - media: For microphone/camera access in a call
+            // - display-capture: For screen sharing access in a call
             if (
                 [
                     'notifications',
                     'clipboard-sanitized-write',
                     'fullscreen',
                     'media',
+                    'display-capture',
                     'speaker-selection',
                 ].includes(permission)
             ) {

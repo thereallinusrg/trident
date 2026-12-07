@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Starts the built bridge (dist/) with a fresh profile and talks RPC v0 to it. No network: the bridge
+// Starts the built bridge (dist/) with a fresh profile and talks RPC v1 to it. No network: the bridge
 // stays in state `unlinked`. Covers the host shims (worker thread, wasm, native addons) and the RPC layer.
 //
 //   pnpm test   (after the build)
@@ -52,6 +52,9 @@ async function call(method, params) {
 before(async () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trident-test-'));
     socketPath = path.join(tmp, 's');
+    // A file left in the media cache by an earlier run.
+    fs.mkdirSync(path.join(tmp, 'profile', 'cache', 'media'), {recursive: true});
+    fs.writeFileSync(path.join(tmp, 'profile', 'cache', 'media', 'stale.jpg'), 'x');
     bridge = spawn(process.execPath, [DIST, path.join(tmp, 'profile'), socketPath], {stdio: 'pipe'});
     let output = '';
     bridge.stdout.on('data', (chunk) => (output += chunk));
@@ -74,8 +77,8 @@ after(() => {
     fs.rmSync(tmp, {recursive: true, force: true});
 });
 
-test('getState reports version 0 and an unlinked profile', async () => {
-    assert.deepEqual((await call('getState')).result, {rpcVersion: 0, state: 'unlinked'});
+test('getState reports version 1 and an unlinked profile', async () => {
+    assert.deepEqual((await call('getState')).result, {rpcVersion: 1, state: 'unlinked'});
 });
 
 test('the socket is private', () => {
@@ -87,6 +90,32 @@ test('methods that need a ready backend are refused while unlinked', async () =>
         ['conversations.list', undefined],
         ['unlock', {password: 'x'}],
         ['messages.sendText', {conversationId: '1', text: 'x'}],
+        ['messages.sendText', {conversationId: '1', text: 'x', quotedMessageId: '2'}],
+        ['messages.react', {conversationId: '1', messageId: '2', emoji: '👍'}],
+        ['messages.forward', {conversationId: '1', messageId: '2', toConversationIds: ['3']}],
+        ['conversations.forwardTargets', undefined],
+        ['messages.edit', {conversationId: '1', messageId: '2', text: 'x'}],
+        ['messages.details', {conversationId: '1', messageId: '2'}],
+        ['settings.get', undefined],
+        ['settings.update', {autoDownload: 'off'}],
+        ['conversations.setVisibility', {conversationId: '1', visibility: 'pinned'}],
+        ['messages.sendFiles', {conversationId: '1', files: [{path: '/tmp/x', mediaType: 'text/plain', fileName: 'x'}]}],
+        ['messages.delete', {conversationId: '1', messageId: '2', forEveryone: true}],
+        ['conversations.open', {conversationId: '1'}],
+        ['conversations.markRead', {conversationId: '1'}],
+        ['contacts.list', undefined],
+        ['contacts.add', {identity: 'ECHOECHO'}],
+        ['groups.get', {conversationId: '1'}],
+        ['groups.create', {name: 'x', members: []}],
+        ['groups.rename', {conversationId: '1', name: 'x'}],
+        ['groups.setMembers', {conversationId: '1', members: []}],
+        ['groups.leave', {conversationId: '1'}],
+        ['groups.disband', {conversationId: '1', delete: true}],
+        ['groups.delete', {conversationId: '1'}],
+        ['profile.get', undefined],
+        ['device.rename', {name: 'Jolla'}],
+        ['device.unlink', undefined],
+        ['media.fetch', {conversationId: '1', messageId: '1', part: 'thumbnail'}],
     ]) {
         assert.equal((await call(method, params)).error?.code, -32000, method);
     }
@@ -96,6 +125,10 @@ test('protocol errors', async () => {
     assert.equal((await call('nope')).error?.code, -32601);
     assert.equal((await call('unlock', {password: 42})).error?.code, -32602);
     assert.equal((await call('messages.page', {conversationId: 'abc'})).error?.code, -32602);
+    assert.equal((await call('contacts.add', {identity: 'X', firstName: 'x'.repeat(257)})).error?.code, -32602);
+    assert.equal((await call('groups.create', {name: 'x'.repeat(257), members: []})).error?.code, -32602);
+    assert.equal((await call('groups.setMembers', {conversationId: '1', members: 'ECHOECHO'})).error?.code, -32602);
+    assert.equal((await call('media.fetch', {conversationId: '1', messageId: '1', part: 'x'})).error?.code, -32602);
     const [parseError, invalid] = await exchange(['not json', '{"id": 2, "method": "getState"}']);
     assert.equal(parseError.error?.code, -32700);
     assert.equal(invalid.error?.code, -32600);
@@ -108,4 +141,15 @@ test('requests on one connection are answered by id', async () => {
         '{"jsonrpc":"2.0","id":"b","method":"nope"}',
     ], 2);
     assert.deepEqual(responses.map(({id}) => id).sort(), ['a', 'b']);
+});
+
+test('the media cache is emptied on start and on exit', async () => {
+    const media = path.join(tmp, 'profile', 'cache', 'media');
+    assert.equal(fs.existsSync(path.join(media, 'stale.jpg')), false);
+    fs.mkdirSync(media, {recursive: true});
+    fs.writeFileSync(path.join(media, 'fetched.jpg'), 'x');
+    const exited = new Promise((resolve) => bridge.once('exit', resolve));
+    bridge.kill('SIGTERM');
+    await exited;
+    assert.equal(fs.existsSync(media), false);
 });

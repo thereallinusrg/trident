@@ -7,7 +7,6 @@ import "../components"
 Page {
     readonly property var linking: window.linking
     readonly property string step: linking.state || ""
-    property string callError
 
     SilicaFlickable {
         anchors.fill: parent
@@ -36,7 +35,7 @@ Page {
                     case "syncing":
                         return qsTr("Receiving your data from the phone…")
                     case "waiting-for-password":
-                        return qsTr("Choose a password. It protects your messages on this device and is asked for on every start.")
+                        return qsTr("Choose a password. It protects your messages on this device.")
                     case "registered":
                         return qsTr("Linked. Starting…")
                     case "error":
@@ -86,24 +85,30 @@ Page {
                 EnterKey.onClicked: setPassword.clicked(null)
             }
 
+            TextSwitch {
+                id: remember
+                visible: step === "waiting-for-password"
+                checked: true
+                text: qsTr("Remember password")
+                description: qsTr("Unlock without asking while the phone is unlocked.")
+            }
+
             Button {
                 id: setPassword
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: step === "waiting-for-password"
                 enabled: password.text !== "" && repeat.text === password.text
                 text: qsTr("Set password")
-                onClicked: rpc.call("unlock", {password: password.text}, function (error) {
-                    callError = error ? error.message : ""
-                })
+                onClicked: window.unlock(password.text, remember.checked, false)
             }
 
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
-                visible: callError !== ""
+                visible: window.unlockError !== ""
                 wrapMode: Text.Wrap
                 color: Theme.errorColor
-                text: callError
+                text: window.unlockError
             }
         }
     }

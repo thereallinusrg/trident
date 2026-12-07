@@ -2,12 +2,17 @@
  * Prepare distribution packages.
  */
 
-import {execFileSync, spawnSync} from 'node:child_process';
+import {
+    type ExecFileSyncOptionsWithStringEncoding,
+    execFileSync,
+    spawnSync,
+} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as process from 'node:process';
 
 import * as v from '@badrap/valita';
+import {TIMER} from '@threema/ts-utils/timer/global-timer';
 import type {ElectronInstallerDMGOptions} from 'electron-installer-dmg';
 import {ensureDirSync} from 'fs-extra/esm';
 
@@ -85,6 +90,32 @@ function unwrap<T>(value: T | null | undefined, message?: string): T {
 }
 
 /**
+ * Run {@link execFileSync} and retry it up to `retries` times (with a fixed `delayMs` in between)
+ * if it fails, e.g. due to transient network errors. Throws the last error if all attempts fail.
+ */
+function execFileSyncWithRetry(
+    file: string,
+    args: readonly string[],
+    options: Parameters<typeof execFileSync>[2],
+    {retries, delayMs}: {readonly retries: number; readonly delayMs: number},
+): void {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            execFileSync(file, args, options);
+            return;
+        } catch (error) {
+            if (attempt > retries) {
+                throw error;
+            }
+            log.warning(
+                `Command "${file} ${args.join(' ')}" failed (attempt ${attempt}/${retries + 1}), retrying in ${delayMs / 1000}s`,
+            );
+            TIMER.sleepSync(delayMs);
+        }
+    }
+}
+
+/**
  * Check if the specified binary is present on the $PATH.
  *
  * Unless running on CI, if a `required` command is not available, print a warning message.
@@ -122,6 +153,11 @@ const PACKAGE_JSON_SCHEMA = v
     .object({
         version: v.string(),
         versionCode: v.number(),
+        devDependencies: v
+            .object({
+                electron: v.string(),
+            })
+            .rest(v.unknown()),
     })
     .rest(v.unknown());
 
@@ -153,7 +189,18 @@ function printUsage(errormsg?: string): void {
     if (errormsg !== undefined) {
         log.error(`Error: ${errormsg}`);
     }
-    console.info('Available environment variables:');
+    console.info('Usage: node . [flathub | flatpak-metadata <flavor> <out-dir>]');
+    console.info('  (no command)        Build a package for the current platform');
+    console.info('  flathub             Generate the files for a Flathub submission');
+    console.info(
+        '  flatpak-metadata    Generate the Flatpak metainfo and desktop files for <flavor> into',
+    );
+    console.info(
+        '                      <out-dir> (relative to the repository root). Works offline, used',
+    );
+    console.info('                      during the Flatpak build.');
+    console.info('');
+    console.info('Available environment variables (when building a package):');
     console.info('  TURBO_BUILD_ENVIRONMENT=live|onprem|sandbox    Required');
     console.info('  TURBO_BUILD_VARIANT=consumer|custom|work       Required');
     console.info(
@@ -169,6 +216,30 @@ function cleanup(dirs: Directories): void {
 }
 
 function main(args: string[]): void {
+    const rootDir = fs.realpathSync(path.join('..', '..', '..'));
+    const dirs: Directories = {
+        monorepoRoot: rootDir,
+        packageRoot: path.join(rootDir, 'apps', 'desktop'),
+        temp: path.join(rootDir, 'temp'),
+        out: path.join(rootDir, 'build', 'out'),
+    };
+
+    // Subcommands that do not build a package.
+    const [command, ...commandArgs] = args;
+    switch (command) {
+        case undefined:
+            break;
+        case 'flathub':
+            generateFlathubFiles(dirs);
+            return;
+        case 'flatpak-metadata':
+            generateFlatpakMetadataCommand(dirs, commandArgs);
+            return;
+        default:
+            printUsage(`Unknown command: ${command}`);
+            process.exit(1);
+    }
+
     // Parse build environment switches.
     const config = TURBO_PACKAGE_ENV_SCHEMA.try(process.env, {mode: 'strip'});
     if (!config.ok) {
@@ -177,13 +248,6 @@ function main(args: string[]): void {
     }
 
     // Prepare build and output directories.
-    const rootDir = fs.realpathSync(path.join('..', '..', '..'));
-    const dirs: Directories = {
-        monorepoRoot: rootDir,
-        packageRoot: path.join(rootDir, 'apps', 'desktop'),
-        temp: path.join(rootDir, 'temp'),
-        out: path.join(rootDir, 'build', 'out'),
-    };
     if (fs.existsSync(dirs.temp)) {
         if (!fs.lstatSync(dirs.temp).isDirectory()) {
             fail(
@@ -200,15 +264,7 @@ function main(args: string[]): void {
         fail(`Invalid build flavor configuration: ${flavor}`);
     }
 
-    let appName: string | undefined = 'Threema';
-    if (flavor === 'custom-onprem') {
-        const currentConfigOrError = readCustomConfig();
-        if (currentConfigOrError instanceof Error) {
-            fail(`Failed to process \`custom-onprem\` config: ${currentConfigOrError.message}`);
-        }
-
-        appName = currentConfigOrError.appName;
-    }
+    const appName = determineBaseAppName(flavor);
 
     switch (process.platform) {
         case 'darwin':
@@ -233,6 +289,21 @@ function main(args: string[]): void {
     }
 
     cleanup(dirs);
+}
+
+/**
+ * Determine the base app name of the given {@link flavor}, i.e. "Threema", or the app name from
+ * the custom config for the `custom-onprem` flavor.
+ */
+function determineBaseAppName(flavor: BuildFlavor): string {
+    if (flavor !== 'custom-onprem') {
+        return 'Threema';
+    }
+    const currentConfigOrError = readCustomConfig();
+    if (currentConfigOrError instanceof Error) {
+        fail(`Failed to process \`custom-onprem\` config: ${currentConfigOrError.message}`);
+    }
+    return currentConfigOrError.appName;
 }
 
 /**
@@ -431,6 +502,13 @@ async function buildDmg(
             process.env.APPLE_TEAM_NAME,
             'Missing APPLE_TEAM_NAME env var',
         );
+        // The bundle's main executable is the launcher binary, which spawns the actual Electron
+        // binary. By default, the Electron binary would therefore be signed with an identifier
+        // derived from its filename. However, macOS requires the process that uses the
+        // `UNUserNotification` API (used by Electron >= 42) to be identifiable as the signed app,
+        // so we sign the Electron binary with the bundle identifier as well.
+        const electronBinaryPath = path.join(appPath, 'Contents', 'MacOS', 'ThreemaDesktop');
+        const appBundleId = determineAppRdn(flavor, appName);
         await signAsync({
             app: appPath,
             identity: `Developer ID Application: ${appleTeamName} (${appleTeamId})`,
@@ -438,6 +516,10 @@ async function buildDmg(
             optionsForFile: (filePath: string) => {
                 log.minor(`Determine signing options for file ${filePath}`);
                 return {
+                    additionalArguments:
+                        path.resolve(filePath) === path.resolve(electronBinaryPath)
+                            ? ['--identifier', appBundleId]
+                            : [],
                     // For list of entitlements, see https://developer.apple.com/documentation/security/hardened_runtime
                     entitlements: [
                         // Allow execution of JIT-compiled code, required by Electron
@@ -702,11 +784,444 @@ function buildMsix(dirs: Directories, appName: string, flavor: BuildFlavor, sign
 }
 
 /**
+ * App ID used in the metadata templates in `packaging/metadata/`.
+ */
+const METADATA_TEMPLATE_APP_ID = 'ch.threema.threema-desktop';
+
+/**
+ * Replace all occurrences of {@link search} in {@link content}. Fails if there is no occurrence, so
+ * that changes to the template cannot silently break the generated output.
+ */
+function replaceAllOrFail(content: string, search: string, replacement: string): string {
+    if (!content.includes(search)) {
+        fail(`Could not find "${search}" in template`);
+    }
+    return content.replaceAll(search, replacement);
+}
+
+/**
+ * Git repository of the project, used as the source in the Flatpak manifest for Flathub
+ * deployments.
+ */
+const GITHUB_URL = 'https://github.com/threema-ch/threema-desktop.git';
+
+/**
+ * Determine the hash of the commit that {@link tag} points to in the remote repository at
+ * {@link url}, or `undefined` if the tag does not exist.
+ */
+function resolveRemoteTagCommit(url: string, tag: string): string | undefined {
+    const output = execFileSync('git', ['ls-remote', '--tags', url, tag], {
+        encoding: 'utf8',
+        shell: false,
+    });
+    const commit = output.split('\t')[0]?.trim();
+    return commit === '' ? undefined : commit;
+}
+
+/**
+ * Generate the Flatpak manifest for the given app ID from `packaging/flatpak/manifest-template.yml`
+ * and write it into {@link outDir}.
+ *
+ * If {@link flathubTag} is set, the project source is fetched from GitHub at the given tag instead
+ * of from the local repository path, and the commit is resolved from the tag on GitHub instead of
+ * using the local `HEAD`.
+ */
+function generateFlatpakManifest(
+    dirs: Directories,
+    outDir: string,
+    appId: string,
+    flavor: BuildFlavor,
+    runtimeVersion: string,
+    flathubTag: string | undefined,
+): {readonly manifestFilename: string} {
+    const manifestFilename = `${appId}.yml`;
+    const gitCommit =
+        flathubTag === undefined
+            ? execFileSync('git', ['rev-parse', 'HEAD'], {
+                  cwd: dirs.monorepoRoot,
+                  encoding: 'utf8',
+                  shell: false,
+              }).trim()
+            : unwrap(
+                  resolveRemoteTagCommit(GITHUB_URL, flathubTag),
+                  `Could not find tag "${flathubTag}" in remote repository ${GITHUB_URL}`,
+              );
+    const electronVersion = readPackageJson(dirs).devDependencies.electron;
+
+    let manifest = fs.readFileSync(
+        path.join(dirs.packageRoot, 'packaging', 'flatpak', 'manifest-template.yml'),
+        {encoding: 'utf8'},
+    );
+    if (flathubTag !== undefined) {
+        manifest = replaceAllOrFail(manifest, 'path: ../../../..', `url: ${GITHUB_URL}`);
+        manifest = replaceAllOrFail(
+            manifest,
+            "        commit: '{{git-commit}}'\n",
+            `        commit: '{{git-commit}}'\n        tag: ${flathubTag}\n`,
+        );
+    }
+    manifest = replaceAllOrFail(manifest, '{{app-id}}', appId);
+    manifest = replaceAllOrFail(manifest, '{{flavor}}', flavor);
+    manifest = replaceAllOrFail(manifest, '{{runtime-version}}', runtimeVersion);
+    manifest = replaceAllOrFail(manifest, '{{git-commit}}', gitCommit);
+    manifest = replaceAllOrFail(manifest, '{{electron-version}}', electronVersion);
+    const unknownPlaceholder = /\{\{[^}]*\}\}/u.exec(manifest);
+    if (unknownPlaceholder !== null) {
+        fail(`Unknown placeholder "${unknownPlaceholder[0]}" in manifest template`);
+    }
+    fs.writeFileSync(path.join(outDir, manifestFilename), manifest, {encoding: 'utf8'});
+
+    return {manifestFilename};
+}
+
+/**
+ * Base URL of raw files in the GitHub repository of the project (see {@link GITHUB_URL}).
+ */
+const GITHUB_RAW_BASE_URL = 'https://raw.githubusercontent.com/threema-ch/threema-desktop';
+
+/**
+ * Placeholder for the base URL of the screenshots in the metainfo template.
+ */
+const METAINFO_SCREENSHOTS_BASE_URL_PLACEHOLDER = '{{screenshots-base-url}}';
+
+/**
+ * Flavor whose screenshots are used for flavors without their own screenshots directory. This
+ * flavor must always have screenshots.
+ */
+const FLATPAK_SCREENSHOTS_FALLBACK_FLAVOR = 'consumer-live' satisfies BuildFlavor;
+
+/**
+ * Directory of the Flatpak screenshots of the given {@link flavor}.
+ */
+function flatpakScreenshotsDir(dirs: Directories, flavor: BuildFlavor): string {
+    return path.join(dirs.packageRoot, 'packaging', 'flatpak', 'screenshots', flavor);
+}
+
+/**
+ * Point the screenshots in the {@link metainfo} to the directory of the given {@link flavor} in
+ * `packaging/flatpak/screenshots/` on GitHub at {@link gitTag}, so that the URLs are stable. If the
+ * flavor has no screenshots directory, the screenshots of
+ * {@link FLATPAK_SCREENSHOTS_FALLBACK_FLAVOR} are used instead.
+ *
+ * Flathub mirrors the images during the build (see `--mirror-screenshots-url` of
+ * `flatpak-builder`), so they only need to be reachable at build time.
+ */
+function replaceFlatpakScreenshotsBaseUrl(
+    dirs: Directories,
+    metainfo: string,
+    flavor: BuildFlavor,
+    gitTag: string,
+): string {
+    let screenshotsFlavor: BuildFlavor = flavor;
+    if (!fs.existsSync(flatpakScreenshotsDir(dirs, flavor))) {
+        log.warning(
+            `No screenshots for flavor ${flavor}, falling back to ${FLATPAK_SCREENSHOTS_FALLBACK_FLAVOR}`,
+        );
+        screenshotsFlavor = FLATPAK_SCREENSHOTS_FALLBACK_FLAVOR;
+    }
+    const screenshotsDir = flatpakScreenshotsDir(dirs, screenshotsFlavor);
+
+    // Ensure that all referenced images exist, because Flathub fails to fetch missing images.
+    for (const reference of metainfo
+        .split(`${METAINFO_SCREENSHOTS_BASE_URL_PLACEHOLDER}/`)
+        .slice(1)) {
+        const filename = reference.slice(0, reference.indexOf('<')).trim();
+        if (!fs.existsSync(path.join(screenshotsDir, filename))) {
+            fail(
+                `Screenshot "${filename}" of flavor ${screenshotsFlavor} does not exist in ${screenshotsDir}`,
+            );
+        }
+    }
+
+    const relativeDir = path
+        .relative(dirs.monorepoRoot, screenshotsDir)
+        .split(path.sep)
+        .join(path.posix.sep);
+    return replaceAllOrFail(
+        metainfo,
+        METAINFO_SCREENSHOTS_BASE_URL_PLACEHOLDER,
+        `${GITHUB_RAW_BASE_URL}/${gitTag}/${relativeDir}`,
+    );
+}
+
+/**
+ * Determine the build variant whose metainfo template (and thus store listing text) is used for the
+ * given {@link flavor}. Custom builds are on-premises builds based on Threema Work, so they use the
+ * Work template.
+ */
+function determineMetainfoVariant(flavor: BuildFlavor): 'consumer' | 'work' {
+    switch (flavor) {
+        case 'consumer-live':
+        case 'consumer-sandbox':
+            return 'consumer';
+        case 'work-live':
+        case 'work-sandbox':
+        case 'work-onprem':
+        case 'custom-onprem':
+            return 'work';
+        default:
+            return unreachable(flavor);
+    }
+}
+
+/**
+ * Generate the AppStream metainfo, the AppStream releases and the desktop entry file for the given
+ * app ID from the templates in `packaging/metadata/`, and write them into {@link outDir}.
+ *
+ * The metainfo template is chosen by the build variant of the {@link flavor} (see
+ * {@link determineMetainfoVariant}), while the releases are shared by all variants. The metainfo
+ * references them with `<releases type="external" />`, so the releases file is written to
+ * `releases/<app-id>.releases.xml`, mirroring the layout of the install location
+ * (`share/metainfo/`).
+ *
+ * The metainfo always contains screenshots, pointing to the release tag on GitHub (see
+ * {@link releaseGitTag}). They are taken from `packaging/flatpak/screenshots/<flavor>/`, or from
+ * the directory of {@link FLATPAK_SCREENSHOTS_FALLBACK_FLAVOR} if the given {@link flavor} has no
+ * screenshots.
+ */
+function generateFlatpakMetadata(
+    dirs: Directories,
+    outDir: string,
+    appId: string,
+    displayName: string,
+    flavor: BuildFlavor,
+): {
+    readonly metainfoFilename: string;
+    readonly releasesFilename: string;
+    readonly desktopFilename: string;
+} {
+    const metadataDir = path.join(dirs.packageRoot, 'packaging', 'metadata');
+    const metainfoFilename = `${appId}.metainfo.xml`;
+    const releasesFilename = path.posix.join('releases', `${appId}.releases.xml`);
+    const desktopFilename = `${appId}.desktop`;
+
+    let metainfo = fs.readFileSync(
+        path.join(
+            metadataDir,
+            `${METADATA_TEMPLATE_APP_ID}.${determineMetainfoVariant(flavor)}.metainfo.xml`,
+        ),
+        {encoding: 'utf8'},
+    );
+    if (!metainfo.includes('<releases type="external" />')) {
+        fail('The metainfo template must reference the shared releases file');
+    }
+    metainfo = replaceAllOrFail(metainfo, METADATA_TEMPLATE_APP_ID, appId);
+    metainfo = replaceAllOrFail(metainfo, '<name>Threema</name>', `<name>${displayName}</name>`);
+    metainfo = replaceFlatpakScreenshotsBaseUrl(dirs, metainfo, flavor, releaseGitTag(dirs));
+    fs.writeFileSync(path.join(outDir, metainfoFilename), metainfo, {encoding: 'utf8'});
+
+    // The releases are identical for all variants and app IDs, so they are copied unchanged.
+    ensureDirSync(path.join(outDir, path.dirname(releasesFilename)));
+    fs.copyFileSync(
+        path.join(metadataDir, `${METADATA_TEMPLATE_APP_ID}.releases.xml`),
+        path.join(outDir, releasesFilename),
+    );
+
+    let desktop = fs.readFileSync(path.join(metadataDir, `${METADATA_TEMPLATE_APP_ID}.desktop`), {
+        encoding: 'utf8',
+    });
+    desktop = replaceAllOrFail(desktop, METADATA_TEMPLATE_APP_ID, appId);
+    desktop = replaceAllOrFail(desktop, 'Name=Threema', `Name=${displayName}`);
+    desktop = replaceAllOrFail(desktop, 'StartupWMClass=Threema', `StartupWMClass=${displayName}`);
+    fs.writeFileSync(path.join(outDir, desktopFilename), desktop, {encoding: 'utf8'});
+
+    return {metainfoFilename, releasesFilename, desktopFilename};
+}
+
+/**
+ * Git tag of the current version (`v<version>` from `apps/desktop/package.json`), which Flathub
+ * builds are based on and the screenshot URLs point to.
+ */
+function releaseGitTag(dirs: Directories): string {
+    return `v${readPackageJson(dirs).version}`;
+}
+
+/**
+ * Handle the `flatpak-metadata <flavor> <out-dir>` subcommand, which generates the
+ * metainfo and desktop files for the given flavor (see {@link generateFlatpakMetadata}).
+ *
+ * This runs inside the Flatpak build sandbox (see `packaging/flatpak/manifest-template.yml`), so it
+ * must not require network access, git or any other tools that are not available there.
+ */
+function generateFlatpakMetadataCommand(dirs: Directories, args: readonly string[]): void {
+    const [flavor, outDir] = args;
+    if (args.length !== 2 || flavor === undefined || outDir === undefined) {
+        printUsage('flatpak-metadata requires exactly the arguments <flavor> and <out-dir>');
+        process.exit(1);
+    }
+    if (!isBuildFlavor(flavor)) {
+        printUsage(`Invalid build flavor: ${flavor}`);
+        process.exit(1);
+    }
+
+    const appName = determineBaseAppName(flavor);
+    const appId = determineAppRdn(flavor, appName);
+    const resolvedOutDir = path.resolve(dirs.monorepoRoot, outDir);
+    log.major(`Generating Flatpak metadata files for ${appId} in ${resolvedOutDir}`);
+    ensureDirSync(resolvedOutDir);
+    generateFlatpakMetadata(dirs, resolvedOutDir, appId, determineAppName(flavor, appName), flavor);
+}
+
+/**
+ * Flathub repository, used to install the layer dependencies from.
+ */
+const FLATHUB_REPO_URL = 'https://flathub.org/repo/flathub.flatpakrepo';
+
+/**
+ * Version of the Flatpak runtime and layer dependencies.
+ */
+const FLATPAK_RUNTIME_VERSION = '26.08';
+
+/**
+ * Flavors that are published on Flathub.
+ */
+const FLATHUB_FLAVORS = ['consumer-live', 'work-live'] as const satisfies readonly BuildFlavor[];
+
+/**
+ * Return the Flatpak packaging directory and the options to run child processes in it.
+ */
+function flatpakDirAndOptions(dirs: Directories): {
+    readonly flatpakDir: string;
+    readonly options: ExecFileSyncOptionsWithStringEncoding;
+} {
+    const flatpakDir = path.join(dirs.packageRoot, 'packaging', 'flatpak');
+    return {
+        flatpakDir,
+        options: {
+            cwd: flatpakDir,
+            encoding: 'utf8',
+            shell: false,
+            stdio: [null, 1, 2], // Forward stdout/stderr
+        },
+    };
+}
+
+/**
+ * Run the Flatpak source generators, which write the `generated-*-sources.json` files to the
+ * Flatpak packaging directory. These files are independent of the flavor.
+ */
+function generateFlatpakSources(dirs: Directories): void {
+    const {options} = flatpakDirAndOptions(dirs);
+
+    log.minor('Generate pnpm source JSON');
+    execFileSync(
+        'python3',
+        [
+            '-m',
+            'flatpak-builder-tools.flatpak_node_generator',
+            'pnpm',
+            '--electron-node-headers',
+            '--no-playwright-browsers',
+            '--pnpm-store-version',
+            'v11',
+            '-o',
+            'generated-pnpm-sources.json',
+            '../../../../pnpm-lock.yaml',
+        ],
+        options,
+    );
+
+    log.minor('Generate cargo source JSON');
+    execFileSync(
+        'python3',
+        [
+            '-m',
+            'flatpak-builder-tools.flatpak-cargo-generator',
+            '-o',
+            'generated-cargo-sources.json',
+            '../../src/rust/launcher/Cargo.lock',
+        ],
+        options,
+    );
+
+    const libthreemaCargoLockPath = path.join(
+        dirs.monorepoRoot,
+        'packages',
+        'libthreema-wasm',
+        'libs',
+        'libthreema',
+        'Cargo.lock',
+    );
+    log.minor('Generate libthreema cargo source JSON');
+    execFileSync(
+        'python3',
+        [
+            '-m',
+            'flatpak-builder-tools.flatpak-cargo-generator',
+            '-o',
+            'generated-libthreema-cargo-sources.json',
+            libthreemaCargoLockPath,
+        ],
+        options,
+    );
+
+    log.minor('Generate build tool source JSON');
+    execFileSync(
+        'python3',
+        ['generate-tool-sources.py', '-o', 'generated-tool-sources.json'],
+        options,
+    );
+}
+
+/**
+ * Generate the files required for a Flathub submission (manifest, generated sources and run
+ * wrapper) into `packaging/flatpak/flathub/<flavor>/`, for all flavors published on Flathub.
+ *
+ * The manifests fetch the project source from GitHub at the tag of the current version. The
+ * metainfo and desktop files are not part of the
+ * submission, they are generated during the build from the project source (see
+ * {@link generateFlatpakMetadataCommand}).
+ *
+ * Note: This does not build the Flatpak, that is done by Flathub itself.
+ *
+ * Requirements:
+ *
+ * - git
+ * - python3 (with `aiohttp`, `tomlkit` and `yaml`)
+ */
+function generateFlathubFiles(dirs: Directories): void {
+    log.major('Generating Flathub files');
+
+    requireCommand('git');
+    requireCommand('python3');
+
+    const {flatpakDir} = flatpakDirAndOptions(dirs);
+    const flathubRootDir = path.join(flatpakDir, 'flathub');
+    fs.rmSync(flathubRootDir, {recursive: true, force: true});
+
+    generateFlatpakSources(dirs);
+    const sharedFiles = fs
+        .readdirSync(flatpakDir)
+        .filter(
+            (filename) =>
+                /^generated-.*-sources\.json$/u.test(filename) || filename === 'run-wrapper.sh',
+        );
+
+    const gitTag = releaseGitTag(dirs);
+    for (const flavor of FLATHUB_FLAVORS) {
+        const appId = determineAppRdn(flavor, determineBaseAppName(flavor));
+        const flathubDir = path.join(flathubRootDir, flavor);
+        log.minor(`Generating Flathub files for ${appId} in ${flathubDir}`);
+        ensureDirSync(flathubDir);
+
+        generateFlatpakManifest(dirs, flathubDir, appId, flavor, FLATPAK_RUNTIME_VERSION, gitTag);
+        for (const filename of sharedFiles) {
+            fs.copyFileSync(path.join(flatpakDir, filename), path.join(flathubDir, filename));
+        }
+    }
+
+    log.major(`Done, Flathub files are in ${flathubRootDir}`);
+}
+
+/**
  * Build a Linux Flatpak.
  *
  * Requirements:
  *
- * - bash
+ * - flatpak
+ * - flatpak-builder
+ * - git
+ * - python3
  *
  * Note: By default, this will build into a local repository without any GPG
  * verification. To customize this process, the following env vars can be used:
@@ -724,44 +1239,48 @@ function buildFlatpaks(dirs: Directories, appName: string, flavor: BuildFlavor):
     const appId = determineAppRdn(flavor, appName);
     log.minor(`Building app: ${appId}`);
 
-    requireCommand('bash');
     requireCommand('flatpak');
     requireCommand('flatpak-builder');
+    requireCommand('git');
     requireCommand('python3');
 
     // Layer dependencies
-    const layerDependenciesVersion = '24.08';
     const dependencies = [
         'org.electronjs.Electron2.BaseApp',
         'org.freedesktop.Sdk',
-        'org.freedesktop.Sdk.Extension.node22',
+        'org.freedesktop.Sdk.Extension.node24',
         'org.freedesktop.Sdk.Extension.rust-stable',
     ];
 
-    // Child process options
-    const flatpakDir = path.join(dirs.packageRoot, 'packaging', 'flatpak');
-    const options = {
-        cwd: flatpakDir,
-        encoding: 'utf8' as const,
-        shell: false,
-        stdio: [null, 1, 2], // Forward stdout/stderr
-    };
+    const {flatpakDir, options} = flatpakDirAndOptions(dirs);
 
-    // Generate manifest files
-    log.minor('Generating manifest files');
-    execFileSync('bash', ['generate-manifest.sh'], options);
+    // Generate manifest file
+    log.minor('Generating manifest file');
+    const {manifestFilename} = generateFlatpakManifest(
+        dirs,
+        flatpakDir,
+        appId,
+        flavor,
+        FLATPAK_RUNTIME_VERSION,
+        undefined,
+    );
 
     // Run flatpak source generators
-    log.minor('Generate cargo source JSON');
+    generateFlatpakSources(dirs);
+
+    // Determine installation source arg
+    //
+    // Unprivileged builds must use the per-user installation, because `flatpak build-init` copies
+    // the base app's files into the build dir and fails to copy its root-owned symlinks since
+    // Flatpak 18.1.1 (see https://gitlab.gnome.org/GNOME/libglnx/-/merge_requests/83). Root (i.e.
+    // CI) is not affected and keeps using the system installation.
+    const installation = process.getuid?.() === 0 ? 'system' : 'user';
+    const installationSourceArg = `--${installation}`;
+
+    // Ensure that the Flathub remote is configured for the target installation (no-op if it is).
     execFileSync(
-        'python3',
-        [
-            '-m',
-            'flatpak-builder-tools.flatpak-cargo-generator',
-            '-o',
-            'generated-cargo-sources.json',
-            '../../src/rust/launcher/Cargo.lock',
-        ],
+        'flatpak',
+        ['remote-add', installationSourceArg, '--if-not-exists', 'flathub', FLATHUB_REPO_URL],
         options,
     );
 
@@ -771,21 +1290,37 @@ function buildFlatpaks(dirs: Directories, appName: string, flavor: BuildFlavor):
         case 'x64':
             arch = 'x86_64';
             break;
+        case 'arm64':
+            arch = 'aarch64';
+            break;
         default:
             fail(`Unsupported architecture: ${process.arch}`);
     }
-    log.minor('Installing layer dependencies');
+    log.minor(`Installing layer dependencies into the ${installation} installation`);
     for (const name of dependencies) {
-        execFileSync(
+        execFileSyncWithRetry(
             'flatpak',
-            ['install', '-y', '--noninteractive', `${name}/${arch}/${layerDependenciesVersion}`],
+            [
+                'install',
+                installationSourceArg,
+                '-y',
+                '--noninteractive',
+                `${name}/${arch}/${FLATPAK_RUNTIME_VERSION}`,
+            ],
             options,
+            {retries: 3, delayMs: 15_000},
         );
     }
 
     // Build
     log.minor('Build Flatpak into local repo');
     const buildArgs = ['--force-clean', '--ccache'];
+    if (!fs.existsSync('/dev/fuse')) {
+        // `flatpak-builder` mounts the build directory with `rofiles-fuse` by default, which fails
+        // without FUSE (e.g. in the devcontainer). Without it, the cache is checked out by copying.
+        log.warning('/dev/fuse is not available, building without rofiles-fuse');
+        buildArgs.push('--disable-rofiles-fuse');
+    }
     let repoPath = (process.env.THREEMADESKTOP_FLATPAK_REPO_PATH ?? '').trim();
     if (repoPath === '') {
         // Fallback to default path
@@ -806,7 +1341,7 @@ function buildFlatpaks(dirs: Directories, appName: string, flavor: BuildFlavor):
     log.minor(`Building app ${appId}`);
     execFileSync(
         'flatpak-builder',
-        [...buildArgs, 'build', path.join(flatpakDir, `${appId}.yml`)],
+        [...buildArgs, 'build', path.join(flatpakDir, manifestFilename)],
         options,
     );
 
@@ -822,16 +1357,18 @@ function buildFlatpaks(dirs: Directories, appName: string, flavor: BuildFlavor):
     log.minor(`The Flatpak repository is at ${repoPath}`);
     log.minor('To add the local repository as a source:');
     if (gpgKey === '') {
-        log.minor(`    flatpak remote-add threema-desktop-local --no-gpg-verify ${repoPath}`);
+        log.minor(
+            `    flatpak remote-add ${installationSourceArg} threema-desktop-local --no-gpg-verify ${repoPath}`,
+        );
     } else {
         const keypath = 'flatpak.pub';
         log.minor(`    gpg --export --armor ${gpgKey} > ${keypath}`);
         log.minor(
-            `    flatpak remote-add threema-desktop-local --gpg-import=${keypath} ${repoPath}`,
+            `    flatpak remote-add ${installationSourceArg} threema-desktop-local --gpg-import=${keypath} ${repoPath}`,
         );
     }
     log.minor(`To install the application from the local repository:`);
-    log.minor(`    flatpak install --reinstall ${appId}`);
+    log.minor(`    flatpak install ${installationSourceArg} --reinstall ${appId}`);
     log.minor(`To launch Threema from the command line:`);
     log.minor(`    flatpak run ${appId}`);
 }
