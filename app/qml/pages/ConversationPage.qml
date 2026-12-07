@@ -47,14 +47,26 @@ Page {
             return
         }
         if (isGroup) {
-            pageStack.pushAttached(Qt.resolvedUrl("GroupPage.qml"), {conversationId: conversationId, name: name})
+            pageStack.pushAttached(Qt.resolvedUrl("GroupPage.qml"), {conversationId: conversationId, name: name, chat: page})
         } else if (attachedContact !== null) {
-            pageStack.pushAttached(Qt.resolvedUrl("ContactPage.qml"), {contact: attachedContact, fromChat: true})
+            pageStack.pushAttached(Qt.resolvedUrl("ContactPage.qml"), {contact: attachedContact, chat: page})
         }
     }
 
     onAttachedContactChanged: attachDetails()
     onIsGroupChanged: attachDetails()
+
+    // For the details page's pull-down (pin, archive), like the chat list's context menu.
+    readonly property string visibility: conversation !== null ? conversation.visibility : ""
+
+    function setVisibility(visibility) {
+        rpc.call("conversations.setVisibility", {conversationId: conversationId, visibility: visibility},
+                 function (error) {
+            if (error) {
+                Notices.show(error.message, Notice.Short)
+            }
+        })
+    }
 
     function loadConversation() {
         if (conversation === null) {
