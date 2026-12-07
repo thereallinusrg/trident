@@ -6,20 +6,25 @@ description: Install the current Trident build on the Jolla Phone over SSH and c
 # Deploy Trident to the Jolla
 
 Device: `defaultuser@jolla` (passwordless SSH, BatchMode works; busybox userland). Root goes through `devel-su`;
-`scripts/deploy.sh` feeds it the developer-mode password from Proton Pass when `DEVEL_SU_PASS_REF` is set
-(set in `.claude/settings.local.json` `env`). The password is piped `pass-cli` → `ssh` → `devel-su` stdin. Never
-print it, never pass it as an argument, never read it into a variable you echo.
+`scripts/deploy.sh` feeds it the developer-mode password from Proton Pass when `DEVEL_SU_PASS_SHARE` is set
+(`.claude/settings.local.json` `env`). The password is piped `pass-cli` → `ssh` → `devel-su` stdin. Never print it,
+never pass it as an argument, never read it into a variable you echo.
+
+Access is a pass-cli **agent** (`trident-deploy`) that can read only the "Jolla SSH" item, with its own session dir
+(`PROTON_PASS_SESSION_DIR`). Its session lasts 2 hours; `deploy.sh` logs in again from `PROTON_PASS_TOKEN_FILE`
+on its own. Every read is audited (`pass-cli agent monitor trident-deploy`, user session needed).
 
 ## 1. Preflight
 
 ```sh
-echo "$DEVEL_SU_PASS_REF"          # must be a pass://… reference
-pass-cli info >/dev/null           # fails → ask the user to run: ! pass-cli login
+[ -n "$DEVEL_SU_PASS_SHARE" ] && [ -r "$PROTON_PASS_TOKEN_FILE" ] && command -v pass-cli
 ssh -o BatchMode=yes -o ConnectTimeout=5 defaultuser@jolla true   # fails → phone off/asleep/not on the network: ask
 ```
 
-Missing ref or no `pass-cli` → fall back: tell the user to run `scripts/deploy.sh` in their own terminal (not via
-`!`; devel-su needs a tty there).
+Missing settings or no `pass-cli` → fall back: tell the user to run `scripts/deploy.sh` in their own terminal (not
+via `!`; devel-su needs a tty there). Re-login failing (token expired, created 2026-12-07 for 3 months) → ask the
+user to `! pass-cli login` (their own session, default dir) and `! pass-cli agent renew trident-deploy --expiration 3m`
+and to save the new token to the token file. Don't try to work around it with their personal session.
 
 ## 2. Pick the deploy
 

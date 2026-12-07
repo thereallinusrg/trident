@@ -5,22 +5,33 @@
 #   scripts/deploy.sh --qml    copy only app/qml/ over the installed app's QML, no RPM build needed
 #
 # Root on the phone goes through devel-su, which asks for the developer-mode password. Two ways to answer it:
-#   - DEVEL_SU_PASS_REF set (a Proton Pass secret reference, e.g. pass://<vault>/<item>/password): the password
-#     comes from `pass-cli item view` and is piped to devel-su, which reads it from stdin when there is no tty.
-#     It never appears in the terminal. Needs pass-cli logged in (`pass-cli login`). Works without a tty.
+#   - DEVEL_SU_PASS_SHARE set: the password comes from Proton Pass (`pass-cli item view`, field "password") and is
+#     piped to devel-su, which reads it from stdin when there is no tty. It never appears in the terminal. Meant for
+#     a pass-cli agent that sees only this item (an item share). When the pass-cli session has expired and
+#     PROTON_PASS_TOKEN_FILE is set, logs in again with the agent token in that file.
 #   - otherwise devel-su prompts, so run this from a real terminal.
 # A failed devel-su fails the script. Environment:
-#   DEVICE             SSH destination (default: defaultuser@jolla)
-#   DEVEL_SU_PASS_REF  see above
+#   DEVICE                  SSH destination (default: defaultuser@jolla)
+#   DEVEL_SU_PASS_SHARE     Proton Pass share ID holding the password item
+#   DEVEL_SU_PASS_ITEM      item title (default: Jolla SSH)
+#   PROTON_PASS_TOKEN_FILE  file with the agent token (pst_…), for re-login
+#   PROTON_PASS_SESSION_DIR pass-cli's session directory, keep the agent's apart from a personal login
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEVICE="${DEVICE:-defaultuser@jolla}"
 
+password() { # print the devel-su password from Proton Pass
+    if ! pass-cli info >/dev/null 2>&1 && [[ -n "${PROTON_PASS_TOKEN_FILE:-}" ]]; then
+        PROTON_PASS_PERSONAL_ACCESS_TOKEN="$(<"$PROTON_PASS_TOKEN_FILE")" pass-cli login >/dev/null
+    fi
+    PROTON_PASS_AGENT_REASON="${PROTON_PASS_AGENT_REASON:-Trident deploy: devel-su on the Jolla}" \
+        pass-cli item view --share-id "$DEVEL_SU_PASS_SHARE" --item-title "${DEVEL_SU_PASS_ITEM:-Jolla SSH}" --field password
+}
+
 as_root() { # <remote shell command>; run through devel-su on the phone
-    if [[ -n "${DEVEL_SU_PASS_REF:-}" ]]; then
-        PROTON_PASS_AGENT_REASON="${PROTON_PASS_AGENT_REASON:-Trident deploy: devel-su on the Jolla}" \
-            pass-cli item view "$DEVEL_SU_PASS_REF" | ssh -T "$DEVICE" "devel-su $1"
+    if [[ -n "${DEVEL_SU_PASS_SHARE:-}" ]]; then
+        password | ssh -T "$DEVICE" "devel-su $1"
     else
         ssh -t "$DEVICE" "devel-su $1"
     fi
