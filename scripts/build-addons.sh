@@ -29,10 +29,12 @@ for addon in better-sqlcipher argon2; do
     [[ -n "$source" ]] || { echo "build-addons.sh: $addon not installed in build/" >&2; exit 1; }
     cp -rL "$source" "$OUT/$addon"
     rm -rf "$OUT/$addon/build"
+    # Both binding.gyp files ask node-addon-api for its include dir (better-sqlcipher since 13, upstream v2.0-beta68).
+    # pnpm puts each addon's own version next to it.
+    [[ -d "$source/../node-addon-api" ]] || { echo "build-addons.sh: no node-addon-api next to $addon" >&2; exit 1; }
+    mkdir -p "$OUT/$addon/node_modules"
+    cp -rL "$source/../node-addon-api" "$OUT/$addon/node_modules/"
 done
-# argon2's binding.gyp asks node-addon-api for its include dir.
-mkdir -p "$OUT/argon2/node_modules"
-cp -rL "$BUILD/node_modules/.pnpm/node_modules/node-addon-api" "$OUT/argon2/node_modules/"
 
 # Everything runs in the aarch64 target (sb2), with the arm64 Node the image put there and npm's node-gyp. sb2 maps most paths
 # into the target; /home is shared with the SDK side.
