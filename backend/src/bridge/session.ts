@@ -696,6 +696,9 @@ export class BridgeSession {
     private async _createBackend(endpoint: ReturnType<typeof createEndpointService>): Promise<void> {
         const systemInfo: SystemInfo = {
             os: 'linux',
+            // As upstream's CLI does (`ud/cli/services.ts`); only its updater reads them.
+            osVersion: os.version(),
+            osRelease: os.release(),
             arch: process.arch,
             locale: 'en',
             isSafeStorageAvailable: false,

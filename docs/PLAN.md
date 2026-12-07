@@ -117,6 +117,8 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
   `pnpm install --lockfile-only` and review the diff.
 - The backend core is **not** a package. It is only reachable via the `~/common/*`, `~/worker/*`
   tsconfig aliases into `apps/desktop/src/`. Mirror those aliases in our tsconfig and vite config.
+- Record every upstream change Trident had to follow (API drift, Node, native deps) in
+  `docs/upstream-changes.md`, one entry per bump.
 
 ---
 
