@@ -107,11 +107,11 @@ export async function forward(ctx: SessionContext, params: {
     const message = (await getMessage(conversation, params.messageId)).get();
     const fileState = isFileBased(message) ? message.view.state : undefined;
     if (!canForward(message.type, fileState)) {
+        const notDownloaded = fileState !== undefined && fileState !== 'synced';
         throw new RpcError(
             ErrorCode.NOT_ALLOWED,
-            fileState !== undefined && fileState !== 'synced'
-                ? 'The file is not downloaded yet'
-                : 'This message can not be forwarded',
+            notDownloaded ? 'The file is not downloaded yet' : 'This message can not be forwarded',
+            notDownloaded ? 'not-downloaded' : undefined,
         );
     }
     const blocked = await blockedIdentities(ctx);

@@ -35,7 +35,8 @@ Page {
                  : message.type === "text" ? (message.plainText || message.text)
                  : message.type === "deleted" ? qsTr("Message deleted")
                  : kinds[message.type] ? kinds[message.type] + (message.text ? ": " + (message.plainText || message.text) : "")
-                 : "[" + message.type + "]"
+                 : message.type === "poll" ? qsTr("Poll")
+                 : qsTr("Message")
         return message.direction === "outbound" ? qsTr("You: %1").arg(text) : text
     }
 

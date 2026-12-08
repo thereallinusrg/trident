@@ -70,7 +70,7 @@ Dialog {
         var ids = Object.keys(selected)
         rpc.call("messages.forward", {conversationId: conversationId, messageId: messageId, toConversationIds: ids},
                  function (err) {
-            Notices.show(err ? qsTr("Could not forward: %1").arg(err.message)
+            Notices.show(err ? qsTr("Could not forward: %1").arg(rpc.errorText(err))
                              : qsTr("Forwarded to %n chat(s)", "", ids.length), Notice.Short)
         })
     }

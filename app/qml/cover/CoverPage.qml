@@ -19,6 +19,17 @@ CoverBackground {
         byTime: true
     }
 
+    function stateText(state) {
+        switch (state) {
+        case "locked": return qsTr("Locked")
+        case "unlocking": return qsTr("Unlocking")
+        case "unlinked": return qsTr("Not linked")
+        case "linking": return qsTr("Linking")
+        case "error": return qsTr("Error")
+        default: return qsTr("Starting")
+        }
+    }
+
     function preview(message) {
         if (!message || !message.type) {
             return ""
@@ -26,7 +37,8 @@ CoverBackground {
         if (message.type === "deleted") {
             return qsTr("Message deleted")
         }
-        var kinds = {image: qsTr("Photo"), video: qsTr("Video"), audio: qsTr("Audio"), file: qsTr("File")}
+        var kinds = {image: qsTr("Photo"), video: qsTr("Video"), audio: qsTr("Audio"), file: qsTr("File"),
+                     poll: qsTr("Poll")}
         var text = message.location ? qsTr("Location") : message.plainText || message.text || kinds[message.type] || ""
         return message.direction === "outbound" ? qsTr("You: %1").arg(text) : text
     }
@@ -40,7 +52,7 @@ CoverBackground {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         color: Theme.secondaryColor
-        text: "Trident\n" + (rpc.state.state || "")
+        text: "Trident\n" + stateText(rpc.state.state)
     }
 
     Column {

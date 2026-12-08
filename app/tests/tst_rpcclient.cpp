@@ -203,6 +203,28 @@ private slots:
         QVERIFY(called);
     }
 
+    // The user sees text for the code and reason, never the backend's English message (#71).
+    void errorTextFromCodeAndReason()
+    {
+        QVariantMap error;
+        error.insert("code", -32602);
+        error.insert("message", "Empty text");
+        QCOMPARE(RpcClient::describeError(error), QStringLiteral("Invalid input"));
+        QVariantMap data;
+        data.insert("reason", "empty");
+        error.insert("data", data);
+        QCOMPARE(RpcClient::describeError(error), QStringLiteral("The message or file is empty"));
+        // An unknown reason: as the code alone.
+        data.insert("reason", "from-the-future");
+        error.insert("data", data);
+        QCOMPARE(RpcClient::describeError(error), QStringLiteral("Invalid input"));
+        error.insert("code", -1);
+        QCOMPARE(RpcClient::describeError(error), QStringLiteral("Not connected to the backend"));
+        error.insert("code", -12345);
+        QVERIFY(RpcClient::describeError(error).contains("-12345"));
+        QVERIFY(!RpcClient::describeError(error).contains("Empty text"));
+    }
+
     void otherRpcVersionIsAnError()
     {
         RpcClient client(m_path, nullptr);

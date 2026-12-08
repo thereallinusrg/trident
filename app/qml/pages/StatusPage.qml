@@ -47,7 +47,7 @@ Page {
                     case "error":
                         return qsTr("The backend stopped with an error:\n%1").arg(rpc.state.error || "")
                     default:
-                        return backendState
+                        return qsTr("Starting…")
                     }
                 }
             }
@@ -64,7 +64,7 @@ Page {
                 visible: backendState === "unlinked"
                 text: qsTr("Link this device")
                 onClicked: rpc.call("linking.start", {}, function (error) {
-                    callError = error ? error.message : ""
+                    callError = error ? rpc.errorText(error) : ""
                 })
             }
 

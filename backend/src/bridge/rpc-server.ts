@@ -5,12 +5,14 @@ import * as net from 'node:net';
 
 import type {Logger} from '~/common/logging';
 
-import {ErrorCode, type Methods, type Notifications} from '../../rpc-schema/v1';
+import {ErrorCode, type ErrorReason, type Methods, type Notifications} from '../../rpc-schema/v1';
 
 export class RpcError extends Error {
     public constructor(
         public readonly code: number,
+        /** For the log; the app shows its own text for `code` and `reason`. */
         message: string,
+        public readonly reason?: ErrorReason,
     ) {
         super(message);
     }
@@ -30,8 +32,8 @@ function send(socket: net.Socket, message: object): void {
     }
 }
 
-function sendError(socket: net.Socket, id: RequestId, code: number, message: string): void {
-    send(socket, {jsonrpc: '2.0', id, error: {code, message}});
+function sendError(socket: net.Socket, id: RequestId, code: number, message: string, reason?: ErrorReason): void {
+    send(socket, {jsonrpc: '2.0', id, error: {code, message, ...(reason !== undefined ? {data: {reason}} : {})}});
 }
 
 export class RpcServer {
@@ -130,7 +132,7 @@ export class RpcServer {
                 this._log.error(`${method} failed:`, error);
             }
             if (id !== undefined) {
-                sendError(socket, id, code, message);
+                sendError(socket, id, code, message, error instanceof RpcError ? error.reason : undefined);
             }
         }
     }

@@ -160,7 +160,7 @@ Item {
                     if (manager.shown[conversationId]) {
                         notificationActions.allow(conversationId)
                     }
-                    replyFailed.body = qsTr("Your reply was not sent: %1").arg(error.message)
+                    replyFailed.body = qsTr("Your reply was not sent: %1").arg(rpc.errorText(error))
                     replyFailed.publish()
                     return
                 }
