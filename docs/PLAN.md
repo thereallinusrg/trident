@@ -449,6 +449,10 @@ Findings come from the wayfinder map (GitHub issue #2); the findings files are i
   and ICO, but none for AVIF or HEIC (those go as files). `Sailfish.Pickers` `MultiContentPickerDialog` lists files in
   the sandbox with `MediaIndexing` (plus `Pictures`, `Videos`, `Music`, `Documents`, `Downloads`). Still open: video
   frames for thumbnails (task 24's video half, with task 26).
+- ~~Whether mediabunny repackages Jolla MP4s without WebCodecs (task 26).~~ **Confirmed on the host (#38):** in plain
+  Node, upstream's `Conversion` (avc/aac, trimmed to the first timestamp) copies the tracks of an H.264/AAC MP4
+  without re-encoding; the rotation (display matrix) is kept. HEVC is dropped (`undecodable_source_codec`), so
+  upstream sends a file. Still open: a real Jolla camera video, and the video thumbnail (upstream uses a canvas).
 - Notifications (task 37), not yet checked on the Jolla:
   - sailjail lets the app own the D-Bus name `ch.linusrg.trident` (its `OrganizationName.ApplicationName`), so
     lipstick can call the notification actions. Whisperfish owns its name the same way.
