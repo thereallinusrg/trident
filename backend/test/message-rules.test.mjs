@@ -148,7 +148,7 @@ test('sendFileProblem', () => {
 });
 
 test('mustSendAsFile', () => {
-    assert.equal(mustSendAsFile('video/mp4'), true);
+    assert.equal(mustSendAsFile('video/mp4'), false); // upstream sends a file if it can't repackage it (#38)
     assert.equal(mustSendAsFile('audio/mp4'), true);
     assert.equal(mustSendAsFile('image/jpeg'), false);
     assert.equal(mustSendAsFile('application/pdf'), false);

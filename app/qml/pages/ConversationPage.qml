@@ -1185,6 +1185,53 @@ Page {
                                                + input.textVerticalCenterOffset - input.textTopMargin
                                                - input.textTopPadding
 
+        // Files and the current position; later the microphone (#37).
+        Item {
+            id: attachMenu
+            property bool open: false
+            anchors {
+                horizontalCenter: attachButton.horizontalCenter
+                bottom: attachButton.top
+            }
+            width: attachButton.width
+            height: attachColumn.height + 2 * Theme.paddingSmall
+            z: 1
+            enabled: open
+            opacity: open ? 1 : 0
+            visible: opacity > 0
+
+            Behavior on opacity { FadeAnimator {} }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 4
+                color: Theme.rgba(Theme.highlightDimmerColor, 0.9)
+            }
+
+            Column {
+                id: attachColumn
+                y: Theme.paddingSmall
+                width: parent.width
+
+                IconButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    icon.source: "image://theme/icon-m-location"
+                    onClicked: {
+                        attachMenu.open = false
+                        pageStack.push(Qt.resolvedUrl("LocationDialog.qml"), {conversationId: page.conversationId})
+                    }
+                }
+                IconButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    icon.source: "image://theme/icon-m-attach"
+                    onClicked: {
+                        attachMenu.open = false
+                        pageStack.push(pickerDialog)
+                    }
+                }
+            }
+        }
+
         IconButton {
             id: attachButton
             anchors {
@@ -1194,9 +1241,11 @@ Page {
                 verticalCenterOffset: -composer.lastLineCenter
             }
             enabled: page.editId === "" && !page.sending
-            icon.source: "image://theme/icon-m-attach"
+            // Opens the attachment buttons above it (Whisperfish: ChatTextInput.qml's moreButton).
+            icon.source: "image://theme/icon-m-add"
             icon.opacity: page.sending ? 0 : 1
-            onClicked: pageStack.push(pickerDialog)
+            icon.rotation: attachMenu.open ? 45 : 0
+            onClicked: attachMenu.open = !attachMenu.open
 
             BusyIndicator {
                 anchors.centerIn: parent

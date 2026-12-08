@@ -14,12 +14,17 @@ import {isSingleUnicodeEmoji} from '~/common/utils/emoji';
 import {ErrorCode, type Message as MessageDto, type MessageDetails} from '../../../rpc-schema/v1';
 import {
     actionContext,
+    conversationBundle,
+    type ConversationStore,
     getConversation,
     getMessage,
+    type MessageStore,
     parseParams,
     type SessionContext,
 } from '../context';
+import {pageEntries, serialized, storesOf, UnknownMessageError} from '../message-window';
 import {commonView, editableMessage, fileInfo, isFileBased, messageDto} from '../dto/message';
+import {locationText} from '../location';
 import {
     canDeleteForEveryone,
     canDeleteForMe,
@@ -46,6 +51,7 @@ const SEND_TEXT_PARAMS = v.object({
     text: v.string(),
     quotedMessageId: v.string().optional(),
 });
+const SEND_LOCATION_PARAMS = v.object({conversationId: v.string(), lat: v.number(), lon: v.number()});
 const SEND_FILES_PARAMS = v.object({
     conversationId: v.string(),
     files: v.array(
@@ -80,17 +86,20 @@ const REACT_PARAMS = v.object({
 async function pageMessages(ctx: SessionContext, params: {conversationId: string; before?: string; limit?: number}): Promise<MessageDto[]> {
     const conversation = await getConversation(ctx, params.conversationId);
     const limit = Math.max(1, Math.min(params.limit ?? 50, 500));
-    const all = [...(await conversation.get().controller.getAllMessages()).get()]
-        .map((store) => ({store, ordinal: store.get().view.ordinal, id: String(store.get().view.id)}))
-        .sort((a, b) => a.ordinal - b.ordinal);
-    let end = all.length;
-    if (params.before !== undefined) {
-        end = all.findIndex(({id}) => id === params.before);
-        if (end === -1) {
-            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${params.before}`);
+    let page: {store: MessageStore; id: string}[];
+    try {
+        page = await windowPage(ctx, params.conversationId, conversation, params.before, limit);
+    } catch (error) {
+        if (error instanceof RpcError) {
+            throw error;
         }
+        if (error instanceof UnknownMessageError) {
+            throw new RpcError(ErrorCode.NOT_FOUND, error.message);
+        }
+        // The window is new (#57) and only testable on a linked phone; if it fails, load every message as before.
+        ctx.log.warn('messages.page: the message window failed, loading every message:', error);
+        page = await allMessagesPage(conversation, params.before, limit);
     }
-    const page = all.slice(Math.max(0, end - limit), end);
     const context = await actionContext(ctx, params.conversationId, conversation);
     // One message the bridge can't convert must not hide the rest of the history: skip it and log why.
     const results = await Promise.allSettled(
@@ -109,6 +118,60 @@ async function pageMessages(ctx: SessionContext, params: {conversationId: string
         }
     });
     return messages;
+}
+
+/** The page from Desktop's message window around `before` (#57): only the messages near it are loaded. */
+async function windowPage(
+    ctx: SessionContext,
+    conversationId: string,
+    conversation: ConversationStore,
+    before: string | undefined,
+    limit: number,
+): Promise<{store: MessageStore; id: string}[]> {
+    // A message the conversation doesn't have never shows up in a window: fail at once rather than wait for it.
+    if (
+        before !== undefined &&
+        (!/^\d+$/u.test(before) || !(await conversation.get().controller.hasMessage(BigInt(before) as MessageId)))
+    ) {
+        throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${before}`);
+    }
+    const bundle = await conversationBundle(ctx, conversation);
+    const entries = await serialized(ctx, conversationId, async () => await pageEntries(bundle, before, limit));
+    const stores = await storesOf(conversation, entries);
+    return stores.map((store) => ({store, id: String(store.get().view.id)}));
+}
+
+/** The page from every message of the conversation: slow in long chats, but needs nothing from the view model. */
+async function allMessagesPage(
+    conversation: ConversationStore,
+    before: string | undefined,
+    limit: number,
+): Promise<{store: MessageStore; id: string}[]> {
+    const all = [...(await conversation.get().controller.getAllMessages()).get()]
+        .map((store) => ({store, ordinal: store.get().view.ordinal, id: String(store.get().view.id)}))
+        .sort((a, b) => a.ordinal - b.ordinal);
+    let end = all.length;
+    if (before !== undefined) {
+        end = all.findIndex(({id}) => id === before);
+        if (end === -1) {
+            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${before}`);
+        }
+    }
+    return all.slice(Math.max(0, end - limit), end);
+}
+
+/** A position as text, the way Desktop sends one until upstream has location messages (DESK-248, #36). */
+async function sendLocation(ctx: SessionContext, params: {
+    conversationId: string;
+    lat: number;
+    lon: number;
+}): Promise<{messageId: string}> {
+    const {lat, lon} = params;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        throw new RpcError(ErrorCode.INVALID_PARAMS, 'Coordinates out of range');
+    }
+    const {messageId} = await sendText(ctx, {conversationId: params.conversationId, text: locationText(lat, lon)});
+    return {messageId};
 }
 
 async function sendText(ctx: SessionContext, params: {
@@ -223,6 +286,23 @@ async function sendFiles(ctx: SessionContext, params: SendFilesParams): Promise<
 }
 
 /**
+ * Tell the app about a message the user just changed. In an open conversation the watcher follows Desktop's message
+ * window only (#57), so an older message the app paged to would otherwise keep its old state on screen.
+ */
+async function announce(ctx: SessionContext, conversationId: string, conversation: ConversationStore, messageId: string): Promise<void> {
+    try {
+        const store = await conversation.get().controller.getMessage(BigInt(messageId) as MessageId);
+        if (store === undefined) {
+            ctx.notify('messages.removed', {conversationId, messageId});
+            return;
+        }
+        ctx.notify('messages.events', {message: await messageDto(ctx, store as MessageStore, conversationId, conversation)});
+    } catch (error) {
+        ctx.log.error(`Announcing message ${messageId} failed:`, error);
+    }
+}
+
+/**
  * Like Desktop's reaction handling (MessageList.svelte, validateAndApplyLegacyOrEmojiReaction, and
  * ConversationRegularMessageViewModelController): emoji reactions, or 👍/👎 as agree/disagree.
  */
@@ -263,6 +343,7 @@ async function react(ctx: SessionContext, params: {
         default:
             break;
     }
+    await announce(ctx, params.conversationId, conversation, params.messageId);
     return {};
 }
 
@@ -284,6 +365,7 @@ async function edit(ctx: SessionContext, params: {conversationId: string; messag
         throw new RpcError(ErrorCode.NOT_ALLOWED, 'This message can not be edited');
     }
     await message.controller.editMessage.fromLocal({newText: params.text, lastEditedAt: new Date()});
+    await announce(ctx, params.conversationId, conversation, params.messageId);
     return {};
 }
 
@@ -308,11 +390,9 @@ async function deleteMessage(ctx: SessionContext, params: {conversationId: strin
             throw new RpcError(ErrorCode.NOT_ALLOWED, 'The file is still being transferred');
         }
         await controller.removeMessage.direct(id);
-        // Also for a conversation that isn't open (no watcher sees it then).
-        if (!ctx.open.has(params.conversationId)) {
-            ctx.notify('messages.removed', {conversationId: params.conversationId, messageId: params.messageId});
-        }
     }
+    // Also for a conversation that isn't open (no watcher sees it then), or a message outside the window.
+    await announce(ctx, params.conversationId, conversation, params.messageId);
     return {};
 }
 
@@ -369,10 +449,24 @@ async function details(ctx: SessionContext, params: {conversationId: string; mes
         ...(isFileBased(message) ? {file: fileInfo(message.view)} : {}),
     };
 }
-export function messageHandlers(ctx: SessionContext): Pick<RpcHandlers, 'messages.page' | 'messages.sendText' | 'messages.react' | 'messages.sendFiles' | 'messages.forward' | 'messages.edit' | 'messages.details' | 'messages.delete'> {
+export function messageHandlers(
+    ctx: SessionContext,
+): Pick<
+    RpcHandlers,
+    | 'messages.page'
+    | 'messages.sendText'
+    | 'messages.sendLocation'
+    | 'messages.react'
+    | 'messages.sendFiles'
+    | 'messages.forward'
+    | 'messages.edit'
+    | 'messages.details'
+    | 'messages.delete'
+> {
     return {
         'messages.page': async (params) => await pageMessages(ctx, parseParams(PAGE_PARAMS, params)),
         'messages.sendText': async (params) => await sendText(ctx, parseParams(SEND_TEXT_PARAMS, params)),
+        'messages.sendLocation': async (params) => await sendLocation(ctx, parseParams(SEND_LOCATION_PARAMS, params)),
         'messages.react': async (params) => await react(ctx, parseParams(REACT_PARAMS, params)),
         'messages.sendFiles': async (params) => await sendFiles(ctx, parseParams(SEND_FILES_PARAMS, params)),
         'messages.forward': async (params) => await forward(ctx, parseParams(FORWARD_PARAMS, params)),

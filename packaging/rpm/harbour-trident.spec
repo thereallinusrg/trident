@@ -27,6 +27,8 @@ Requires:   nemo-qml-plugin-notifications-qt5
 Requires:   nemo-qml-plugin-configuration-qt5
 Requires:   sailfish-components-pickers-qt5
 Requires:   qt5-qtdeclarative-import-multimedia
+Requires:   qt5-qtdeclarative-import-positioning
+Requires:   qr-filter-qml-plugin
 
 %description
 Trident runs a messenger account as a linked secondary device. The app starts a

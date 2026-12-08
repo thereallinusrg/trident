@@ -41,9 +41,8 @@ export type LastMessageStore = Awaited<
     ReturnType<ReturnType<ConversationStore['get']>['controller']['lastMessageStore']>
 >;
 export type MessageStore = NonNullable<ReturnType<LastMessageStore['get']>>;
-export type ConversationViewModelStore = NonNullable<
-    Awaited<ReturnType<BackendController['viewModel']['conversation']>>
->['viewModelStore'];
+export type ConversationBundle = NonNullable<Awaited<ReturnType<BackendController['viewModel']['conversation']>>>;
+export type ConversationViewModelStore = ConversationBundle['viewModelStore'];
 /** What `can` is computed from: upstream's conversation view model (Desktop's UI reads the same). */
 export interface ConversationContext {
     readonly receiver: ReceiverState;
@@ -227,15 +226,20 @@ export async function groupViewModel(ctx: SessionContext, lookup: DbGroupReceive
     return bundle === undefined || data === undefined ? undefined : {bundle, receiver: data.receiver};
 }
 
-/** Desktop's conversation view model; the worker caches it per conversation. */
-export async function conversationViewModel(ctx: SessionContext, conversation: ConversationStore): Promise<ConversationViewModelStore> {
+/** Desktop's conversation view model and its controller; the worker caches them per conversation. */
+export async function conversationBundle(ctx: SessionContext, conversation: ConversationStore): Promise<ConversationBundle> {
     // eslint-disable-next-line @typescript-eslint/await-thenable
     const lookup = await conversation.get().controller.receiverLookup;
     const bundle = await ctx.backend().viewModel.conversation(lookup);
     if (bundle === undefined) {
         throw new RpcError(ErrorCode.NOT_FOUND, 'The conversation is gone');
     }
-    return bundle.viewModelStore;
+    return bundle;
+}
+
+/** Desktop's conversation view model. */
+export async function conversationViewModel(ctx: SessionContext, conversation: ConversationStore): Promise<ConversationViewModelStore> {
+    return (await conversationBundle(ctx, conversation)).viewModelStore;
 }
 
 export function openActionContext(ctx: SessionContext, conversationId: string): ConversationContext | undefined {

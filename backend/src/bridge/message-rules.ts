@@ -274,9 +274,11 @@ export function sendFileProblem(size: number, captionBytes: number): Problem | u
 }
 
 /**
- * Upstream transcodes videos and audio with WebCodecs (mediabunny), which plain Node lacks; until that is checked
- * (PLAN §4 task 26, #38) they go as files, which is upstream's own fallback when transcoding fails.
+ * Upstream converts videos and audio with mediabunny before sending. Without WebCodecs (plain Node) it can still
+ * repackage H.264/AAC videos, what the Jolla camera records, so videos go upstream's way (#38); for any other format
+ * mediabunny drops the track and upstream sends a file. Audio needs an AAC or Opus encoder, which Node lacks, so it
+ * goes as a file at once.
  */
 export function mustSendAsFile(mediaType: string): boolean {
-    return mediaType.startsWith('video/') || mediaType.startsWith('audio/');
+    return mediaType.startsWith('audio/');
 }

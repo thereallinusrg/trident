@@ -125,6 +125,22 @@
         <source>Last name (optional)</source>
         <translation>Nachname (freiwillig)</translation>
     </message>
+    <message>
+        <source>The scanned code doesn&apos;t match this ID&apos;s key. Nothing was added.</source>
+        <translation>De gscannt Code passt nöd zum Schlüssel vo dere ID. Es isch nüt hinzuegfüegt worde.</translation>
+    </message>
+    <message>
+        <source>Could not add the contact</source>
+        <translation>De Kontakt hät nöd chöne hinzuegfüegt werde</translation>
+    </message>
+    <message>
+        <source>Scan QR code</source>
+        <translation>QR-Code scanne</translation>
+    </message>
+    <message>
+        <source>Verified with the QR code</source>
+        <translation>Mit em QR-Code verifiziert</translation>
+    </message>
 </context>
 <context>
     <name>BackendProcess</name>
@@ -814,6 +830,42 @@
     </message>
 </context>
 <context>
+    <name>LocationDialog</name>
+    <message>
+        <source>Could not send the location</source>
+        <translation>De Standort hät nöd chöne gschickt werde</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Schicke</translation>
+    </message>
+    <message>
+        <source>Current position</source>
+        <translation>Aktuelle Standort</translation>
+    </message>
+    <message>
+        <source>Positioning is not available. Check that location is on in Settings.</source>
+        <translation>Standortbestimmig isch nöd verfüegbar. Lueg, ob de Standort i de Iistellige iigschaltet isch.</translation>
+    </message>
+    <message>
+        <source>Waiting for the position…</source>
+        <translation>Warte uf de Standort…</translation>
+    </message>
+    <message>
+        <source>Accurate to %1 m</source>
+        <extracomment>How exact the position is, in meters</extracomment>
+        <translation>Gnau uf %1 m</translation>
+    </message>
+    <message>
+        <source>Accuracy unknown</source>
+        <translation>Gnauigkeit unbekannt</translation>
+    </message>
+    <message>
+        <source>Sent as a text with a map link. Threema shows it as a link; the position updates until you send.</source>
+        <translation>Wird als Text mit Chartelink gschickt. Threema zeigt en als Link; de Standort wird bis zum Schicke aktualisiert.</translation>
+    </message>
+</context>
+<context>
     <name>MessageDetailsPage</name>
     <message>
         <source>Text</source>
@@ -1034,6 +1086,25 @@
     </message>
 </context>
 <context>
+    <name>QrScanPage</name>
+    <message>
+        <source>Scan contact code</source>
+        <translation>Kontakt-Code scanne</translation>
+    </message>
+    <message>
+        <source>The camera is not available.</source>
+        <translation>D Kamera isch nöd verfüegbar.</translation>
+    </message>
+    <message>
+        <source>This is not a Threema contact code.</source>
+        <translation>Das isch kein Threema-Kontakt-Code.</translation>
+    </message>
+    <message>
+        <source>On the other phone, open the QR code of the Threema ID and hold it in front of the camera.</source>
+        <translation>Mach uf em andere Handy de QR-Code vo de Threema-ID uf und heb en vor d Kamera.</translation>
+    </message>
+</context>
+<context>
     <name>ReactionPage</name>
     <message>
         <source>React</source>
@@ -1152,6 +1223,10 @@
     <message>
         <source>Sent as a file</source>
         <translation>Als Datei gschickt</translation>
+    </message>
+    <message>
+        <source>Not played in the chat</source>
+        <translation>Wird nöd im Chat abgspielt</translation>
     </message>
 </context>
 <context>
