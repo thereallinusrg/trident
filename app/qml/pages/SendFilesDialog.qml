@@ -45,8 +45,8 @@ Dialog {
             id: row
             contentHeight: column.height + Theme.paddingMedium
             readonly property bool isImage: model.mediaType.indexOf("image/") === 0
-            readonly property bool alwaysFile: model.mediaType.indexOf("video/") === 0
-                                               || model.mediaType.indexOf("audio/") === 0
+            readonly property bool isVideo: model.mediaType.indexOf("video/") === 0
+            readonly property bool alwaysFile: model.mediaType.indexOf("audio/") === 0
 
             menu: ContextMenu {
                 MenuItem {
@@ -97,9 +97,10 @@ Dialog {
                     EnterKey.onClicked: focus = false
                 }
                 TextSwitch {
-                    visible: row.isImage
+                    visible: row.isImage || row.isVideo
                     text: qsTr("Send as file")
-                    description: qsTr("Original quality, not shown as a picture")
+                    description: row.isVideo ? qsTr("Not played in the chat")
+                                             : qsTr("Original quality, not shown as a picture")
                     checked: model.sendAsFile
                     onCheckedChanged: model.sendAsFile = checked
                 }
