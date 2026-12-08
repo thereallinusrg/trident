@@ -6,6 +6,11 @@
   // CLAUDE.md / upstream's pnpm policy: nothing younger than 7 days.
   minimumReleaseAge: '7 days',
   internalChecksFilter: 'strict',
+  // Every Renovate PR and rebase runs CI, and Actions minutes are limited (private repo): once a month, two PRs at a
+  // time, rebased only on conflicts.
+  schedule: ['before 6am on the first day of the month'],
+  prConcurrentLimit: 2,
+  rebaseWhen: 'conflicted',
   // upstream/ is the vendored subtree, only moved by scripts/bump-upstream.sh; build/ is generated.
   ignorePaths: ['upstream/**', 'build/**', '**/node_modules/**'],
   // backend/package.json takes its versions from upstream (catalog:, or synced by bump-upstream.sh), and its
@@ -16,7 +21,7 @@
   // Not merged by itself: flake.lock decides the toolchain that builds the release (#64).
   lockFileMaintenance: {
     enabled: true,
-    schedule: ['before 6am on monday'],
+    schedule: ['before 6am on the first day of the month'],
     automerge: false,
   },
   packageRules: [

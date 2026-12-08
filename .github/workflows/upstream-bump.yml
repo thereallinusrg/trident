@@ -1,10 +1,10 @@
-# Daily: look for a newer upstream v2.0-beta* tag, run scripts/bump-upstream.sh on a branch, check the backend
+# Weekly (Actions minutes are limited): look for a newer upstream v2.0-beta* tag, run scripts/bump-upstream.sh on a branch, check the backend
 # against it, and open a PR with the result (docs/PLAN.md §3). A failing check means the bridge needs updating;
 # the PR is opened either way. By hand: optionally name the tag; the current one ends with "already up to date".
 name: upstream-bump
 on:
   schedule:
-    - cron: '17 5 * * *'
+    - cron: '17 5 * * 1'
   workflow_dispatch:
     inputs:
       tag:
