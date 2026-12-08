@@ -103,11 +103,11 @@ async function sendText(ctx: SessionContext, params: {
     quotedMessageId?: string;
 }): Promise<{messageId: string; messageIds: string[]}> {
     if (params.text.trim() === '') {
-        throw new RpcError(ErrorCode.INVALID_PARAMS, 'Empty text');
+        throw new RpcError(ErrorCode.INVALID_PARAMS, 'Empty text', 'empty');
     }
     const parts = splitText(params.text);
     if (parts === undefined) {
-        throw new RpcError(ErrorCode.INVALID_PARAMS, 'The text can not be split into messages');
+        throw new RpcError(ErrorCode.INVALID_PARAMS, 'The text can not be split into messages', 'too-long');
     }
     const conversation = await getConversation(ctx, params.conversationId);
     let quotedMessageId: MessageId | undefined;
@@ -166,7 +166,7 @@ async function sendFiles(ctx: SessionContext, params: SendFilesParams): Promise<
             const caption = file.caption ?? '';
             const problem = sendFileProblem(bytes.byteLength, Buffer.byteLength(caption));
             if (problem !== undefined) {
-                throw new RpcError(ErrorCode.INVALID_PARAMS, `${file.fileName}: ${problem}`);
+                throw new RpcError(ErrorCode.INVALID_PARAMS, `${file.fileName}: ${problem.message}`, problem.reason);
             }
             const thumbnailBytes = file.thumbnailPath !== undefined ? readFile(file.thumbnailPath) : undefined;
             return {
@@ -231,6 +231,7 @@ async function react(ctx: SessionContext, params: {
         throw new RpcError(
             ErrorCode.NOT_ALLOWED,
             action.type === 'refused' ? action.reason : 'This message can not be reacted to',
+            action.type === 'refused' ? action.errorReason : undefined,
         );
     }
     const controller = message.controller;
@@ -262,7 +263,7 @@ async function edit(ctx: SessionContext, params: {conversationId: string; messag
     }
     const problem = editTextProblem(message.type, params.text, Buffer.byteLength(params.text));
     if (problem !== undefined) {
-        throw new RpcError(ErrorCode.INVALID_PARAMS, problem);
+        throw new RpcError(ErrorCode.INVALID_PARAMS, problem.message, problem.reason);
     }
     // canEdit allows only the user's own messages, which are never deleted ones; this narrows the controller.
     if (message.ctx !== MessageDirection.OUTBOUND || message.type === 'deleted') {

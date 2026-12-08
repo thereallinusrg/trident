@@ -43,3 +43,7 @@ jobs:
           find app/qml -name '*.qml' -print0 | xargs -0 -n 1 /usr/lib/qt5/bin/qmllint
       - name: Build app/ in the Sailfish SDK image
         run: CONTAINER=docker scripts/build-app.sh
+      - name: 'Translations are up to date with the strings (#71)'
+        run: |
+          CONTAINER=docker scripts/update-translations.sh
+          git diff --exit-code app/translations

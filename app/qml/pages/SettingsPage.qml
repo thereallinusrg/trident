@@ -12,7 +12,7 @@ Page {
     function apply(params) {
         rpc.call("settings.update", params, function (error, result) {
             if (error) {
-                Notices.show(error.message, Notice.Short)
+                Notices.show(rpc.errorText(error), Notice.Short)
                 return
             }
             page.settings = result

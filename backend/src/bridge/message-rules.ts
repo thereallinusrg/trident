@@ -2,6 +2,7 @@
 // Message action rules that live only in upstream's UI, copied so the bridge can enforce them and the app can show
 // the right options. Each rule names its source with `mirrors`; re-check them on every upstream bump (PLAN §3).
 // No runtime imports: the unit tests load this file directly (test/message-rules.test.mjs).
+import type {ErrorReason} from '../../rpc-schema/v1';
 
 /** What the bridge knows about a conversation's receiver, from upstream's conversation view model. */
 export type ReceiverState =
@@ -77,7 +78,7 @@ export type ReactionAction =
     | {readonly type: 'add' | 'withdraw'; readonly emoji: string}
     /** Legacy: withdraw the opposite thumb locally, then send this one (upstream's acknowledge/decline). */
     | {readonly type: 'legacy'; readonly emoji: '👍' | '👎'; readonly opposite: '👍' | '👎'}
-    | {readonly type: 'refused'; readonly reason: string};
+    | {readonly type: 'refused'; readonly reason: string; readonly errorReason?: ErrorReason};
 
 /** mirrors ud/app/ui/components/partials/conversation/internal/message-list/MessageList.svelte
  * (validateAndApplyLegacyOrEmojiReaction). `emoji` is already checked to be a single emoji. */
@@ -92,6 +93,7 @@ export function reactionAction(mode: ReactMode, emoji: string, withdraw: boolean
                 return {
                     type: 'refused',
                     reason: 'The recipient does not support removing reactions. You can still replace 👍 with 👎 or vice versa.',
+                    errorReason: 'reaction-withdraw-unsupported',
                 };
             }
             if (THUMBS_UP.has(emoji)) {
@@ -100,7 +102,7 @@ export function reactionAction(mode: ReactMode, emoji: string, withdraw: boolean
             if (THUMBS_DOWN.has(emoji)) {
                 return {type: 'legacy', emoji: '👎', opposite: '👍'};
             }
-            return {type: 'refused', reason: 'The recipient only supports 👍 and 👎'};
+            return {type: 'refused', reason: 'The recipient only supports 👍 and 👎', errorReason: 'reaction-thumbs-only'};
         default:
             return {type: 'refused', reason: `Unknown reaction mode: ${String(mode)}`};
     }
@@ -236,13 +238,19 @@ export function splitText(text: string, maxBytes = MAX_TEXT_MESSAGE_BYTES): stri
     return parts;
 }
 
+/** Why a text or file can't be sent: for the app (`reason`) and the log (`message`). */
+export interface Problem {
+    readonly reason: ErrorReason;
+    readonly message: string;
+}
+
 /** mirrors ConversationView.svelte (handleClickApplyEdit): texts can't become empty, captions can. Returns why not. */
-export function editTextProblem(type: string, text: string, byteLength: number): string | undefined {
+export function editTextProblem(type: string, text: string, byteLength: number): Problem | undefined {
     if (type === 'text' && text.trim() === '') {
-        return 'A text message can not be empty';
+        return {reason: 'empty', message: 'A text message can not be empty'};
     }
     if (byteLength > MAX_TEXT_MESSAGE_BYTES) {
-        return `The text is too long (at most ${MAX_TEXT_MESSAGE_BYTES} bytes)`;
+        return {reason: 'too-long', message: `The text is too long (at most ${MAX_TEXT_MESSAGE_BYTES} bytes)`};
     }
     return undefined;
 }
@@ -252,15 +260,15 @@ export const MAX_FILE_MESSAGE_BYTES = 100 * 1024 * 1024;
 export const MAX_FILE_MESSAGE_CAPTION_BYTES = 6000;
 
 /** mirrors ud/app/ui/modal/media-message/index.ts (isFileTooLarge, isCaptionTooLong). Returns why not. */
-export function sendFileProblem(size: number, captionBytes: number): string | undefined {
+export function sendFileProblem(size: number, captionBytes: number): Problem | undefined {
     if (size === 0) {
-        return 'The file is empty';
+        return {reason: 'empty', message: 'The file is empty'};
     }
     if (size > MAX_FILE_MESSAGE_BYTES) {
-        return 'The file is too large (at most 100 MiB)';
+        return {reason: 'too-long', message: 'The file is too large (at most 100 MiB)'};
     }
     if (captionBytes > MAX_FILE_MESSAGE_CAPTION_BYTES) {
-        return `The caption is too long (at most ${MAX_FILE_MESSAGE_CAPTION_BYTES} bytes)`;
+        return {reason: 'too-long', message: `The caption is too long (at most ${MAX_FILE_MESSAGE_CAPTION_BYTES} bytes)`};
     }
     return undefined;
 }

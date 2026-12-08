@@ -33,6 +33,11 @@ public:
     Q_INVOKABLE void call(const QString &method, const QVariantMap &params = QVariantMap(),
                           const QJSValue &callback = QJSValue());
 
+    // The user's text for a call's `error`: translated, from its code and `data.reason` (v1.md, Errors).
+    // `error.message` is English for the log only (#71).
+    Q_INVOKABLE QString errorText(const QVariant &error) const;
+    static QString describeError(const QVariant &error);
+
     // For C++ callers. Unlike QML callbacks, these can't refer to a destroyed page or delegate.
     using NativeCallback = std::function<void(const QVariant &error, const QVariant &result)>;
     void call(const QString &method, const QVariantMap &params, const NativeCallback &callback);

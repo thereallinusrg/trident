@@ -60,6 +60,55 @@ RpcClient::~RpcClient()
     m_reconnectTimer.stop();
 }
 
+QString RpcClient::errorText(const QVariant &error) const
+{
+    return describeError(error);
+}
+
+QString RpcClient::describeError(const QVariant &error)
+{
+    const QVariantMap map = error.toMap();
+    const QString reason = map.value(QStringLiteral("data")).toMap().value(QStringLiteral("reason")).toString();
+    if (reason == QLatin1String("empty")) {
+        return tr("The message or file is empty");
+    }
+    if (reason == QLatin1String("too-long")) {
+        return tr("The text or file is too large");
+    }
+    if (reason == QLatin1String("not-downloaded")) {
+        return tr("Download the file first");
+    }
+    if (reason == QLatin1String("reaction-withdraw-unsupported")) {
+        return tr("The recipient's app can't remove reactions. You can still switch between 👍 and 👎.");
+    }
+    if (reason == QLatin1String("reaction-thumbs-only")) {
+        return tr("The recipient's app only supports 👍 and 👎");
+    }
+    // Unknown reasons: as the code alone.
+    const int code = map.value(QStringLiteral("code")).toInt();
+    switch (code) {
+    case -1:
+        return tr("Not connected to the backend");
+    case -32000:
+        return tr("Not possible right now");
+    case -32001:
+        return tr("Wrong password");
+    case -32002:
+        return tr("Not found. It may have been deleted.");
+    case -32003:
+        return tr("That didn't work. Check the connection and try again.");
+    case -32004:
+        return tr("The file could not be loaded. Check the connection and try again.");
+    case -32005:
+        return tr("Not possible for this message or chat");
+    case -32602:
+        return tr("Invalid input");
+    default:
+        //: %1: an error number, for bug reports
+        return tr("Unexpected error (%1)").arg(code);
+    }
+}
+
 bool RpcClient::isConnected() const
 {
     return m_socket.state() == QLocalSocket::ConnectedState;

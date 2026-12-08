@@ -122,6 +122,14 @@ test('methods that need a ready backend are refused while unlinked', async () =>
     }
 });
 
+test('errors carry a reason where the code alone is too vague (#71)', async () => {
+    const {error} = await call('messages.sendText', {conversationId: '1', text: '  '});
+    assert.equal(error?.code, -32602);
+    assert.deepEqual(error?.data, {reason: 'empty'});
+    // Without a reason, no `data`.
+    assert.equal((await call('conversations.list')).error?.data, undefined);
+});
+
 test('dialogs: none open while unlinked; answering an unknown one is refused (#53)', async () => {
     assert.deepEqual((await call('dialogs.list')).result, []);
     assert.equal((await call('dialogs.respond', {id: '1', action: 'confirmed'})).error?.code, -32002);

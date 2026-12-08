@@ -49,6 +49,21 @@ DISTFILES += \
     qml/pages/SystemDialogPage.qml \
     qml/pages/AboutPage.qml
 
+# Translations (#71). Not sailfishapp_i18n: that runs lupdate into the source tree at `make install`, and the build
+# mounts app/ read-only. scripts/update-translations.sh runs lupdate; the build only compiles the .ts files.
+TRANSLATIONS += translations/harbour-trident-de.ts
+lrelease.input = TRANSLATIONS
+lrelease.output = translations/${QMAKE_FILE_BASE}.qm
+lrelease.commands = $$[QT_INSTALL_BINS]/lrelease -nounfinished ${QMAKE_FILE_IN} -qm ${QMAKE_FILE_OUT}
+lrelease.CONFIG += no_link target_predeps
+QMAKE_EXTRA_COMPILERS += lrelease
+# libsailfishapp loads <TARGET>-<locale>.qm from here.
+for(ts, TRANSLATIONS): qm.files += $$OUT_PWD/translations/$$basename(ts)
+qm.files = $$replace(qm.files, \.ts$, .qm)
+qm.path = /usr/share/$$TARGET/translations
+qm.CONFIG += no_check_exist
+INSTALLS += qm
+
 # Lipstick notification categories: sound, LED and banner for messages; the quiet one for muted-sound chats.
 notificationcategories.files = notificationcategories/harbour-trident-message.conf \
     notificationcategories/harbour-trident-message-quiet.conf

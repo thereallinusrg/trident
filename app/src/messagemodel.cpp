@@ -372,11 +372,14 @@ void MessageModel::call(const QString &method, QVariantMap params, const std::fu
         return;
     }
     params.insert(QStringLiteral("conversationId"), m_conversationId);
-    m_client->call(method, params, [self, done](const QVariant &error, const QVariant &) {
+    m_client->call(method, params, [self, done, method](const QVariant &error, const QVariant &) {
         if (self.isNull()) {
             return;
         }
-        const QString message = error.isNull() ? QString() : errorMessage(error);
+        if (!error.isNull()) {
+            qWarning() << method << "failed:" << errorMessage(error);
+        }
+        const QString message = error.isNull() ? QString() : RpcClient::describeError(error);
         if (done) {
             done(message);
         } else if (!error.isNull()) {

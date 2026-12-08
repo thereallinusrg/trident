@@ -24,7 +24,7 @@ Page {
         rpc.call("messages.react", {conversationId: conversationId, messageId: messageId, emoji: emoji,
                                     withdraw: withdraw}, function (error) {
             if (error) {
-                Notices.show(error.message, Notice.Short)
+                Notices.show(rpc.errorText(error), Notice.Short)
             }
         })
         pageStack.pop()

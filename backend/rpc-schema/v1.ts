@@ -393,6 +393,17 @@ export interface Notifications {
     readonly 'dialogs.closed': {readonly id: string};
 }
 
+/**
+ * Why a call failed, where the code alone is too vague for the user (`error.data.reason`). The app shows its own
+ * translated text for these; `error.message` is for the log only.
+ */
+export type ErrorReason =
+    | 'empty'
+    | 'too-long'
+    | 'not-downloaded'
+    | 'reaction-withdraw-unsupported'
+    | 'reaction-thumbs-only';
+
 export const ErrorCode = {
     PARSE_ERROR: -32700,
     INVALID_REQUEST: -32600,

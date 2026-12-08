@@ -46,7 +46,7 @@ Page {
                     case "error":
                         return qsTr("Linking failed: %1").arg(linking.message || linking.type || "")
                     default:
-                        return step
+                        return qsTr("Linking…")
                     }
                 }
             }

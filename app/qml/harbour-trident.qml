@@ -54,7 +54,7 @@ ApplicationWindow {
             if (saved && error.code === -32001) { // WRONG_PASSWORD
                 passwordStore.forget()
             }
-            unlockError = error.message
+            unlockError = rpc.errorText(error)
             unlockFailed()
         })
     }

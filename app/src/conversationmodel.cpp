@@ -179,7 +179,8 @@ void ConversationModel::setVisibility(const QString &conversationId, const QStri
     m_rpc->call(QStringLiteral("conversations.setVisibility"), params,
                 [self](const QVariant &error, const QVariant &) {
                     if (!self.isNull() && !error.isNull()) {
-                        emit self->failed(error.toMap().value(QStringLiteral("message")).toString());
+                        qWarning() << "conversations.setVisibility failed:" << error.toMap().value(QStringLiteral("message"));
+                        emit self->failed(RpcClient::describeError(error));
                     }
                 });
 }
