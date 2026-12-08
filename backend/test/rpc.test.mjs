@@ -98,6 +98,7 @@ test('methods that need a ready backend are refused while unlinked', async () =>
         ['unlock', {password: 'x'}],
         ['messages.sendText', {conversationId: '1', text: 'x'}],
         ['messages.sendText', {conversationId: '1', text: 'x', quotedMessageId: '2'}],
+        ['messages.sendLocation', {conversationId: '1', lat: 47.5, lon: 8.72}],
         ['messages.react', {conversationId: '1', messageId: '2', emoji: '👍'}],
         ['messages.forward', {conversationId: '1', messageId: '2', toConversationIds: ['3']}],
         ['conversations.forwardTargets', undefined],
@@ -133,6 +134,8 @@ test('errors carry a reason where the code alone is too vague (#71)', async () =
     const {error} = await call('messages.sendText', {conversationId: '1', text: '  '});
     assert.equal(error?.code, -32602);
     assert.deepEqual(error?.data, {reason: 'empty'});
+    // Checked before the backend's state: coordinates out of range.
+    assert.equal((await call('messages.sendLocation', {conversationId: '1', lat: 91, lon: 0})).error?.code, -32602);
     // Without a reason, no `data`.
     assert.equal((await call('conversations.list')).error?.data, undefined);
 });

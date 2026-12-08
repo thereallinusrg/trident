@@ -46,6 +46,7 @@ DISTFILES += \
     qml/pages/ForwardDialog.qml \
     qml/pages/MessageDetailsPage.qml \
     qml/pages/SendFilesDialog.qml \
+    qml/pages/LocationDialog.qml \
     qml/pages/SettingsPage.qml \
     qml/pages/SystemDialogPage.qml \
     qml/pages/AboutPage.qml

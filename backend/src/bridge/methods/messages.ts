@@ -24,6 +24,7 @@ import {
 } from '../context';
 import {pageEntries, serialized, storesOf, UnknownMessageError} from '../message-window';
 import {commonView, editableMessage, fileInfo, isFileBased, messageDto} from '../dto/message';
+import {locationText} from '../location';
 import {
     canDeleteForEveryone,
     canDeleteForMe,
@@ -50,6 +51,7 @@ const SEND_TEXT_PARAMS = v.object({
     text: v.string(),
     quotedMessageId: v.string().optional(),
 });
+const SEND_LOCATION_PARAMS = v.object({conversationId: v.string(), lat: v.number(), lon: v.number()});
 const SEND_FILES_PARAMS = v.object({
     conversationId: v.string(),
     files: v.array(
@@ -156,6 +158,20 @@ async function allMessagesPage(
         }
     }
     return all.slice(Math.max(0, end - limit), end);
+}
+
+/** A position as text, the way Desktop sends one until upstream has location messages (DESK-248, #36). */
+async function sendLocation(ctx: SessionContext, params: {
+    conversationId: string;
+    lat: number;
+    lon: number;
+}): Promise<{messageId: string}> {
+    const {lat, lon} = params;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        throw new RpcError(ErrorCode.INVALID_PARAMS, 'Coordinates out of range');
+    }
+    const {messageId} = await sendText(ctx, {conversationId: params.conversationId, text: locationText(lat, lon)});
+    return {messageId};
 }
 
 async function sendText(ctx: SessionContext, params: {
@@ -416,10 +432,24 @@ async function details(ctx: SessionContext, params: {conversationId: string; mes
         ...(isFileBased(message) ? {file: fileInfo(message.view)} : {}),
     };
 }
-export function messageHandlers(ctx: SessionContext): Pick<RpcHandlers, 'messages.page' | 'messages.sendText' | 'messages.react' | 'messages.sendFiles' | 'messages.forward' | 'messages.edit' | 'messages.details' | 'messages.delete'> {
+export function messageHandlers(
+    ctx: SessionContext,
+): Pick<
+    RpcHandlers,
+    | 'messages.page'
+    | 'messages.sendText'
+    | 'messages.sendLocation'
+    | 'messages.react'
+    | 'messages.sendFiles'
+    | 'messages.forward'
+    | 'messages.edit'
+    | 'messages.details'
+    | 'messages.delete'
+> {
     return {
         'messages.page': async (params) => await pageMessages(ctx, parseParams(PAGE_PARAMS, params)),
         'messages.sendText': async (params) => await sendText(ctx, parseParams(SEND_TEXT_PARAMS, params)),
+        'messages.sendLocation': async (params) => await sendLocation(ctx, parseParams(SEND_LOCATION_PARAMS, params)),
         'messages.react': async (params) => await react(ctx, parseParams(REACT_PARAMS, params)),
         'messages.sendFiles': async (params) => await sendFiles(ctx, parseParams(SEND_FILES_PARAMS, params)),
         'messages.forward': async (params) => await forward(ctx, parseParams(FORWARD_PARAMS, params)),

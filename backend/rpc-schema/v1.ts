@@ -302,6 +302,10 @@ export interface Methods {
         /** `messageIds`: every message, in order, when a long text was split; `messageId` is the first. */
         result: {readonly messageId: string; readonly messageIds: readonly string[]};
     };
+    readonly 'messages.sendLocation': {
+        params: {readonly conversationId: string; readonly lat: number; readonly lon: number};
+        result: {readonly messageId: string};
+    };
     readonly 'messages.sendFiles': {
         params: {readonly conversationId: string; readonly files: readonly SendFile[]};
         result: object;

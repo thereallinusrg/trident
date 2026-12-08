@@ -5,7 +5,6 @@ import type {MessageId} from '~/common/network/types';
 
 import {
     type FileInfo,
-    type Location,
     type Message as MessageDto,
     type MessageActions,
     type Quote,
@@ -18,6 +17,7 @@ import {
     openActionContext,
     type SessionContext,
 } from '../context';
+import {parseLocation} from '../location';
 import {
     canDeleteForEveryone,
     canDeleteForMe,
@@ -73,20 +73,6 @@ export function fileInfo(view: FileMessageView): FileInfo {
         hasThumbnail: view.thumbnailBlobId !== undefined || view.thumbnailFileData !== undefined,
         state: view.state,
     };
-}
-
-// Upstream's getTextForLocation (`ud/common/network/protocol/task/common/location.ts`), until DESK-248.
-export const LOCATION_TEXT =
-    /^📍 _Location:_ (.*)\nhttps:\/\/www\.openstreetmap\.org\/\?mlat=(-?[\d.]+)&mlon=(-?[\d.]+)&zoom=\d+$/u;
-
-export function parseLocation(text: string): Location | undefined {
-    const match = LOCATION_TEXT.exec(text);
-    if (match === null) {
-        return undefined;
-    }
-    const [, label = '', lat = '', lon = ''] = match;
-    // Without a name or address, upstream puts the coordinates in the label.
-    return {lat: Number(lat), lon: Number(lon), ...(label !== `${lat},${lon}` ? {label} : {})};
 }
 
 export function messageActions(context: ConversationContext, message: EditableMessage): MessageActions {

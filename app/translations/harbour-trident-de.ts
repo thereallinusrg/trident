@@ -814,6 +814,42 @@
     </message>
 </context>
 <context>
+    <name>LocationDialog</name>
+    <message>
+        <source>Could not send the location</source>
+        <translation>Standort konnte nicht gesendet werden</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Senden</translation>
+    </message>
+    <message>
+        <source>Current position</source>
+        <translation>Aktueller Standort</translation>
+    </message>
+    <message>
+        <source>Positioning is not available. Check that location is on in Settings.</source>
+        <translation>Standortbestimmung nicht verfügbar. Prüfe, ob der Standort in den Einstellungen eingeschaltet ist.</translation>
+    </message>
+    <message>
+        <source>Waiting for the position…</source>
+        <translation>Warte auf den Standort…</translation>
+    </message>
+    <message>
+        <source>Accurate to %1 m</source>
+        <extracomment>How exact the position is, in meters</extracomment>
+        <translation>Genau auf %1 m</translation>
+    </message>
+    <message>
+        <source>Accuracy unknown</source>
+        <translation>Genauigkeit unbekannt</translation>
+    </message>
+    <message>
+        <source>Sent as a text with a map link. Threema shows it as a link; the position updates until you send.</source>
+        <translation>Wird als Text mit Kartenlink gesendet. Threema zeigt ihn als Link; der Standort wird bis zum Senden aktualisiert.</translation>
+    </message>
+</context>
+<context>
     <name>MessageDetailsPage</name>
     <message>
         <source>Text</source>
@@ -1152,6 +1188,10 @@
     <message>
         <source>Sent as a file</source>
         <translation>Als Datei gesendet</translation>
+    </message>
+    <message>
+        <source>Not played in the chat</source>
+        <translation>Wird nicht im Chat abgespielt</translation>
     </message>
 </context>
 <context>
