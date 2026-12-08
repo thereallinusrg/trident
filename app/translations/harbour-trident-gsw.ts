@@ -941,6 +941,10 @@
         <source>This message could not be found</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Could not load the messages: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>MessageNotifications</name>
