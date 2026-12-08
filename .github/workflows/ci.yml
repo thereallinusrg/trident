@@ -1,12 +1,28 @@
 # Build, typecheck and test trident-backend against the vendored upstream (docs/PLAN.md §3).
 # The typecheck is the drift detector for upstream bumps. Tools come from flake.nix, which reads their
-# versions from the subtree. The app job builds app/ in the Sailfish SDK image (docker/Dockerfile.sfos).
+# versions from the subtree. The app has its own workflow (ci-app.yml).
+#
+# Actions minutes are limited (private repo, 2,000 a month): pull requests only, not again on the merge to main;
+# only when backend files change; a newer push cancels the running check. By hand: workflow_dispatch.
 name: ci
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths:
+      - 'backend/**'
+      - 'upstream/**'
+      - 'patches/**'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'scripts/assemble.sh'
+      - 'scripts/build-backend.sh'
+      - 'scripts/check-casts.py'
+      - '.github/workflows/ci.yml'
+      - '!**/*.md'
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:
@@ -24,26 +40,3 @@ jobs:
         run: nix develop -c scripts/build-backend.sh
       - name: Test
         run: nix develop -c sh -c 'cd build/apps/trident-backend && pnpm test'
-
-  app:
-    runs-on: ubuntu-24.04
-    steps:
-      # The 3 GB SDK image plus qmllint's packages don't fit the runner's free disk (as in release.yml).
-      - name: Free disk space
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift && df -h /
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: 'QML checks (#52, #70): explicit textFormat, no private Silica properties'
-        run: scripts/check-qml.py
-      - name: 'QML reads only fields the RPC schema has; same RPC version (#72)'
-        run: scripts/check-qml-rpc-fields.py
-      # Syntax only: Qt 5.15's qmllint doesn't know Silica's imports, and the phone runs Qt 5.6 (#73).
-      - name: QML syntax (qmllint)
-        run: |
-          sudo apt-get install -y --no-install-recommends qtdeclarative5-dev-tools
-          find app/qml -name '*.qml' -print0 | xargs -0 -n 1 /usr/lib/qt5/bin/qmllint
-      - name: Build app/ in the Sailfish SDK image
-        run: CONTAINER=docker scripts/build-app.sh
-      - name: 'Translations are up to date with the strings (#71)'
-        run: |
-          CONTAINER=docker scripts/update-translations.sh
-          git diff --exit-code app/translations
