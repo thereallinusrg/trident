@@ -205,6 +205,37 @@ export function canDeleteForMe(message: EditableMessage): boolean {
 // mirrors ud/config/vite.config.ts (MAX_TEXT_MESSAGE_BYTES)
 export const MAX_TEXT_MESSAGE_BYTES = 6000;
 
+/**
+ * mirrors ConversationView.svelte (handleClickSend) with getLongestValidMatchingGraphemeSequence: a text over
+ * MAX_TEXT_MESSAGE_BYTES goes out as several messages, each the longest run of whole grapheme clusters (an emoji with
+ * modifiers, a letter with its accents) that fits. Undefined if a single cluster is over the limit (Desktop then shows
+ * "Could not send message").
+ */
+export function splitText(text: string, maxBytes = MAX_TEXT_MESSAGE_BYTES): string[] | undefined {
+    const encoder = new TextEncoder();
+    if (encoder.encode(text).byteLength <= maxBytes) {
+        return [text];
+    }
+    const parts: string[] = [];
+    let part = '';
+    let partBytes = 0;
+    for (const {segment} of new Intl.Segmenter('en', {granularity: 'grapheme'}).segment(text)) {
+        const bytes = encoder.encode(segment).byteLength;
+        if (bytes > maxBytes) {
+            return undefined;
+        }
+        if (partBytes + bytes > maxBytes) {
+            parts.push(part);
+            part = '';
+            partBytes = 0;
+        }
+        part += segment;
+        partBytes += bytes;
+    }
+    parts.push(part);
+    return parts;
+}
+
 /** mirrors ConversationView.svelte (handleClickApplyEdit): texts can't become empty, captions can. Returns why not. */
 export function editTextProblem(type: string, text: string, byteLength: number): string | undefined {
     if (type === 'text' && text.trim() === '') {

@@ -109,6 +109,7 @@ import {
     type ReceiverState,
     mustSendAsFile,
     sendFileProblem,
+    splitText,
 } from './message-rules';
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createNotificationCreator, type NotificationTarget} from './notification-creator';
@@ -1547,9 +1548,13 @@ export class BridgeSession {
         conversationId: string;
         text: string;
         quotedMessageId?: string;
-    }): Promise<{messageId: string}> {
+    }): Promise<{messageId: string; messageIds: string[]}> {
         if (params.text.trim() === '') {
             throw new RpcError(ErrorCode.INVALID_PARAMS, 'Empty text');
+        }
+        const parts = splitText(params.text);
+        if (parts === undefined) {
+            throw new RpcError(ErrorCode.INVALID_PARAMS, 'The text can not be split into messages');
         }
         const conversation = await this._getConversation(params.conversationId);
         let quotedMessageId: MessageId | undefined;
@@ -1561,16 +1566,22 @@ export class BridgeSession {
             }
             quotedMessageId = quoted.view.id;
         }
-        const id: MessageId = randomMessageId({randomBytes: (buffer) => crypto.getRandomValues(buffer)});
-        await conversation.get().controller.addMessage.fromLocal({
-            direction: MessageDirection.OUTBOUND,
-            id,
-            createdAt: new Date(),
-            type: 'text',
-            text: params.text,
-            ...(quotedMessageId !== undefined ? {quotedMessageId} : {}),
-        });
-        return {messageId: String(id)};
+        // What upstream's ConversationViewModelController.sendMessage does for text, minus the lost message ID. Like
+        // Desktop, every part of a split text quotes the same message.
+        const messageIds: string[] = [];
+        for (const text of parts) {
+            const id: MessageId = randomMessageId({randomBytes: (buffer) => crypto.getRandomValues(buffer)});
+            await conversation.get().controller.addMessage.fromLocal({
+                direction: MessageDirection.OUTBOUND,
+                id,
+                createdAt: new Date(),
+                type: 'text',
+                text,
+                ...(quotedMessageId !== undefined ? {quotedMessageId} : {}),
+            });
+            messageIds.push(String(id));
+        }
+        return {messageId: messageIds[0] ?? '', messageIds};
     }
 
     /** Desktop's media settings (settings/internal/media-settings/helpers.ts): auto-download never, below 10 MB, or
