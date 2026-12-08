@@ -238,6 +238,10 @@
         <source>Details</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>No contacts found</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ConversationListPage</name>
@@ -586,6 +590,10 @@
     <message>
         <source>No chats to forward to</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No chats found</source>
+        <translation>Kei Chats gfunde</translation>
     </message>
 </context>
 <context>

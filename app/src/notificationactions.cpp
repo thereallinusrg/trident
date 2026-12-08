@@ -2,6 +2,7 @@
 #include "notificationactions.h"
 
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusError>
 #include <QDebug>
 
@@ -29,8 +30,20 @@ bool NotificationActions::isRegistered() const
     return m_registered;
 }
 
+QString NotificationActions::caller() const
+{
+    if (!calledFromDBus()) {
+        return QStringLiteral("(not D-Bus)");
+    }
+    const QString name = message().service();
+    QDBusConnectionInterface *bus = connection().interface();
+    const uint pid = bus ? bus->servicePid(name).value() : 0;
+    return QStringLiteral("%1 (pid %2)").arg(name).arg(pid);
+}
+
 void NotificationActions::openConversation(const QString &conversationId)
 {
+    qInfo() << "NotificationActions: openConversation from" << caller();
     emit openConversationRequested(conversationId);
 }
 
@@ -47,10 +60,11 @@ void NotificationActions::revoke(const QString &conversationId)
 bool NotificationActions::take(const QString &conversationId, const char *action)
 {
     if (!m_allowed.remove(conversationId)) {
-        qWarning() << "NotificationActions:" << action << "for" << conversationId
+        qWarning() << "NotificationActions:" << action << "for" << conversationId << "from" << caller()
                    << "ignored: no notification of it is shown";
         return false;
     }
+    qInfo() << "NotificationActions:" << action << "from" << caller();
     return true;
 }
 

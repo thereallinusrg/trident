@@ -5,11 +5,12 @@
 // and every action reaches a running app.
 #pragma once
 
+#include <QDBusContext>
 #include <QObject>
 #include <QSet>
 #include <QString>
 
-class NotificationActions : public QObject
+class NotificationActions : public QObject, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "ch.linusrg.trident")
@@ -43,6 +44,9 @@ signals:
     void replyRequested(const QString &conversationId, const QString &text);
 
 private:
+    // The caller's unique bus name and process, for the log: which name lipstick calls from is still to be checked on
+    // the device before calls can be restricted to it (#66).
+    QString caller() const;
     // True and forgets the conversation if it may be acted on; else logs who tried.
     bool take(const QString &conversationId, const char *action);
 

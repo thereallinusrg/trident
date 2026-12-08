@@ -238,6 +238,10 @@
         <source>Details</source>
         <translation>Details</translation>
     </message>
+    <message>
+        <source>No contacts found</source>
+        <translation>Keine Kontakte gefunden</translation>
+    </message>
 </context>
 <context>
     <name>ConversationListPage</name>
@@ -586,6 +590,10 @@
     <message>
         <source>No chats to forward to</source>
         <translation>Keine Chats zum Weiterleiten</translation>
+    </message>
+    <message>
+        <source>No chats found</source>
+        <translation>Keine Chats gefunden</translation>
     </message>
 </context>
 <context>
