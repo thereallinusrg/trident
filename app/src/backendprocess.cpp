@@ -30,6 +30,12 @@ BackendProcess::BackendProcess(const QString &shareDir, const QString &profileDi
     // Backend logs go wherever the app's go. Stdin stays a pipe from us (ManagedInputChannel): when the app ends,
     // however it ends, the backend sees it close and exits.
     m_process.setProcessChannelMode(QProcess::ForwardedChannels);
+    // Nothing from the environment may change how Node trusts servers or what it loads (#54).
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.remove(QStringLiteral("NODE_OPTIONS"));
+    environment.remove(QStringLiteral("NODE_EXTRA_CA_CERTS"));
+    environment.remove(QStringLiteral("NODE_TLS_REJECT_UNAUTHORIZED"));
+    m_process.setProcessEnvironment(environment);
     m_restartTimer.setSingleShot(true);
     connect(&m_restartTimer, &QTimer::timeout, this, &BackendProcess::start);
     // Qt 5.6 has no QOverload; `finished` is overloaded.

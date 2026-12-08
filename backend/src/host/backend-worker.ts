@@ -3,5 +3,5 @@
 // Side-effect imports run in this order.
 import './log-level';
 import './worker-scope';
-import './tls-pinning';
+import './tls-pinning-setup';
 import '~/worker/backend/electron/backend-worker';
