@@ -286,6 +286,23 @@ async function sendFiles(ctx: SessionContext, params: SendFilesParams): Promise<
 }
 
 /**
+ * Tell the app about a message the user just changed. In an open conversation the watcher follows Desktop's message
+ * window only (#57), so an older message the app paged to would otherwise keep its old state on screen.
+ */
+async function announce(ctx: SessionContext, conversationId: string, conversation: ConversationStore, messageId: string): Promise<void> {
+    try {
+        const store = await conversation.get().controller.getMessage(BigInt(messageId) as MessageId);
+        if (store === undefined) {
+            ctx.notify('messages.removed', {conversationId, messageId});
+            return;
+        }
+        ctx.notify('messages.events', {message: await messageDto(ctx, store as MessageStore, conversationId, conversation)});
+    } catch (error) {
+        ctx.log.error(`Announcing message ${messageId} failed:`, error);
+    }
+}
+
+/**
  * Like Desktop's reaction handling (MessageList.svelte, validateAndApplyLegacyOrEmojiReaction, and
  * ConversationRegularMessageViewModelController): emoji reactions, or 👍/👎 as agree/disagree.
  */
@@ -326,6 +343,7 @@ async function react(ctx: SessionContext, params: {
         default:
             break;
     }
+    await announce(ctx, params.conversationId, conversation, params.messageId);
     return {};
 }
 
@@ -347,6 +365,7 @@ async function edit(ctx: SessionContext, params: {conversationId: string; messag
         throw new RpcError(ErrorCode.NOT_ALLOWED, 'This message can not be edited');
     }
     await message.controller.editMessage.fromLocal({newText: params.text, lastEditedAt: new Date()});
+    await announce(ctx, params.conversationId, conversation, params.messageId);
     return {};
 }
 
@@ -371,11 +390,9 @@ async function deleteMessage(ctx: SessionContext, params: {conversationId: strin
             throw new RpcError(ErrorCode.NOT_ALLOWED, 'The file is still being transferred');
         }
         await controller.removeMessage.direct(id);
-        // Also for a conversation that isn't open (no watcher sees it then).
-        if (!ctx.open.has(params.conversationId)) {
-            ctx.notify('messages.removed', {conversationId: params.conversationId, messageId: params.messageId});
-        }
     }
+    // Also for a conversation that isn't open (no watcher sees it then), or a message outside the window.
+    await announce(ctx, params.conversationId, conversation, params.messageId);
     return {};
 }
 
