@@ -247,7 +247,7 @@ export type LinkingEvent =
     | {readonly state: 'waiting-for-handshake'; readonly joinUri: string; readonly qr: Qr}
     | {readonly state: 'nominated'; readonly emojis: readonly string[]}
     | {readonly state: 'syncing'; readonly phase: string}
-    | {readonly state: 'waiting-for-password'}
+    | {readonly state: 'waiting-for-password'; readonly minPasswordLength: number}
     | {readonly state: 'registered'}
     | {readonly state: 'error'; readonly type: string; readonly message: string};
 
