@@ -26,6 +26,9 @@ jobs:
   app:
     runs-on: ubuntu-24.04
     steps:
+      # The 3 GB SDK image plus qmllint's packages don't fit the runner's free disk (as in release.yml).
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift && df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 'QML checks (#52, #70): explicit textFormat, no private Silica properties'
         run: scripts/check-qml.py
