@@ -10,7 +10,20 @@ type StubbedServices = Pick<
     'electron' | 'media' | 'notification' | 'webRtc'
 >;
 
-function stubService(name: string, log: Logger): object {
+/** An argument's type, never its value: upstream passes decrypted media and log lines (#68). */
+function typeOf(value: unknown): string {
+    if (value === null) {
+        return 'null';
+    }
+    if (typeof value === 'object') {
+        return (value as object).constructor?.name ?? 'object';
+    }
+    return typeof value;
+}
+
+// Every method returns `undefined`. Upstream copes where it matters: `media.generateThumbnail` → no thumbnail is
+// stored (`regenerateThumbnail` in `common/model/message/common.ts`).
+export function stubService(name: string, log: Pick<Logger, 'warn'>): object {
     return new Proxy(
         {},
         {
@@ -18,7 +31,7 @@ function stubService(name: string, log: Logger): object {
                 typeof prop === 'symbol' || prop === 'then'
                     ? undefined
                     : (...args: unknown[]) => {
-                          log.warn(`stub: ${name}.${prop}()`, ...args);
+                          log.warn(`stub: ${name}.${prop}(${args.map(typeOf).join(', ')})`);
                           return undefined;
                       },
         },

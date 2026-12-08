@@ -3,6 +3,9 @@
 //
 //   node dist/index.cjs <profile-dir> [socket-path] [cache-dir]
 //   (defaults: <profile-dir>/trident.sock, <profile-dir>/cache; decrypted media goes to <cache-dir>/media)
+// First: drops debug output before anything logs.
+import './host/log-level';
+
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
