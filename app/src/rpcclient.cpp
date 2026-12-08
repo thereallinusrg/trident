@@ -52,6 +52,14 @@ RpcClient::RpcClient(const QString &socketPath, QJSEngine *engine, QObject *pare
             });
 }
 
+// The socket is destroyed after the members declared below it, and a connected QLocalSocket emits `disconnected` from
+// its destructor; onDisconnected() would then run on destroyed members (found by app/tests, #73).
+RpcClient::~RpcClient()
+{
+    disconnect(&m_socket, nullptr, this, nullptr);
+    m_reconnectTimer.stop();
+}
+
 bool RpcClient::isConnected() const
 {
     return m_socket.state() == QLocalSocket::ConnectedState;

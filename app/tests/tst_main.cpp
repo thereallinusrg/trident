@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Runs every test class of app/tests; the exit code counts the failures.
+#include <QCoreApplication>
+
+int runModelTests(int argc, char **argv);
+int runRpcClientTests(int argc, char **argv);
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    return runModelTests(argc, argv) + runRpcClientTests(argc, argv);
+}

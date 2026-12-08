@@ -410,5 +410,10 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TestModels)
+int runModelTests(int argc, char **argv)
+{
+    TestModels test;
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "tst_models.moc"

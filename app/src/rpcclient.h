@@ -24,6 +24,7 @@ public:
     static const int RpcVersion = 1;
 
     RpcClient(const QString &socketPath, QJSEngine *engine, QObject *parent = nullptr);
+    ~RpcClient() override;
 
     bool isConnected() const;
     QVariantMap state() const;

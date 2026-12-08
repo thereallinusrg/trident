@@ -22,9 +22,9 @@ mkdir -p "$ROOT/build/app"
     -v "$ROOT/app:/home/mersdk/app:ro" -v "$ROOT/build/app:/home/mersdk/build" -w /home/mersdk/build "$IMAGE" bash -euc '
     sb2 qmake ../app/harbour-trident.pro
     sb2 make -j "$(nproc)"
-    # The model tests (app/tests), run under sb2.
+    # The Qt Tests (app/tests), run under sb2.
     mkdir -p tests
-    (cd tests && sb2 qmake ../../app/tests/tst_models.pro && sb2 make -j "$(nproc)" && sb2 ./tst_models)
+    (cd tests && sb2 qmake ../../app/tests/tst_app.pro && sb2 make -j "$(nproc)" && sb2 ./tst_app)
     chown -R "$(stat -c %u:%g .)" .
 '
 file "$ROOT/build/app/harbour-trident"
