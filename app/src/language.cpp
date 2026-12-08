@@ -77,6 +77,44 @@ void Language::install(QCoreApplication *app, const QString &dir)
     }
 }
 
+QLocale Language::localeOf(const QString &code)
+{
+    if (code == QLatin1String("gsw")) {
+        return QLocale(QLocale::SwissGerman, QLocale::Switzerland);
+    }
+    if (code == QLatin1String("de")) {
+        return QLocale(QLocale::German);
+    }
+    return QLocale(QLocale::English);
+}
+
+QString Language::day(const QDate &date, const QDate &today, const QLocale &locale)
+{
+    const qint64 days = date.daysTo(today);
+    if (days <= 0) {
+        return tr("Today");
+    }
+    if (days == 1) {
+        return tr("Yesterday");
+    }
+    if (days < 7) {
+        return locale.standaloneDayName(date.dayOfWeek());
+    }
+    if (date.year() == today.year()) {
+        //: A day in this year, as a Qt date format (d: day, MMMM: month name)
+        return locale.toString(date, tr("d MMMM"));
+    }
+    //: A day in another year, as a Qt date format (d: day, MMMM: month name, yyyy: year)
+    return locale.toString(date, tr("d MMMM yyyy"));
+}
+
+QString Language::day(const QDateTime &when) const
+{
+    const QStringList chain = Language::chain(m_loaded, QLocale::system());
+    const QLocale locale = localeOf(chain.isEmpty() ? QStringLiteral("en") : chain.last());
+    return day(when.toLocalTime().date(), QDate::currentDate(), locale);
+}
+
 QString Language::language() const
 {
     const QString language = m_settings.value(QLatin1String(Key)).toString();

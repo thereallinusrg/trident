@@ -2,6 +2,7 @@
 // The app's language: the phone's, or the one chosen in Settings, applied at the next start (#71 follow-up).
 #pragma once
 
+#include <QDateTime>
 #include <QLocale>
 #include <QObject>
 #include <QSettings>
@@ -37,6 +38,14 @@ public:
 
     // Installs the translations for the saved choice from `dir` (harbour-trident-<code>.qm).
     void install(QCoreApplication *app, const QString &dir);
+
+    // A day as the section headers of the chat list and of a chat show it, in the app's language: "Today",
+    // "Yesterday", the weekday within the last week, else the date. Silica's Format.formatDate would use the phone's
+    // language, so Swiss German showed "Yesterday" on an English phone.
+    Q_INVOKABLE QString day(const QDateTime &when) const;
+    static QString day(const QDate &date, const QDate &today, const QLocale &locale);
+    // The locale of a translation code ("en", "de", "gsw").
+    static QLocale localeOf(const QString &code);
 
     QString language() const;
     void setLanguage(const QString &language);

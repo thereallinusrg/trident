@@ -723,6 +723,27 @@
     </message>
 </context>
 <context>
+    <name>Language</name>
+    <message>
+        <source>Today</source>
+        <translation>Hüt</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>Geschter</translation>
+    </message>
+    <message>
+        <source>d MMMM</source>
+        <extracomment>A day in this year, as a Qt date format (d: day, MMMM: month name)</extracomment>
+        <translation>d. MMMM</translation>
+    </message>
+    <message>
+        <source>d MMMM yyyy</source>
+        <extracomment>A day in another year, as a Qt date format (d: day, MMMM: month name, yyyy: year)</extracomment>
+        <translation>d. MMMM yyyy</translation>
+    </message>
+</context>
+<context>
     <name>LinkingPage</name>
     <message>
         <source>Link device</source>

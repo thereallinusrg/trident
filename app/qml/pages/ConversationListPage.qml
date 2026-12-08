@@ -111,7 +111,7 @@ Page {
             property: "section"
             delegate: SectionHeader {
                 text: section === "pinned" ? qsTr("Pinned")
-                                           : Format.formatDate(new Date(section), Formatter.TimepointSectionRelative)
+                                           : appLanguage.day(new Date(section))
             }
         }
 
