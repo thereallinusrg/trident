@@ -78,12 +78,14 @@ Item {
             action("reply", qsTr("Reply"), "reply", id, true)
         ]
         notification.publish()
+        notificationActions.allow(event.conversationId)
         var next = shown
         next[event.conversationId] = {notification: notification, messageId: event.messageId}
         shown = next
     }
 
     function close(conversationId) {
+        notificationActions.revoke(conversationId)
         var entry = shown[conversationId]
         if (!entry) {
             return
@@ -97,6 +99,7 @@ Item {
 
     function closeAll() {
         for (var id in shown) {
+            notificationActions.revoke(id)
             shown[id].notification.close()
         }
         shown = {}
@@ -148,13 +151,15 @@ Item {
         target: notificationActions
         onOpenConversationRequested: manager.openRequested(conversationId)
         onMarkReadRequested: rpc.call("conversations.markRead", {conversationId: conversationId})
+        // NotificationActions already dropped empty, overlong and unexpected replies.
         onReplyRequested: {
-            if (text.trim() === "") {
-                return
-            }
             rpc.call("messages.sendText", {conversationId: conversationId, text: text}, function (error) {
                 if (error) {
                     console.warn("Reply failed:", error.message)
+                    // The notification is still there: let its Reply work again.
+                    if (manager.shown[conversationId]) {
+                        notificationActions.allow(conversationId)
+                    }
                     replyFailed.body = qsTr("Your reply was not sent: %1").arg(error.message)
                     replyFailed.publish()
                     return

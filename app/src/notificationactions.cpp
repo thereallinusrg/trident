@@ -34,12 +34,44 @@ void NotificationActions::openConversation(const QString &conversationId)
     emit openConversationRequested(conversationId);
 }
 
+void NotificationActions::allow(const QString &conversationId)
+{
+    m_allowed.insert(conversationId);
+}
+
+void NotificationActions::revoke(const QString &conversationId)
+{
+    m_allowed.remove(conversationId);
+}
+
+bool NotificationActions::take(const QString &conversationId, const char *action)
+{
+    if (!m_allowed.remove(conversationId)) {
+        qWarning() << "NotificationActions:" << action << "for" << conversationId
+                   << "ignored: no notification of it is shown";
+        return false;
+    }
+    return true;
+}
+
 void NotificationActions::markRead(const QString &conversationId)
 {
-    emit markReadRequested(conversationId);
+    if (take(conversationId, "markRead")) {
+        emit markReadRequested(conversationId);
+    }
 }
 
 void NotificationActions::reply(const QString &conversationId, const QString &text)
 {
-    emit replyRequested(conversationId, text);
+    if (text.trimmed().isEmpty()) {
+        return;
+    }
+    if (text.toUtf8().size() > MaxReplyBytes) {
+        qWarning() << "NotificationActions: reply for" << conversationId << "ignored: over" << MaxReplyBytes
+                   << "bytes";
+        return;
+    }
+    if (take(conversationId, "reply")) {
+        emit replyRequested(conversationId, text);
+    }
 }
