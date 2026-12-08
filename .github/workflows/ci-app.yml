@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   app:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       # The 3 GB SDK image plus qmllint's packages don't fit the runner's free disk (as in release.yml).
       - name: Free disk space
