@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The messages of one open conversation (RPC `Message`, backend/rpc-schema/v1.md), oldest first, one per chat page
-// (#60). It owns conversations.open/close, loads messages.page and follows messages.events and messages.removed; a
-// restarted backend gets the conversation opened again.
+// The messages of one open conversation (RPC `Message`, backend/rpc-schema/v1.md), one per chat page (#60). Newest
+// first, for a ListView laid out BottomToTop (Whisperfish: MessagesView.qml), so new messages go in at row 0 and older
+// pages at the end without moving the view (#61). It owns conversations.open/close, loads messages.page page by page
+// (#57) and follows messages.events and messages.removed; a restarted backend gets the conversation opened again.
 // Actions that can fail are methods here, not JS callbacks in the page: an RPC answer that arrives after the page is
 // gone then finds no page to call into (PLAN §6), and errors still come back as signals.
 #pragma once
@@ -23,6 +24,10 @@ class MessageModel : public QAbstractListModel, public QQmlParserStatus
     Q_PROPERTY(QObject *client READ client WRITE setClient NOTIFY clientChanged)
     Q_PROPERTY(QString conversationId READ conversationId WRITE setConversationId NOTIFY conversationIdChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+    // A messages.page for older messages is running.
+    Q_PROPERTY(bool loadingOlder READ loadingOlder NOTIFY loadingOlderChanged)
+    // The oldest message of the conversation is loaded.
+    Q_PROPERTY(bool atStart READ atStart NOTIFY atStartChanged)
 
 public:
     explicit MessageModel(QObject *parent = nullptr);
@@ -32,6 +37,13 @@ public:
     void setClient(QObject *client);
     QString conversationId() const;
     void setConversationId(const QString &conversationId);
+    bool loadingOlder() const;
+    bool atStart() const;
+
+    // Messages per messages.page.
+    static const int PageSize = 50;
+    // loadUntil gives up after this many pages.
+    static const int MaxSearchPages = 40;
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -44,6 +56,11 @@ public:
     Q_INVOKABLE QVariantMap get(int row) const;
     // The row of a message, or -1.
     Q_INVOKABLE int indexOf(const QString &messageId) const;
+    // The page before the oldest loaded message, added at the end.
+    Q_INVOKABLE void loadOlder();
+    // Loads older pages until `messageId` is there (a quote further back); then `targetLoaded`. Gives up after
+    // MaxSearchPages pages or at the start, with `targetLoaded(-1)`.
+    Q_INVOKABLE void loadUntil(const QString &messageId);
 
     // messages.sendText; `sendFailed` on error.
     Q_INVOKABLE void sendText(const QString &text, const QString &quotedMessageId);
@@ -55,9 +72,11 @@ public:
     // messages.sendFiles with prepared files; `filesSent` either way ("" or the error).
     Q_INVOKABLE void sendFiles(const QVariantList &files);
 
-    // What the RPC wiring calls; public for the tests. `ownIdentity` decides "You" and own reactions.
+    // What the RPC wiring calls; public for the tests. `ownIdentity` decides "You" and own reactions. Lists are
+    // messages.page results: oldest first, at most PageSize; a shorter one means there is nothing older.
     void reset(const QVariantList &messages, const QString &ownIdentity);
-    // Adds or replaces a message; true if it was new.
+    void appendOlder(const QVariantList &messages, const QString &ownIdentity);
+    // Adds a new message at row 0 or replaces a loaded one; true if it was new.
     bool update(const QVariantMap &message, const QString &ownIdentity);
     void remove(const QString &messageId);
 
@@ -68,10 +87,12 @@ signals:
     void clientChanged();
     void conversationIdChanged();
     void countChanged();
-    // After loading: the view should show the newest message.
-    void loaded();
-    // A new message was added at the end.
-    void appended();
+    void loadingOlderChanged();
+    void atStartChanged();
+    // A new message was added at row 0.
+    void appended(bool outbound);
+    // loadUntil's message is at `row`, or -1 if it wasn't found.
+    void targetLoaded(int row);
     // An inbound message arrived or changed while the conversation is open.
     void received();
     void removed(const QString &messageId);
@@ -84,6 +105,9 @@ private:
     void open();
     void close();
     QString ownIdentity() const;
+    void setLoadingOlder(bool loading);
+    void setAtStart(bool atStart);
+    void continueSearch();
     void call(const QString &method, QVariantMap params,
               const std::function<void(const QString &error)> &done = nullptr);
 
@@ -91,5 +115,10 @@ private:
     QString m_conversationId;
     bool m_complete;
     bool m_open;
+    bool m_loadingOlder;
+    bool m_atStart;
+    QString m_target;
+    int m_searchPages;
+    // Newest first.
     QVector<QVariantMap> m_items;
 };

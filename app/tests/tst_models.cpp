@@ -291,15 +291,17 @@ private slots:
     {
         MessageModel model;
         QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
+        // messages.page: oldest first. The model: newest first.
         model.reset(QVariantList() << message("1") << message("2"), "OWNIDENT");
         QCOMPARE(reset.count(), 1);
-        QCOMPARE(messageIds(model), QStringList() << "1" << "2");
+        QCOMPARE(messageIds(model), QStringList() << "2" << "1");
+        QVERIFY(model.atStart());
 
         QSignalSpy inserted(&model, &QAbstractItemModel::rowsInserted);
         QVERIFY(model.update(message("3"), "OWNIDENT"));
-        QCOMPARE(messageIds(model), QStringList() << "1" << "2" << "3");
+        QCOMPARE(messageIds(model), QStringList() << "3" << "2" << "1");
         QCOMPARE(inserted.count(), 1);
-        QCOMPARE(inserted.at(0).at(1).toInt(), 2);
+        QCOMPARE(inserted.at(0).at(1).toInt(), 0);
 
         QSignalSpy data(&model, &QAbstractItemModel::dataChanged);
         QVERIFY(!model.update(message("2", "inbound", "edited"), "OWNIDENT"));
@@ -307,18 +309,87 @@ private slots:
         QCOMPARE(data.at(0).at(0).toModelIndex().row(), 1);
         QCOMPARE(model.get(1).value("text").toString(), QStringLiteral("edited"));
         QCOMPARE(model.index(1).data(Qt::UserRole + 7).toString(), QStringLiteral("edited")); // "text"
-        QCOMPARE(model.indexOf("3"), 2);
+        QCOMPARE(model.indexOf("1"), 2);
         QCOMPARE(model.indexOf("x"), -1);
 
         QSignalSpy removed(&model, &QAbstractItemModel::rowsRemoved);
         model.remove("2");
         model.remove("x");
-        QCOMPARE(messageIds(model), QStringList() << "1" << "3");
+        QCOMPARE(messageIds(model), QStringList() << "3" << "1");
         QCOMPARE(removed.count(), 1);
 
         model.reset(QVariantList(), QString());
         QCOMPARE(model.rowCount(), 0);
         QVERIFY(model.get(0).isEmpty());
+    }
+
+    void messagesPageOlder()
+    {
+        MessageModel model;
+        QVariantList newest;
+        for (int i = 51; i <= 100; i++) {
+            newest << message(QString::number(i));
+        }
+        model.reset(newest, "OWNIDENT");
+        QCOMPARE(model.rowCount(), 50);
+        QVERIFY(!model.atStart());
+        QCOMPARE(model.get(0).value("id").toString(), QStringLiteral("100"));
+
+        QVariantList older;
+        for (int i = 21; i <= 50; i++) {
+            older << message(QString::number(i));
+        }
+        // An event that arrived while the page was loading is already there.
+        older << message("51");
+        QSignalSpy inserted(&model, &QAbstractItemModel::rowsInserted);
+        QSignalSpy atStart(&model, &MessageModel::atStartChanged);
+        model.appendOlder(older, "OWNIDENT");
+        QCOMPARE(model.rowCount(), 80);
+        QCOMPARE(inserted.count(), 1);
+        QCOMPARE(inserted.at(0).at(1).toInt(), 50);
+        QCOMPARE(inserted.at(0).at(2).toInt(), 79);
+        QCOMPARE(model.get(50).value("id").toString(), QStringLiteral("50"));
+        QCOMPARE(model.get(79).value("id").toString(), QStringLiteral("21"));
+        // Fewer than a page: nothing older.
+        QVERIFY(model.atStart());
+        QCOMPARE(atStart.count(), 1);
+    }
+
+    void messagesFirstOfDay()
+    {
+        MessageModel model;
+        QVariantMap yesterday = message("1");
+        yesterday.insert("createdAt", "2026-12-06T12:00:00.000Z");
+        QVariantMap morning = message("2");
+        morning.insert("createdAt", "2026-12-08T09:00:00.000Z");
+        QVariantMap noon = message("3");
+        noon.insert("createdAt", "2026-12-08T12:00:00.000Z");
+        model.reset(QVariantList() << yesterday << morning << noon, "OWNIDENT");
+        const int role = model.roleNames().key("firstOfDay");
+        QCOMPARE(model.index(0).data(role).toBool(), false); // noon: morning is the same day
+        QCOMPARE(model.index(1).data(role).toBool(), true);  // morning: yesterday is older
+        QCOMPARE(model.index(2).data(role).toBool(), true);  // the oldest loaded
+
+        // Removing the morning makes noon the first of its day.
+        QSignalSpy data(&model, &QAbstractItemModel::dataChanged);
+        model.remove("2");
+        QCOMPARE(model.index(0).data(role).toBool(), true);
+        QCOMPARE(data.count(), 1);
+        QCOMPARE(data.at(0).at(0).toModelIndex().row(), 0);
+    }
+
+    void messagesLoadUntil()
+    {
+        MessageModel model;
+        QSignalSpy target(&model, &MessageModel::targetLoaded);
+        model.reset(QVariantList() << message("1") << message("2"), "OWNIDENT");
+        model.loadUntil("1");
+        QCOMPARE(target.count(), 1);
+        QCOMPARE(target.at(0).at(0).toInt(), 1);
+        // Everything is loaded: not there.
+        model.loadUntil("0");
+        QCOMPARE(target.count(), 2);
+        QCOMPARE(target.at(1).at(0).toInt(), -1);
     }
 
     void messageActionsWithoutBackendFail()
