@@ -293,6 +293,22 @@ Page {
         description: page.subtitle()
         // Leave room for the avatar on the left (Whisperfish: ConversationPageHeader.qml).
         leftMargin: headerAvatar.width + 2 * Theme.horizontalPageMargin
+        // Room for the verification dots right of the name; the ID below stays at the edge.
+        rightMargin: verificationDots.visible ? Theme.horizontalPageMargin + verificationDots.width + Theme.paddingMedium
+                                              : Theme.horizontalPageMargin
+        descriptionRightMargin: Theme.horizontalPageMargin
+
+        VerificationDots {
+            id: verificationDots
+            anchors {
+                right: parent.right
+                rightMargin: Theme.horizontalPageMargin
+                verticalCenter: parent.top
+                verticalCenterOffset: header.topMargin + header.titleHeight / 2
+            }
+            visible: page.attachedContact !== null
+            level: page.attachedContact !== null ? page.attachedContact.verification : ""
+        }
 
         Avatar {
             id: headerAvatar
