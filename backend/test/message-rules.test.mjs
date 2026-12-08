@@ -10,6 +10,7 @@ import {
     canForward,
     canQuote,
     editTextProblem,
+    splitText,
     isForwardTarget,
     mustSendAsFile,
     reactionAction,
@@ -151,4 +152,23 @@ test('mustSendAsFile', () => {
     assert.equal(mustSendAsFile('audio/mp4'), true);
     assert.equal(mustSendAsFile('image/jpeg'), false);
     assert.equal(mustSendAsFile('application/pdf'), false);
+});
+
+test('splitText: like Desktop, the longest run of whole characters per message (#56)', () => {
+    const bytes = (text) => new TextEncoder().encode(text).byteLength;
+    assert.deepEqual(splitText('short'), ['short']);
+    assert.deepEqual(splitText('a'.repeat(6000)), ['a'.repeat(6000)]);
+    assert.deepEqual(splitText('a'.repeat(6001)), ['a'.repeat(6000), 'a']);
+    // Two-byte ä: 6000 bytes are 3000 of them, never half of one.
+    assert.deepEqual(splitText('ä'.repeat(3001)), ['ä'.repeat(3000), 'ä']);
+    // A family emoji (25 bytes) at the boundary moves whole to the next part.
+    const family = '👨‍👩‍👧‍👦';
+    const parts = splitText('a'.repeat(5990) + family + 'b');
+    assert.deepEqual(parts, ['a'.repeat(5990), family + 'b']);
+    // Parts join back to the text and none is over the limit.
+    const mixed = 'x😀é'.repeat(2000);
+    const split = splitText(mixed);
+    assert.equal(split.join(''), mixed);
+    assert.ok(split.every((part) => bytes(part) <= 6000));
+    assert.equal(splitText(family, 10), undefined);
 });

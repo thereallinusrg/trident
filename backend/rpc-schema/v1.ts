@@ -293,7 +293,8 @@ export interface Methods {
     };
     readonly 'messages.sendText': {
         params: {readonly conversationId: string; readonly text: string; readonly quotedMessageId?: string};
-        result: {readonly messageId: string};
+        /** `messageIds`: every message, in order, when a long text was split; `messageId` is the first. */
+        result: {readonly messageId: string; readonly messageIds: readonly string[]};
     };
     readonly 'messages.sendFiles': {
         params: {readonly conversationId: string; readonly files: readonly SendFile[]};
