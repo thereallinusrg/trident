@@ -101,8 +101,21 @@ Page {
         id: messages
         client: rpc
         conversationId: page.conversationId
-        onLoaded: list.positionViewAtEnd()
-        onAppended: list.positionViewAtEnd()
+        // Own messages and, at the bottom, everyone's come into view; otherwise a hint (#61).
+        onAppended: {
+            if (outbound || page.followNew) {
+                list.positionViewAtBeginning()
+            } else {
+                page.newMessages = true
+            }
+        }
+        onTargetLoaded: {
+            if (row >= 0) {
+                list.positionViewAtIndex(row, ListView.Center)
+            } else {
+                Notices.show(qsTr("This message could not be found"), Notice.Short)
+            }
+        }
         onReceived: page.markRead()
         onRemoved: {
             if (messageId === page.editId) {
@@ -136,6 +149,11 @@ Page {
             }
         }
     }
+
+    // At the bottom: new messages scroll into view. Off once the user scrolls up (#61).
+    property bool followNew: true
+    // A message arrived while scrolled up.
+    property bool newMessages
 
     // The message being quoted in the next text, if any (Desktop: "Quote").
     property string quoteId
@@ -214,11 +232,10 @@ Page {
         quoteText = ""
     }
 
+    // Loads older pages if needed; MessageModel.targetLoaded then moves there.
     function jumpTo(messageId) {
-        var row = messages.indexOf(messageId)
-        if (row >= 0) {
-            list.positionViewAtIndex(row, ListView.Center)
-        }
+        followNew = false
+        messages.loadUntil(messageId)
     }
 
     function statusMark(status) {
@@ -235,7 +252,7 @@ Page {
     function images(messageId) {
         var list = []
         var index = 0
-        for (var i = 0; i < messages.count; i++) {
+        for (var i = messages.count - 1; i >= 0; i--) {
             var m = messages.get(i)
             if (m.type !== "image") {
                 continue
@@ -304,12 +321,45 @@ Page {
         }
         clip: true
         model: messages
+        // Newest at the bottom, like Whisperfish (MessagesView.qml) and Messages: a chat opens at its newest message,
+        // older pages go in at the top without moving the view, and the keyboard keeps the last message in view.
+        verticalLayoutDirection: ListView.BottomToTop
 
+        onAtYEndChanged: {
+            if (atYEnd) {
+                page.followNew = true
+                page.newMessages = false
+            }
+        }
+        onMovementEnded: page.followNew = atYEnd
 
-        section {
-            property: "day"
-            delegate: Label {
+        // At the top in this layout: shown while an older page loads.
+        footer: Item {
+            width: list.width
+            height: messages.loadingOlder ? olderBusy.height + 2 * Theme.paddingMedium : 0
+            BusyIndicator {
+                id: olderBusy
+                anchors.centerIn: parent
+                size: BusyIndicatorSize.Small
+                running: messages.loadingOlder
+            }
+        }
+
+        // The day above its oldest message (Whisperfish: MessagesView.qml, atSectionBoundary); a ListView section
+        // header would go below it in this layout.
+        delegate: Column {
+            width: list.width
+
+            // The oldest loaded message is in view: load the page before it (#57).
+            Component.onCompleted: {
+                if (index === messages.count - 1) {
+                    messages.loadOlder()
+                }
+            }
+
+            Label {
                 textFormat: Text.PlainText
+                visible: model.firstOfDay
                 x: Theme.horizontalPageMargin
                 width: list.width - 2 * Theme.horizontalPageMargin
                 height: implicitHeight + Theme.paddingLarge
@@ -317,527 +367,528 @@ Page {
                 horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.highlightColor
-                text: Format.formatDate(new Date(section), Formatter.TimepointSectionRelative)
+                text: Format.formatDate(new Date(model.day), Formatter.TimepointSectionRelative)
             }
-        }
 
-        delegate: ListItem {
-            id: item
+            ListItem {
+                id: item
+                width: parent.width
 
-            readonly property bool isVisual: model.type === "image" || model.type === "video"
-            // A name for saving: the sender's, or one from the media type.
-            readonly property string saveName: model.fileName !== "" ? model.fileName
-                                              : model.id + "." + (model.mediaType.split("/")[1] || "bin")
+                readonly property bool isVisual: model.type === "image" || model.type === "video"
+                // A name for saving: the sender's, or one from the media type.
+                readonly property string saveName: model.fileName !== "" ? model.fileName
+                                                  : model.id + "." + (model.mediaType.split("/")[1] || "bin")
 
-            // For the reaction buttons, which sit in a Repeater with its own `model`.
-            readonly property string msgId: model.id
-            readonly property var ownReactions: model.ownReactions
-            readonly property string reactMode: model.canReact
-            readonly property var reactionGroups: model.reactions
+                // For the reaction buttons, which sit in a Repeater with its own `model`.
+                readonly property string msgId: model.id
+                readonly property var ownReactions: model.ownReactions
+                readonly property string reactMode: model.canReact
+                readonly property var reactionGroups: model.reactions
 
-            // Whisperfish and the Messages app: each message on its own background, except stickers and a few emoji
-            // alone, which stand by themselves.
-            readonly property bool bare: model.sticker || (model.bigEmoji && !model.hasQuote)
-            readonly property real pad: Theme.paddingMedium
-            contentHeight: bubble.height + 2 * pad + Theme.paddingSmall
-            // Only the bubble lights up when pressed, not the whole row (as Whisperfish's MessageDelegate.qml does).
-            highlightedColor: "transparent"
-            readonly property bool canSave: model.type === "file" || isVisual || model.type === "audio"
-            // Every message has Details.
-            menu: messageMenu
-                  ? messageMenu : null
-            onClicked: {
-                if (model.type === "image") {
-                    var gallery = page.images(model.id)
-                    pageStack.push(Qt.resolvedUrl("ViewImagePage.qml"), {conversationId: page.conversationId,
-                                   images: gallery.images, index: gallery.index})
-                } else if (model.type === "video") {
-                    pageStack.push(Qt.resolvedUrl("ViewVideoPage.qml"), {conversationId: page.conversationId,
-                                   messageId: model.id, fileName: item.saveName})
-                } else if (model.type === "file") {
-                    media.save(page.conversationId, model.id, item.saveName, true)
-                } else if (model.hasLocation) {
-                    Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=" + model.lat + "&mlon=" + model.lon
-                                         + "&zoom=15")
+                // Whisperfish and the Messages app: each message on its own background, except stickers and a few emoji
+                // alone, which stand by themselves.
+                readonly property bool bare: model.sticker || (model.bigEmoji && !model.hasQuote)
+                readonly property real pad: Theme.paddingMedium
+                contentHeight: bubble.height + 2 * pad + Theme.paddingSmall
+                // Only the bubble lights up when pressed, not the whole row (as Whisperfish's MessageDelegate.qml does).
+                highlightedColor: "transparent"
+                readonly property bool canSave: model.type === "file" || isVisual || model.type === "audio"
+                // Every message has Details.
+                menu: messageMenu
+                      ? messageMenu : null
+                onClicked: {
+                    if (model.type === "image") {
+                        var gallery = page.images(model.id)
+                        pageStack.push(Qt.resolvedUrl("ViewImagePage.qml"), {conversationId: page.conversationId,
+                                       images: gallery.images, index: gallery.index})
+                    } else if (model.type === "video") {
+                        pageStack.push(Qt.resolvedUrl("ViewVideoPage.qml"), {conversationId: page.conversationId,
+                                       messageId: model.id, fileName: item.saveName})
+                    } else if (model.type === "file") {
+                        media.save(page.conversationId, model.id, item.saveName, true)
+                    } else if (model.hasLocation) {
+                        Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=" + model.lat + "&mlon=" + model.lon
+                                             + "&zoom=15")
+                    }
                 }
-            }
 
-            Component {
-                id: messageMenu
-                ContextMenu {
-                    id: contextMenu
+                Component {
+                    id: messageMenu
+                    ContextMenu {
+                        id: contextMenu
 
-                    // Desktop's quick reactions, cut to 👍 👎 (docs/messaging.md); More… only where any emoji works.
-                    Row {
-                        visible: model.canReact !== "none"
-                        x: Theme.horizontalPageMargin
-                        height: Theme.itemSizeSmall
+                        // Desktop's quick reactions, cut to 👍 👎 (docs/messaging.md); More… only where any emoji works.
+                        Row {
+                            visible: model.canReact !== "none"
+                            x: Theme.horizontalPageMargin
+                            height: Theme.itemSizeSmall
 
-                        Repeater {
-                            model: ["👍", "👎"]
-                            BackgroundItem {
-                                width: Theme.itemSizeMedium
+                            Repeater {
+                                model: ["👍", "👎"]
+                                BackgroundItem {
+                                    width: Theme.itemSizeMedium
+                                    height: parent.height
+                                    highlighted: down || item.ownReactions.indexOf(modelData) >= 0
+                                    onClicked: {
+                                        page.react(item.msgId, modelData, item.ownReactions)
+                                        contextMenu.close()
+                                    }
+
+                                    Label {
+                                        textFormat: Text.PlainText
+                                        anchors.centerIn: parent
+                                        font.pixelSize: Theme.fontSizeLarge
+                                        text: modelData
+                                    }
+                                }
+                            }
+                            IconButton {
+                                visible: item.reactMode === "emoji"
                                 height: parent.height
-                                highlighted: down || item.ownReactions.indexOf(modelData) >= 0
+                                icon.source: "image://theme/icon-m-add"
                                 onClicked: {
-                                    page.react(item.msgId, modelData, item.ownReactions)
                                     contextMenu.close()
-                                }
-
-                                Label {
-                                    textFormat: Text.PlainText
-                                    anchors.centerIn: parent
-                                    font.pixelSize: Theme.fontSizeLarge
-                                    text: modelData
+                                    pageStack.push(Qt.resolvedUrl("ReactionPage.qml"), {
+                                        conversationId: page.conversationId, messageId: item.msgId,
+                                        ownReactions: item.ownReactions})
                                 }
                             }
                         }
-                        IconButton {
-                            visible: item.reactMode === "emoji"
-                            height: parent.height
-                            icon.source: "image://theme/icon-m-add"
+                        MenuItem {
+                            visible: model.canQuote
+                            text: qsTr("Quote")
+                            onClicked: page.startQuote(model.id, model.senderName,
+                                                       page.previewText(model.type, model.hasLocation ? model.locationLabel
+                                                                                                      : model.text))
+                        }
+                        MenuItem {
+                            visible: model.canForward
+                            text: qsTr("Forward")
+                            onClicked: pageStack.push(Qt.resolvedUrl("ForwardDialog.qml"),
+                                                      {conversationId: page.conversationId, messageId: model.id})
+                        }
+                        MenuItem {
+                            visible: model.text !== ""
+                            text: qsTr("Copy")
+                            onClicked: Clipboard.text = model.text
+                        }
+                        MenuItem {
+                            visible: item.canSave
+                            text: qsTr("Save to Downloads")
+                            onClicked: media.save(page.conversationId, model.id, item.saveName, false)
+                        }
+                        MenuItem {
+                            text: qsTr("Details")
+                            onClicked: pageStack.push(Qt.resolvedUrl("MessageDetailsPage.qml"),
+                                                      {conversationId: page.conversationId, messageId: model.id})
+                        }
+                        MenuItem {
+                            // A location is text upstream, but shown as a card here.
+                            visible: model.canEdit && !model.hasLocation
+                            text: qsTr("Edit")
+                            onClicked: page.startEdit(model.id, model.type, model.text)
+                        }
+                        // Desktop's delete dialog: "Delete for Everyone" (within 6 hours) and "Delete from This Device".
+                        MenuItem {
+                            visible: model.canDeleteForEveryone
+                            text: qsTr("Delete for everyone")
                             onClicked: {
-                                contextMenu.close()
-                                pageStack.push(Qt.resolvedUrl("ReactionPage.qml"), {
-                                    conversationId: page.conversationId, messageId: item.msgId,
-                                    ownReactions: item.ownReactions})
+                                var id = item.msgId
+                                item.remorseAction(qsTr("Deleting for everyone"), function () { page.deleteMessage(id, true) })
                             }
                         }
-                    }
-                    MenuItem {
-                        visible: model.canQuote
-                        text: qsTr("Quote")
-                        onClicked: page.startQuote(model.id, model.senderName,
-                                                   page.previewText(model.type, model.hasLocation ? model.locationLabel
-                                                                                                  : model.text))
-                    }
-                    MenuItem {
-                        visible: model.canForward
-                        text: qsTr("Forward")
-                        onClicked: pageStack.push(Qt.resolvedUrl("ForwardDialog.qml"),
-                                                  {conversationId: page.conversationId, messageId: model.id})
-                    }
-                    MenuItem {
-                        visible: model.text !== ""
-                        text: qsTr("Copy")
-                        onClicked: Clipboard.text = model.text
-                    }
-                    MenuItem {
-                        visible: item.canSave
-                        text: qsTr("Save to Downloads")
-                        onClicked: media.save(page.conversationId, model.id, item.saveName, false)
-                    }
-                    MenuItem {
-                        text: qsTr("Details")
-                        onClicked: pageStack.push(Qt.resolvedUrl("MessageDetailsPage.qml"),
-                                                  {conversationId: page.conversationId, messageId: model.id})
-                    }
-                    MenuItem {
-                        // A location is text upstream, but shown as a card here.
-                        visible: model.canEdit && !model.hasLocation
-                        text: qsTr("Edit")
-                        onClicked: page.startEdit(model.id, model.type, model.text)
-                    }
-                    // Desktop's delete dialog: "Delete for Everyone" (within 6 hours) and "Delete from This Device".
-                    MenuItem {
-                        visible: model.canDeleteForEveryone
-                        text: qsTr("Delete for everyone")
-                        onClicked: {
-                            var id = item.msgId
-                            item.remorseAction(qsTr("Deleting for everyone"), function () { page.deleteMessage(id, true) })
-                        }
-                    }
-                    MenuItem {
-                        visible: model.canDeleteForMe
-                        text: qsTr("Delete from this device")
-                        onClicked: {
-                            var id = item.msgId
-                            item.remorseAction(qsTr("Deleting"), function () { page.deleteMessage(id, false) })
-                        }
-                    }
-                }
-            }
-
-            BubbleBackground {
-                visible: !item.bare
-                x: bubble.x - item.pad
-                y: bubble.y - item.pad
-                width: bubble.width + 2 * item.pad
-                height: bubble.height + 2 * item.pad
-                outbound: model.outbound
-                highlighted: item.highlighted
-            }
-
-            Column {
-                id: bubble
-                x: model.outbound ? parent.width - width - Theme.horizontalPageMargin - item.pad
-                                  : Theme.horizontalPageMargin + item.pad
-                y: item.pad
-                // The item's own width: the Loader's follows it a moment later, which Qt 5.6 reported as a binding loop.
-                width: attachment.item ? attachment.item.width
-                                       : Math.min(Math.max(bodyWidth.implicitWidth, quote.implicitWidth, reactionRow.chipsWidth,
-                                                           senderLabel.visible ? senderLabel.implicitWidth : 0),
-                                                  page.width * 0.75 - 2 * item.pad)
-
-                // Group chats: who sent it, in their color (Desktop: Sender.svelte).
-                Label {
-                    id: senderLabel
-                    textFormat: Text.PlainText
-                    visible: page.isGroup && !model.outbound
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    font.bold: true
-                    color: Colors.shade(model.senderColor, page.darkTheme, Theme.secondaryHighlightColor)
-                    text: model.senderName
-                }
-
-                // The quoted message (Whisperfish: QuotedMessagePreview.qml); tapping it shows it in the list.
-                BackgroundItem {
-                    id: quote
-                    visible: model.hasQuote
-                    width: parent.width
-                    height: visible ? quoteColumn.height + Theme.paddingSmall : 0
-                    implicitWidth: visible ? Math.max(quoteSenderLabel.implicitWidth, quoteTextWidth.implicitWidth)
-                                             + 2 * Theme.paddingMedium : 0
-                    enabled: model.quoteId !== ""
-                    onClicked: page.jumpTo(model.quoteId)
-
-                    // See bodyWidth.
-                    Text {
-                        id: quoteTextWidth
-                        textFormat: Text.PlainText
-                        visible: false
-                        font: quoteTextLabel.font
-                        text: quoteTextLabel.text
-                    }
-
-                    Rectangle {
-                        width: Theme.paddingSmall / 2
-                        height: quoteColumn.height
-                        color: Theme.secondaryHighlightColor
-                    }
-                    Column {
-                        id: quoteColumn
-                        x: Theme.paddingMedium
-                        width: parent.width - x
-
-                        Label {
-                            id: quoteSenderLabel
-                            textFormat: Text.PlainText
-                            width: parent.width
-                            visible: text !== ""
-                            truncationMode: TruncationMode.Fade
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            font.bold: true
-                            color: Theme.secondaryHighlightColor
-                            text: model.quoteSender
-                        }
-                        Label {
-                            id: quoteTextLabel
-                            textFormat: Text.PlainText
-                            width: parent.width
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            font.italic: model.quoteId === ""
-                            color: Theme.secondaryColor
-                            text: model.quoteText
-                        }
-                    }
-                }
-
-                Loader {
-                    id: attachment
-                    sourceComponent: item.isVisual ? thumbnail
-                                   : model.type === "audio" ? audio
-                                   : model.type === "file" ? fileRow
-                                   : model.hasLocation ? locationCard
-                                   : null
-                }
-
-                Label {
-                    id: body
-                    readonly property bool styled: model.html !== "" && model.type !== "deleted"
-                    width: parent.width
-                    visible: text !== ""
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
-                    color: model.outbound ? Theme.highlightColor : Theme.primaryColor
-                    linkColor: model.outbound ? Theme.primaryColor : Theme.highlightColor
-                    font.italic: model.type === "deleted"
-                    // Whisperfish: a few emoji alone are shown large.
-                    font.pixelSize: model.bigEmoji ? Theme.fontSizeHuge : Theme.fontSizeMedium
-                    textFormat: styled ? Text.StyledText : Text.PlainText
-                    text: model.type === "deleted" ? qsTr("Message deleted") : styled ? model.html : model.text
-                    onLinkActivated: Qt.openUrlExternally(link)
-                }
-                // The body's natural width, for the bubble. Not body.implicitWidth: on Qt 5.6 a wrapped label's
-                // implicitWidth changes once the bubble sets its width, which re-ran the bubble's width binding
-                // ("Binding loop detected for property width"). Invisible items take no space in the Column.
-                Text {
-                    id: bodyWidth
-                    visible: false
-                    font: body.font
-                    textFormat: body.textFormat
-                    text: body.text
-                }
-                // Reactions grouped by emoji, own ones highlighted; tapping one adds or withdraws your own.
-                Flow {
-                    id: reactionRow
-                    visible: item.reactionGroups.length > 0
-                    width: parent.width
-                    layoutDirection: model.outbound ? Qt.RightToLeft : Qt.LeftToRight
-                    spacing: Theme.paddingSmall
-                    // Flow has no useful implicitWidth (and it's read-only in Qt 5.6): the sum of its chips.
-                    readonly property real chipsWidth: {
-                        var sum = 0
-                        for (var i = 0; i < reactionRepeater.count; i++) {
-                            var chip = reactionRepeater.itemAt(i)
-                            sum += (chip ? chip.width : 0) + spacing
-                        }
-                        return sum
-                    }
-
-                    Repeater {
-                        id: reactionRepeater
-                        model: item.reactionGroups
-                        BackgroundItem {
-                            width: chipLabel.implicitWidth + 2 * Theme.paddingSmall
-                            height: chipLabel.implicitHeight + Theme.paddingSmall
-                            enabled: item.reactMode !== "none"
-                            highlighted: down || modelData.own
-                            onClicked: page.react(item.msgId, modelData.emoji, item.ownReactions)
-
-                            Label {
-                                id: chipLabel
-                                textFormat: Text.PlainText
-                                anchors.centerIn: parent
-                                font.pixelSize: Theme.fontSizeSmall
-                                text: modelData.emoji + (modelData.count > 1 ? " " + modelData.count : "")
+                        MenuItem {
+                            visible: model.canDeleteForMe
+                            text: qsTr("Delete from this device")
+                            onClicked: {
+                                var id = item.msgId
+                                item.remorseAction(qsTr("Deleting"), function () { page.deleteMessage(id, false) })
                             }
                         }
                     }
                 }
 
-                // Time, edited, and Desktop's status as ticks: pending ◷, sent ✓, delivered ✓✓, read ✓✓ highlighted.
-                Label {
-                    width: parent.width
-                    horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    textFormat: Text.StyledText
-                    // Upstream knows no upload progress, only the state (Desktop: a progress overlay while
-                    // syncing); resuming a failed upload is a TODO there (DESK-961).
-                    text: (model.outbound && model.fileState === "syncing" ? qsTr("Uploading…") + " · "
-                           : model.outbound && model.fileState === "failed"
-                             ? "<font color=\"" + Theme.errorColor + "\">" + qsTr("Upload failed") + "</font> · " : "")
-                          + Format.formatDate(new Date(model.createdAt), Formatter.TimeValue)
-                          + (model.edited ? " · " + qsTr("edited") : "")
-                          + page.statusMark(model.status)
+                BubbleBackground {
+                    visible: !item.bare
+                    x: bubble.x - item.pad
+                    y: bubble.y - item.pad
+                    width: bubble.width + 2 * item.pad
+                    height: bubble.height + 2 * item.pad
+                    outbound: model.outbound
+                    highlighted: item.highlighted
                 }
-            }
 
-            Component {
-                id: thumbnail
+                Column {
+                    id: bubble
+                    x: model.outbound ? parent.width - width - Theme.horizontalPageMargin - item.pad
+                                      : Theme.horizontalPageMargin + item.pad
+                    y: item.pad
+                    // The item's own width: the Loader's follows it a moment later, which Qt 5.6 reported as a binding loop.
+                    width: attachment.item ? attachment.item.width
+                                           : Math.min(Math.max(bodyWidth.implicitWidth, quote.implicitWidth, reactionRow.chipsWidth,
+                                                               senderLabel.visible ? senderLabel.implicitWidth : 0),
+                                                      page.width * 0.75 - 2 * item.pad)
 
-                Item {
-                    // Like Whisperfish (AttachmentsLoader.qml): a fixed square, the image cropped to fill it; the
-                    // viewer shows all of it. Stickers are smaller and never cropped.
-                    readonly property string path: model.hasThumbnail && media.revision >= 0
-                                                   ? media.path(page.conversationId, model.id, "thumbnail") : ""
-
-                    width: model.sticker ? Theme.itemSizeExtraLarge * 1.5
-                                         : Math.min(2 * Theme.itemSizeExtraLarge, page.width * 0.6)
-                    height: width
-                    clip: true
-
-                    Rectangle {
-                        anchors.fill: parent
-                        visible: image.status !== Image.Ready && !model.sticker
-                        color: Theme.highlightBackgroundColor
-                        opacity: Theme.opacityFaint
-                    }
-                    Image {
-                        id: image
-                        anchors.fill: parent
-                        fillMode: model.sticker ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                        asynchronous: true
-                        autoTransform: true
-                        source: parent.path !== "" ? "file://" + parent.path : ""
-                    }
-                    Image {
-                        anchors.centerIn: parent
-                        visible: image.status !== Image.Ready && !busy.running && model.type !== "video"
-                        source: "image://theme/icon-m-image"
-                    }
-                    BusyIndicator {
-                        id: busy
-                        anchors.centerIn: parent
-                        size: BusyIndicatorSize.Small
-                        running: model.hasThumbnail && parent.path === ""
-                                 && !(media.revision >= 0 && media.failed(page.conversationId, model.id, "thumbnail"))
-                    }
-                    // Whisperfish: a large play icon on videos.
-                    HighlightImage {
-                        anchors.centerIn: parent
-                        visible: model.type === "video"
-                        highlighted: item.highlighted
-                        source: "image://theme/icon-l-play"
-                    }
+                    // Group chats: who sent it, in their color (Desktop: Sender.svelte).
                     Label {
+                        id: senderLabel
                         textFormat: Text.PlainText
-                        anchors {
-                            right: parent.right
-                            bottom: parent.bottom
-                            margins: Theme.paddingSmall
-                        }
-                        visible: text !== ""
+                        visible: page.isGroup && !model.outbound
+                        width: parent.width
+                        truncationMode: TruncationMode.Fade
                         font.pixelSize: Theme.fontSizeExtraSmall
                         font.bold: true
-                        text: model.type === "video" ? (model.duration > 0 ? page.formatDuration(model.duration) : "")
-                                                     : model.animated ? "GIF" : ""
-                    }
-                }
-            }
-
-            // Whisperfish: AttachmentItemAudio.qml, without the waveform. The file is fetched on the first tap.
-            Component {
-                id: audio
-
-                Row {
-                    width: Math.min(2 * Theme.itemSizeExtraLarge * 1.5, page.width * 0.75)
-                    height: Theme.itemSizeMedium
-                    spacing: Theme.paddingMedium
-
-                    property bool wanted
-                    readonly property string path: wanted && media.revision >= 0
-                                                    ? media.path(page.conversationId, model.id, "file") : ""
-                    readonly property bool failed: wanted && media.revision >= 0
-                                                   && media.failed(page.conversationId, model.id, "file")
-                    readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
-
-                    MediaPlayer {
-                        id: player
-                        source: parent.path !== "" ? "file://" + parent.path : ""
-                        autoPlay: true
+                        color: Colors.shade(model.senderColor, page.darkTheme, Theme.secondaryHighlightColor)
+                        text: model.senderName
                     }
 
-                    IconButton {
-                        id: playButton
-                        width: parent.height
-                        height: parent.height
-                        icon.source: parent.failed ? "image://theme/icon-m-refresh"
-                                   : parent.playing ? "image://theme/icon-m-pause" : "image://theme/icon-m-play"
-                        onClicked: {
-                            var row = parent
-                            if (row.failed) {
-                                media.retry(page.conversationId, model.id, "file")
-                            } else if (!row.wanted) {
-                                row.wanted = true
-                            } else if (row.playing) {
-                                player.pause()
-                            } else {
-                                player.play()
+                    // The quoted message (Whisperfish: QuotedMessagePreview.qml); tapping it shows it in the list.
+                    BackgroundItem {
+                        id: quote
+                        visible: model.hasQuote
+                        width: parent.width
+                        height: visible ? quoteColumn.height + Theme.paddingSmall : 0
+                        implicitWidth: visible ? Math.max(quoteSenderLabel.implicitWidth, quoteTextWidth.implicitWidth)
+                                                 + 2 * Theme.paddingMedium : 0
+                        enabled: model.quoteId !== ""
+                        onClicked: page.jumpTo(model.quoteId)
+
+                        // See bodyWidth.
+                        Text {
+                            id: quoteTextWidth
+                            textFormat: Text.PlainText
+                            visible: false
+                            font: quoteTextLabel.font
+                            text: quoteTextLabel.text
+                        }
+
+                        Rectangle {
+                            width: Theme.paddingSmall / 2
+                            height: quoteColumn.height
+                            color: Theme.secondaryHighlightColor
+                        }
+                        Column {
+                            id: quoteColumn
+                            x: Theme.paddingMedium
+                            width: parent.width - x
+
+                            Label {
+                                id: quoteSenderLabel
+                                textFormat: Text.PlainText
+                                width: parent.width
+                                visible: text !== ""
+                                truncationMode: TruncationMode.Fade
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                font.bold: true
+                                color: Theme.secondaryHighlightColor
+                                text: model.quoteSender
+                            }
+                            Label {
+                                id: quoteTextLabel
+                                textFormat: Text.PlainText
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                font.italic: model.quoteId === ""
+                                color: Theme.secondaryColor
+                                text: model.quoteText
                             }
                         }
-                        onPressAndHold: player.stop()
+                    }
 
+                    Loader {
+                        id: attachment
+                        sourceComponent: item.isVisual ? thumbnail
+                                       : model.type === "audio" ? audio
+                                       : model.type === "file" ? fileRow
+                                       : model.hasLocation ? locationCard
+                                       : null
+                    }
+
+                    Label {
+                        id: body
+                        readonly property bool styled: model.html !== "" && model.type !== "deleted"
+                        width: parent.width
+                        visible: text !== ""
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
+                        color: model.outbound ? Theme.highlightColor : Theme.primaryColor
+                        linkColor: model.outbound ? Theme.primaryColor : Theme.highlightColor
+                        font.italic: model.type === "deleted"
+                        // Whisperfish: a few emoji alone are shown large.
+                        font.pixelSize: model.bigEmoji ? Theme.fontSizeHuge : Theme.fontSizeMedium
+                        textFormat: styled ? Text.StyledText : Text.PlainText
+                        text: model.type === "deleted" ? qsTr("Message deleted") : styled ? model.html : model.text
+                        onLinkActivated: Qt.openUrlExternally(link)
+                    }
+                    // The body's natural width, for the bubble. Not body.implicitWidth: on Qt 5.6 a wrapped label's
+                    // implicitWidth changes once the bubble sets its width, which re-ran the bubble's width binding
+                    // ("Binding loop detected for property width"). Invisible items take no space in the Column.
+                    Text {
+                        id: bodyWidth
+                        visible: false
+                        font: body.font
+                        textFormat: body.textFormat
+                        text: body.text
+                    }
+                    // Reactions grouped by emoji, own ones highlighted; tapping one adds or withdraws your own.
+                    Flow {
+                        id: reactionRow
+                        visible: item.reactionGroups.length > 0
+                        width: parent.width
+                        layoutDirection: model.outbound ? Qt.RightToLeft : Qt.LeftToRight
+                        spacing: Theme.paddingSmall
+                        // Flow has no useful implicitWidth (and it's read-only in Qt 5.6): the sum of its chips.
+                        readonly property real chipsWidth: {
+                            var sum = 0
+                            for (var i = 0; i < reactionRepeater.count; i++) {
+                                var chip = reactionRepeater.itemAt(i)
+                                sum += (chip ? chip.width : 0) + spacing
+                            }
+                            return sum
+                        }
+
+                        Repeater {
+                            id: reactionRepeater
+                            model: item.reactionGroups
+                            BackgroundItem {
+                                width: chipLabel.implicitWidth + 2 * Theme.paddingSmall
+                                height: chipLabel.implicitHeight + Theme.paddingSmall
+                                enabled: item.reactMode !== "none"
+                                highlighted: down || modelData.own
+                                onClicked: page.react(item.msgId, modelData.emoji, item.ownReactions)
+
+                                Label {
+                                    id: chipLabel
+                                    textFormat: Text.PlainText
+                                    anchors.centerIn: parent
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    text: modelData.emoji + (modelData.count > 1 ? " " + modelData.count : "")
+                                }
+                            }
+                        }
+                    }
+
+                    // Time, edited, and Desktop's status as ticks: pending ◷, sent ✓, delivered ✓✓, read ✓✓ highlighted.
+                    Label {
+                        width: parent.width
+                        horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        color: Theme.secondaryColor
+                        textFormat: Text.StyledText
+                        // Upstream knows no upload progress, only the state (Desktop: a progress overlay while
+                        // syncing); resuming a failed upload is a TODO there (DESK-961).
+                        text: (model.outbound && model.fileState === "syncing" ? qsTr("Uploading…") + " · "
+                               : model.outbound && model.fileState === "failed"
+                                 ? "<font color=\"" + Theme.errorColor + "\">" + qsTr("Upload failed") + "</font> · " : "")
+                              + Format.formatDate(new Date(model.createdAt), Formatter.TimeValue)
+                              + (model.edited ? " · " + qsTr("edited") : "")
+                              + page.statusMark(model.status)
+                    }
+                }
+
+                Component {
+                    id: thumbnail
+
+                    Item {
+                        // Like Whisperfish (AttachmentsLoader.qml): a fixed square, the image cropped to fill it; the
+                        // viewer shows all of it. Stickers are smaller and never cropped.
+                        readonly property string path: model.hasThumbnail && media.revision >= 0
+                                                       ? media.path(page.conversationId, model.id, "thumbnail") : ""
+
+                        width: model.sticker ? Theme.itemSizeExtraLarge * 1.5
+                                             : Math.min(2 * Theme.itemSizeExtraLarge, page.width * 0.6)
+                        height: width
+                        clip: true
+
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: image.status !== Image.Ready && !model.sticker
+                            color: Theme.highlightBackgroundColor
+                            opacity: Theme.opacityFaint
+                        }
+                        Image {
+                            id: image
+                            anchors.fill: parent
+                            fillMode: model.sticker ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                            asynchronous: true
+                            autoTransform: true
+                            source: parent.path !== "" ? "file://" + parent.path : ""
+                        }
+                        Image {
+                            anchors.centerIn: parent
+                            visible: image.status !== Image.Ready && !busy.running && model.type !== "video"
+                            source: "image://theme/icon-m-image"
+                        }
                         BusyIndicator {
+                            id: busy
                             anchors.centerIn: parent
                             size: BusyIndicatorSize.Small
-                            running: playButton.parent.wanted && playButton.parent.path === ""
-                                     && !playButton.parent.failed
+                            running: model.hasThumbnail && parent.path === ""
+                                     && !(media.revision >= 0 && media.failed(page.conversationId, model.id, "thumbnail"))
                         }
-                    }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - playButton.width - parent.spacing
-
-                        Label {
-                            textFormat: Text.PlainText
-                            width: parent.width
-                            truncationMode: TruncationMode.Fade
-                            text: model.fileName !== "" ? model.fileName : qsTr("Audio")
+                        // Whisperfish: a large play icon on videos.
+                        HighlightImage {
+                            anchors.centerIn: parent
+                            visible: model.type === "video"
+                            highlighted: item.highlighted
+                            source: "image://theme/icon-l-play"
                         }
                         Label {
                             textFormat: Text.PlainText
+                            anchors {
+                                right: parent.right
+                                bottom: parent.bottom
+                                margins: Theme.paddingSmall
+                            }
+                            visible: text !== ""
                             font.pixelSize: Theme.fontSizeExtraSmall
-                            color: Theme.secondaryColor
-                            text: player.duration > 0
-                                  ? page.formatDuration(player.position / 1000) + " / "
-                                    + page.formatDuration(player.duration / 1000)
-                                  : model.duration > 0 ? page.formatDuration(model.duration) : ""
+                            font.bold: true
+                            text: model.type === "video" ? (model.duration > 0 ? page.formatDuration(model.duration) : "")
+                                                         : model.animated ? "GIF" : ""
                         }
                     }
                 }
-            }
 
-            // Whisperfish: AttachmentItemFile.qml. Tapping saves to Downloads and opens it there.
-            Component {
-                id: fileRow
+                // Whisperfish: AttachmentItemAudio.qml, without the waveform. The file is fetched on the first tap.
+                Component {
+                    id: audio
 
-                Row {
-                    width: Math.min(2 * Theme.itemSizeExtraLarge * 1.5, page.width * 0.75)
-                    height: Theme.itemSizeMedium
-                    spacing: Theme.paddingMedium
+                    Row {
+                        width: Math.min(2 * Theme.itemSizeExtraLarge * 1.5, page.width * 0.75)
+                        height: Theme.itemSizeMedium
+                        spacing: Theme.paddingMedium
 
-                    HighlightImage {
-                        anchors.verticalCenter: parent.verticalCenter
-                        highlighted: item.highlighted
-                        source: Theme.iconForMimeType(model.mediaType)
-                    }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - Theme.iconSizeMedium - parent.spacing
+                        property bool wanted
+                        readonly property string path: wanted && media.revision >= 0
+                                                        ? media.path(page.conversationId, model.id, "file") : ""
+                        readonly property bool failed: wanted && media.revision >= 0
+                                                       && media.failed(page.conversationId, model.id, "file")
+                        readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
 
-                        Label {
-                            textFormat: Text.PlainText
-                            width: parent.width
-                            truncationMode: TruncationMode.Fade
-                            text: item.saveName
+                        MediaPlayer {
+                            id: player
+                            source: parent.path !== "" ? "file://" + parent.path : ""
+                            autoPlay: true
                         }
-                        Label {
-                            textFormat: Text.PlainText
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            color: Theme.secondaryColor
-                            text: Format.formatFileSize(model.fileSize)
+
+                        IconButton {
+                            id: playButton
+                            width: parent.height
+                            height: parent.height
+                            icon.source: parent.failed ? "image://theme/icon-m-refresh"
+                                       : parent.playing ? "image://theme/icon-m-pause" : "image://theme/icon-m-play"
+                            onClicked: {
+                                var row = parent
+                                if (row.failed) {
+                                    media.retry(page.conversationId, model.id, "file")
+                                } else if (!row.wanted) {
+                                    row.wanted = true
+                                } else if (row.playing) {
+                                    player.pause()
+                                } else {
+                                    player.play()
+                                }
+                            }
+                            onPressAndHold: player.stop()
+
+                            BusyIndicator {
+                                anchors.centerIn: parent
+                                size: BusyIndicatorSize.Small
+                                running: playButton.parent.wanted && playButton.parent.path === ""
+                                         && !playButton.parent.failed
+                            }
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - playButton.width - parent.spacing
+
+                            Label {
+                                textFormat: Text.PlainText
+                                width: parent.width
+                                truncationMode: TruncationMode.Fade
+                                text: model.fileName !== "" ? model.fileName : qsTr("Audio")
+                            }
+                            Label {
+                                textFormat: Text.PlainText
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: Theme.secondaryColor
+                                text: player.duration > 0
+                                      ? page.formatDuration(player.position / 1000) + " / "
+                                        + page.formatDuration(player.duration / 1000)
+                                      : model.duration > 0 ? page.formatDuration(model.duration) : ""
+                            }
                         }
                     }
                 }
-            }
 
-            // No map tiles (docs/messaging.md); tapping opens OpenStreetMap.
-            Component {
-                id: locationCard
+                // Whisperfish: AttachmentItemFile.qml. Tapping saves to Downloads and opens it there.
+                Component {
+                    id: fileRow
 
-                Row {
-                    width: Math.min(2 * Theme.itemSizeExtraLarge * 1.5, page.width * 0.75)
-                    height: Theme.itemSizeMedium
-                    spacing: Theme.paddingMedium
+                    Row {
+                        width: Math.min(2 * Theme.itemSizeExtraLarge * 1.5, page.width * 0.75)
+                        height: Theme.itemSizeMedium
+                        spacing: Theme.paddingMedium
 
-                    HighlightImage {
-                        anchors.verticalCenter: parent.verticalCenter
-                        highlighted: item.highlighted
-                        source: "image://theme/icon-m-location"
-                    }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - Theme.iconSizeMedium - parent.spacing
-
-                        Label {
-                            textFormat: Text.PlainText
-                            width: parent.width
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 2
-                            text: model.locationLabel !== "" ? model.locationLabel : qsTr("Location")
+                        HighlightImage {
+                            anchors.verticalCenter: parent.verticalCenter
+                            highlighted: item.highlighted
+                            source: Theme.iconForMimeType(model.mediaType)
                         }
-                        Label {
-                            textFormat: Text.PlainText
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            color: Theme.secondaryColor
-                            text: model.lat.toFixed(5) + ", " + model.lon.toFixed(5)
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - Theme.iconSizeMedium - parent.spacing
+
+                            Label {
+                                textFormat: Text.PlainText
+                                width: parent.width
+                                truncationMode: TruncationMode.Fade
+                                text: item.saveName
+                            }
+                            Label {
+                                textFormat: Text.PlainText
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: Theme.secondaryColor
+                                text: Format.formatFileSize(model.fileSize)
+                            }
+                        }
+                    }
+                }
+
+                // No map tiles (docs/messaging.md); tapping opens OpenStreetMap.
+                Component {
+                    id: locationCard
+
+                    Row {
+                        width: Math.min(2 * Theme.itemSizeExtraLarge * 1.5, page.width * 0.75)
+                        height: Theme.itemSizeMedium
+                        spacing: Theme.paddingMedium
+
+                        HighlightImage {
+                            anchors.verticalCenter: parent.verticalCenter
+                            highlighted: item.highlighted
+                            source: "image://theme/icon-m-location"
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - Theme.iconSizeMedium - parent.spacing
+
+                            Label {
+                                textFormat: Text.PlainText
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                text: model.locationLabel !== "" ? model.locationLabel : qsTr("Location")
+                            }
+                            Label {
+                                textFormat: Text.PlainText
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: Theme.secondaryColor
+                                text: model.lat.toFixed(5) + ", " + model.lon.toFixed(5)
+                            }
                         }
                     }
                 }
@@ -845,6 +896,48 @@ Page {
         }
 
         VerticalScrollDecorator {}
+    }
+
+    // A message arrived while scrolled up: jumps to the newest (#61).
+    BackgroundItem {
+        id: newMessagesHint
+        anchors {
+            bottom: list.bottom
+            bottomMargin: Theme.paddingMedium
+            horizontalCenter: parent.horizontalCenter
+        }
+        width: hintRow.width + 2 * Theme.paddingLarge
+        height: Theme.itemSizeExtraSmall
+        visible: page.newMessages
+        onClicked: {
+            page.newMessages = false
+            page.followNew = true
+            list.positionViewAtBeginning()
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            z: -1
+            radius: Theme.paddingSmall
+            color: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
+        }
+        Row {
+            id: hintRow
+            anchors.centerIn: parent
+            spacing: Theme.paddingSmall
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.iconSizeSmall
+                height: width
+                source: "image://theme/icon-m-down"
+            }
+            Label {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: Theme.fontSizeSmall
+                text: qsTr("New messages")
+            }
+        }
     }
 
     // The message being quoted, above the text field (Desktop's compose bar quote).

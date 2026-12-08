@@ -15,8 +15,11 @@ const char *const RoleNames[] = {
     "mediaType", "fileName", "fileState", "fileSize", "duration", "animated", "sticker", "hasThumbnail",
     "hasLocation", "lat", "lon", "locationLabel", "reactions", "ownReactions", "canReact", "canQuote", "canForward",
     "canEdit", "canDeleteForEveryone", "canDeleteForMe", "edited", "hasQuote", "quoteId", "quoteSender", "quoteText",
+    // Computed from the neighbours, not stored: the oldest loaded message of its day (it shows the day above it).
+    "firstOfDay",
 };
 const int RoleCount = sizeof(RoleNames) / sizeof(RoleNames[0]);
+const int FirstOfDay = RoleCount - 1;
 
 // Types the delegate shows; others show as "[type]".
 const QStringList ShownTypes = {QStringLiteral("text"),  QStringLiteral("image"), QStringLiteral("video"),
@@ -74,6 +77,9 @@ MessageModel::MessageModel(QObject *parent)
     : QAbstractListModel(parent)
     , m_complete(false)
     , m_open(false)
+    , m_loadingOlder(false)
+    , m_atStart(false)
+    , m_searchPages(0)
 {
     connect(this, &QAbstractItemModel::rowsInserted, this, &MessageModel::countChanged);
     connect(this, &QAbstractItemModel::rowsRemoved, this, &MessageModel::countChanged);
@@ -117,7 +123,7 @@ void MessageModel::setClient(QObject *client)
                     return;
                 }
                 if (update(message, ownIdentity())) {
-                    emit appended();
+                    emit appended(str(message, "direction") == QLatin1String("outbound"));
                 }
                 if (str(message, "direction") == QLatin1String("inbound")) {
                     emit received();
@@ -146,9 +152,38 @@ void MessageModel::setConversationId(const QString &conversationId)
     }
     close();
     m_conversationId = conversationId;
+    m_target.clear();
+    setLoadingOlder(false);
     reset(QVariantList(), QString());
+    setAtStart(false);
     emit conversationIdChanged();
     open();
+}
+
+bool MessageModel::loadingOlder() const
+{
+    return m_loadingOlder;
+}
+
+bool MessageModel::atStart() const
+{
+    return m_atStart;
+}
+
+void MessageModel::setLoadingOlder(bool loading)
+{
+    if (loading != m_loadingOlder) {
+        m_loadingOlder = loading;
+        emit loadingOlderChanged();
+    }
+}
+
+void MessageModel::setAtStart(bool atStart)
+{
+    if (atStart != m_atStart) {
+        m_atStart = atStart;
+        emit atStartChanged();
+    }
 }
 
 void MessageModel::classBegin()
@@ -172,7 +207,11 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     if (!index.isValid() || index.row() >= m_items.size() || name < 0 || name >= RoleCount) {
         return QVariant();
     }
-    return m_items.at(index.row()).value(QLatin1String(RoleNames[name]));
+    const int row = index.row();
+    if (name == FirstOfDay) {
+        return row == m_items.size() - 1 || str(m_items.at(row), "day") != str(m_items.at(row + 1), "day");
+    }
+    return m_items.at(row).value(QLatin1String(RoleNames[name]));
 }
 
 QHash<int, QByteArray> MessageModel::roleNames() const
@@ -191,12 +230,80 @@ QVariantMap MessageModel::get(int row) const
 
 int MessageModel::indexOf(const QString &messageId) const
 {
-    for (int i = m_items.size() - 1; i >= 0; i--) {
+    for (int i = 0; i < m_items.size(); i++) {
         if (str(m_items.at(i), "id") == messageId) {
             return i;
         }
     }
     return -1;
+}
+
+void MessageModel::loadOlder()
+{
+    if (m_loadingOlder || m_atStart || m_items.isEmpty() || m_client.isNull() || !m_client->isConnected()) {
+        return;
+    }
+    setLoadingOlder(true);
+    QVariantMap params;
+    params.insert(QStringLiteral("conversationId"), m_conversationId);
+    params.insert(QStringLiteral("before"), str(m_items.last(), "id"));
+    params.insert(QStringLiteral("limit"), PageSize);
+    QPointer<MessageModel> self(this);
+    const QString conversationId = m_conversationId;
+    m_client->call(QStringLiteral("messages.page"), params,
+                   [self, conversationId](const QVariant &error, const QVariant &result) {
+                       if (self.isNull() || self->m_conversationId != conversationId) {
+                           return;
+                       }
+                       self->setLoadingOlder(false);
+                       if (!error.isNull()) {
+                           qWarning() << "messages.page failed:" << errorMessage(error);
+                           if (!self->m_target.isEmpty()) {
+                               self->m_target.clear();
+                               emit self->targetLoaded(-1);
+                           }
+                           return;
+                       }
+                       self->appendOlder(result.toList(), self->ownIdentity());
+                       self->continueSearch();
+                   });
+}
+
+void MessageModel::loadUntil(const QString &messageId)
+{
+    const int row = indexOf(messageId);
+    if (row >= 0) {
+        emit targetLoaded(row);
+        return;
+    }
+    m_target = messageId;
+    m_searchPages = 0;
+    if (m_atStart) {
+        m_target.clear();
+        emit targetLoaded(-1);
+    } else if (!m_loadingOlder) {
+        loadOlder();
+        // Not connected, or nothing loaded yet: loadOlder didn't start.
+        if (!m_loadingOlder) {
+            m_target.clear();
+            emit targetLoaded(-1);
+        }
+    }
+}
+
+// After a page: done if loadUntil's message is there, else the next page.
+void MessageModel::continueSearch()
+{
+    if (m_target.isEmpty()) {
+        return;
+    }
+    const int row = indexOf(m_target);
+    if (row >= 0 || m_atStart || ++m_searchPages >= MaxSearchPages) {
+        m_target.clear();
+        emit targetLoaded(row);
+        return;
+    }
+    loadOlder();
 }
 
 void MessageModel::sendText(const QString &text, const QString &quotedMessageId)
@@ -294,6 +401,7 @@ void MessageModel::open()
     m_open = true;
     QPointer<MessageModel> self(this);
     const QString conversationId = m_conversationId;
+    params.insert(QStringLiteral("limit"), PageSize);
     m_client->call(QStringLiteral("messages.page"), params,
                    [self, conversationId](const QVariant &error, const QVariant &result) {
                        if (self.isNull() || self->m_conversationId != conversationId) {
@@ -304,7 +412,6 @@ void MessageModel::open()
                            return;
                        }
                        self->reset(result.toList(), self->ownIdentity());
-                       emit self->loaded();
                    });
 }
 
@@ -331,18 +438,37 @@ void MessageModel::reset(const QVariantList &messages, const QString &ownIdentit
     beginResetModel();
     m_items.clear();
     m_items.reserve(messages.size());
-    for (const QVariant &message : messages) {
-        const QVariantMap map = message.toMap();
-        const QVariantMap entry = item(map, ownIdentity);
-        // messages.page has no duplicates, but a message may change between pages.
-        const int existing = indexOf(str(entry, "id"));
-        if (existing >= 0) {
-            m_items[existing] = entry;
-        } else {
+    for (int i = messages.size() - 1; i >= 0; i--) {
+        const QVariantMap entry = item(messages.at(i).toMap(), ownIdentity);
+        if (indexOf(str(entry, "id")) < 0) {
             m_items.append(entry);
         }
     }
     endResetModel();
+    setAtStart(messages.size() < PageSize);
+}
+
+void MessageModel::appendOlder(const QVariantList &messages, const QString &ownIdentity)
+{
+    QVector<QVariantMap> older;
+    for (int i = messages.size() - 1; i >= 0; i--) {
+        const QVariantMap entry = item(messages.at(i).toMap(), ownIdentity);
+        // A message may have arrived twice (an event while the page was loading).
+        if (indexOf(str(entry, "id")) < 0) {
+            older.append(entry);
+        }
+    }
+    if (!older.isEmpty()) {
+        const int first = m_items.size();
+        beginInsertRows(QModelIndex(), first, first + older.size() - 1);
+        m_items += older;
+        endInsertRows();
+        // The previous oldest message may no longer be the first of its day.
+        if (first > 0) {
+            emit dataChanged(index(first - 1), index(first - 1));
+        }
+    }
+    setAtStart(messages.size() < PageSize);
 }
 
 bool MessageModel::update(const QVariantMap &message, const QString &ownIdentity)
@@ -354,8 +480,8 @@ bool MessageModel::update(const QVariantMap &message, const QString &ownIdentity
         emit dataChanged(index(row), index(row));
         return false;
     }
-    beginInsertRows(QModelIndex(), m_items.size(), m_items.size());
-    m_items.append(entry);
+    beginInsertRows(QModelIndex(), 0, 0);
+    m_items.prepend(entry);
     endInsertRows();
     return true;
 }
@@ -369,6 +495,10 @@ void MessageModel::remove(const QString &messageId)
     beginRemoveRows(QModelIndex(), row, row);
     m_items.remove(row);
     endRemoveRows();
+    // The newer neighbour now follows a different message.
+    if (row > 0) {
+        emit dataChanged(index(row - 1), index(row - 1));
+    }
 }
 
 QVariantMap MessageModel::item(const QVariantMap &message, const QString &ownIdentity)
