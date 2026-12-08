@@ -116,12 +116,14 @@ Dialog {
                     verticalCenter: parent.verticalCenter
                 }
                 Label {
+                    textFormat: Text.PlainText
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     color: highlighted ? Theme.highlightColor : Theme.primaryColor
                     text: model.name || model.identity
                 }
                 Label {
+                    textFormat: Text.PlainText
                     width: parent.width
                     visible: model.identity !== "" && model.identity !== model.name
                     font.pixelSize: Theme.fontSizeExtraSmall

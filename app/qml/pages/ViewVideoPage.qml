@@ -69,6 +69,7 @@ Page {
         visible: page.failed || video.error !== MediaPlayer.NoError
 
         Label {
+            textFormat: Text.PlainText
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap

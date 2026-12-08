@@ -80,6 +80,7 @@ Dialog {
                 y: Theme.paddingMedium
 
                 Label {
+                    textFormat: Text.PlainText
                     x: Theme.paddingMedium
                     width: parent.width - 2 * Theme.paddingMedium
                     truncationMode: TruncationMode.Fade
@@ -103,6 +104,7 @@ Dialog {
                     onCheckedChanged: model.sendAsFile = checked
                 }
                 Label {
+                    textFormat: Text.PlainText
                     visible: row.alwaysFile
                     x: Theme.paddingMedium
                     width: parent.width - 2 * Theme.paddingMedium

@@ -73,6 +73,7 @@ Page {
                 visible: slide.failed
 
                 Label {
+                    textFormat: Text.PlainText
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
@@ -90,6 +91,7 @@ Page {
 
     // Whisperfish's "n / m" (ViewImageGalleryPage.qml).
     Label {
+        textFormat: Text.PlainText
         anchors {
             top: parent.top
             topMargin: Theme.paddingLarge

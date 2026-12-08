@@ -149,12 +149,14 @@ Page {
                         bottomPadding: Theme.paddingMedium
 
                         Label {
+                            textFormat: Text.PlainText
                             width: parent.width
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.highlightColor
                             text: page.formatTime(modelData.editedAt)
                         }
                         Label {
+                            textFormat: Text.PlainText
                             width: parent.width
                             wrapMode: Text.Wrap
                             font.italic: modelData.text === ""

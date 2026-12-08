@@ -94,6 +94,7 @@ CoverBackground {
 
     // Not ready, or offline: say so instead.
     Label {
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         visible: !cover.ready
         width: parent.width - 2 * Theme.paddingLarge
@@ -115,10 +116,12 @@ CoverBackground {
             spacing: Theme.paddingMedium
             Label {
                 id: count
+                textFormat: Text.PlainText
                 font.pixelSize: Theme.fontSizeHuge
                 text: cover.unread
             }
             Label {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: count.verticalCenter
                 width: cover.width - count.width - 2 * Theme.paddingLarge - Theme.paddingMedium
                 wrapMode: Text.Wrap
@@ -136,6 +139,7 @@ CoverBackground {
             Column {
                 width: parent.width
                 Label {
+                    textFormat: Text.PlainText
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeExtraSmall
@@ -143,6 +147,7 @@ CoverBackground {
                     text: model.name
                 }
                 Label {
+                    textFormat: Text.PlainText
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeTiny

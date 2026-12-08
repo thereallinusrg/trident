@@ -55,6 +55,7 @@ Page {
                         onClicked: page.react(modelData)
 
                         Label {
+                            textFormat: Text.PlainText
                             anchors.centerIn: parent
                             font.pixelSize: Theme.fontSizeExtraLarge
                             text: modelData

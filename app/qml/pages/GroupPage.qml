@@ -167,12 +167,14 @@ Page {
                     verticalCenter: parent.verticalCenter
                 }
                 Label {
+                    textFormat: Text.PlainText
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     color: highlighted ? Theme.highlightColor : Theme.primaryColor
                     text: model.name
                 }
                 Label {
+                    textFormat: Text.PlainText
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeSmall
