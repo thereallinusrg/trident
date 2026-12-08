@@ -6,6 +6,7 @@
 #pragma once
 
 #include <QObject>
+#include <QSet>
 #include <QString>
 
 class NotificationActions : public QObject
@@ -22,6 +23,14 @@ public:
 
     bool isRegistered() const;
 
+    // Any process on the session bus can call this interface, so reply and markRead act only on a conversation
+    // whose notification this app shows (#66). QML calls these as it shows and closes them.
+    Q_INVOKABLE void allow(const QString &conversationId);
+    Q_INVOKABLE void revoke(const QString &conversationId);
+
+    // The bridge's text limit (MAX_TEXT_MESSAGE_BYTES): a notification reply is never split into several messages.
+    static const int MaxReplyBytes = 6000;
+
 public slots:
     // Called by lipstick. `text` is what the user typed into the notification's reply field (appended by lipstick).
     Q_SCRIPTABLE void openConversation(const QString &conversationId);
@@ -34,5 +43,9 @@ signals:
     void replyRequested(const QString &conversationId, const QString &text);
 
 private:
+    // True and forgets the conversation if it may be acted on; else logs who tried.
+    bool take(const QString &conversationId, const char *action);
+
     bool m_registered;
+    QSet<QString> m_allowed;
 };

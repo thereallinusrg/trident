@@ -141,6 +141,23 @@ each); map from model views, not the Svelte-shaped viewmodel stores; mark every 
 - **`MediaTools`** (C++, `QtConcurrent`): `prepareImage`, `probeVideo`.
 - **Pickers**: `Sailfish.Pickers` `MultiContentPickerDialog` (Whisperfish `qml/components/ChatTextInput.qml`).
 
+### D-Bus interface (notification actions, #66)
+
+The app owns `ch.linusrg.trident` on the session bus (Sailjail allows `<OrganizationName>.<ApplicationName>`) and
+exports `/ch/linusrg/trident`, interface `ch.linusrg.trident`, for the actions lipstick runs from our notifications
+(`app/src/notificationactions.cpp`):
+
+| Method | Does |
+|---|---|
+| `openConversation(s conversationId)` | brings the app up with that chat open |
+| `markRead(s conversationId)` | `conversations.markRead` |
+| `reply(s conversationId, s text)` | `messages.sendText`, then `conversations.markRead` |
+
+Any unsandboxed process on the session bus can call these (as with Whisperfish). So `markRead` and `reply` act only
+on a conversation whose notification the app currently shows, once per notification; `reply` ignores empty text and
+text over 6000 bytes; anything else is logged and dropped. Not yet done: accepting calls only from lipstick's bus name
+(needs checking on the device that it is stable).
+
 ## Risks
 
 1. Memory/CPU: up to 100 MiB through the worker endpoint, encrypted, maybe transcoded in Node. Measure in tasks 25–26;
