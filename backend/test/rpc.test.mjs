@@ -153,3 +153,45 @@ test('the media cache is emptied on start and on exit', async () => {
     await exited;
     assert.equal(fs.existsSync(media), false);
 });
+
+test('device.unlink with force deletes the profile in any state, and the bridge exits (#69)', async () => {
+    // A bridge of its own: this one exits.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trident-test-'));
+    const profile = path.join(dir, 'profile');
+    const socket = path.join(dir, 's');
+    const child = spawn(process.execPath, [DIST, profile, socket], {stdio: 'ignore'});
+    const exited = new Promise((resolve) => child.on('exit', resolve));
+    try {
+        const callOn = async (method, params) => {
+            const saved = socketPath;
+            socketPath = socket;
+            try {
+                return await call(method, params);
+            } finally {
+                socketPath = saved;
+            }
+        };
+        for (let attempt = 0; ; attempt++) {
+            assert.ok(attempt < 120, 'bridge did not start');
+            if (fs.existsSync(socket) && (await callOn('getState')).result?.state === 'unlinked') {
+                break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        // What a profile holds before linking; enough to see it go.
+        fs.mkdirSync(path.join(profile, 'data'), {recursive: true});
+        fs.writeFileSync(path.join(profile, 'data', 'x'), 'x');
+        // Without force nothing happens.
+        assert.equal((await callOn('device.unlink', {})).error?.code, -32000);
+        assert.ok(fs.existsSync(path.join(profile, 'data', 'x')));
+        assert.deepEqual((await callOn('device.unlink', {force: true})).result, {});
+        assert.equal(await exited, 0);
+        assert.deepEqual(
+            fs.readdirSync(profile).filter((name) => !fs.statSync(path.join(profile, name)).isSocket()),
+            [],
+        );
+    } finally {
+        child.kill();
+        fs.rmSync(dir, {recursive: true, force: true});
+    }
+});

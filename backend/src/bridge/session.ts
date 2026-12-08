@@ -189,6 +189,7 @@ const RENAME_GROUP_PARAMS = v.object({conversationId: v.string(), name: boundedN
 const GROUP_MEMBERS_PARAMS = v.object({conversationId: v.string(), members: v.array(v.string())});
 const LEAVE_GROUP_PARAMS = v.object({conversationId: v.string(), delete: v.boolean().optional()});
 const RENAME_DEVICE_PARAMS = v.object({name: v.string()});
+const UNLINK_PARAMS = v.object({force: v.boolean().optional()});
 const SEND_TEXT_PARAMS = v.object({
     conversationId: v.string(),
     text: v.string(),
@@ -534,7 +535,7 @@ export class BridgeSession {
                 await this._deleteGroup(parseParams(CONVERSATION_PARAMS, params).conversationId),
             'profile.get': async () => await this._getProfile(),
             'device.rename': async (params) => await this._renameDevice(parseParams(RENAME_DEVICE_PARAMS, params).name),
-            'device.unlink': async () => await this._unlink(),
+            'device.unlink': async (params) => await this._unlink(parseParams(UNLINK_PARAMS, params ?? {})),
             'messages.page': async (params) => await this._pageMessages(parseParams(PAGE_PARAMS, params)),
             'messages.sendText': async (params) =>
                 await this._sendText(parseParams(SEND_TEXT_PARAMS, params)),
@@ -1393,12 +1394,22 @@ export class BridgeSession {
      * Desktop's "Remove ID and data" (DeleteProfileModal.svelte): drop this device from the mediator, delete the
      * profile, restart. The app restarts the backend, which comes up `unlinked`.
      */
-    private async _unlink(): Promise<object> {
-        const backend = this._readyBackend();
-        try {
-            await backend.connectionManager.selfKickFromMediator();
-        } catch (error) {
-            throw new RpcError(ErrorCode.BACKEND_ERROR, `Unlinking failed: ${String(error)}`);
+    /**
+     * Desktop's "Remove ID and data". With `force` (#69) the profile goes even if the device can't drop itself from
+     * the mediator (offline, already removed by the phone, locked, failed), in any state.
+     */
+    private async _unlink(params: {force?: boolean}): Promise<object> {
+        const force = params.force === true;
+        if (!force || this._state === 'ready') {
+            const backend = this._readyBackend();
+            try {
+                await backend.connectionManager.selfKickFromMediator();
+            } catch (error) {
+                if (!force) {
+                    throw new RpcError(ErrorCode.BACKEND_ERROR, `Unlinking failed: ${String(error)}`);
+                }
+                this._log.warn(`Could not drop this device from the mediator, deleting the profile anyway: ${error}`);
+            }
         }
         this._log.info('Unlinked; deleting the profile');
         await this._worker?.terminate();

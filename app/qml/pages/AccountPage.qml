@@ -105,6 +105,27 @@ Page {
                 running: window.unlinking
                 visible: running
             }
+
+            // Offline, or the phone already removed this device: delete the data anyway (#69).
+            Label {
+                textFormat: Text.PlainText
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                visible: window.unlinkFailed
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryHighlightColor
+                text: qsTr("This device could not be removed from your account. You can still delete its data. " +
+                           "Your phone may then keep listing Trident under linked devices; remove it there.")
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: window.unlinkFailed
+                enabled: !window.unlinking
+                text: qsTr("Remove data from this device only")
+                onClicked: remorse.execute(qsTr("Removing data"), function () { window.unlink(true) })
+            }
         }
 
         VerticalScrollDecorator {}

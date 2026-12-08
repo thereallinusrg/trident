@@ -286,7 +286,7 @@ export interface Methods {
     readonly 'settings.get': {params: undefined; result: Settings};
     readonly 'settings.update': {params: {readonly autoDownload?: Settings['autoDownload']}; result: Settings};
     readonly 'device.rename': {params: {readonly name: string}; result: object};
-    readonly 'device.unlink': {params: undefined; result: object};
+    readonly 'device.unlink': {params: {readonly force?: boolean} | undefined; result: object};
     readonly 'messages.page': {
         params: {readonly conversationId: string; readonly before?: string; readonly limit?: number};
         result: readonly Message[];
