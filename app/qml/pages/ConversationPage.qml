@@ -385,7 +385,7 @@ Page {
                 horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.highlightColor
-                text: Format.formatDate(new Date(model.day), Formatter.TimepointSectionRelative)
+                text: appLanguage.day(new Date(model.day))
             }
 
             ListItem {

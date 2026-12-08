@@ -37,6 +37,23 @@ private slots:
         QCOMPARE(translator.translate("C", "Grüezi"), QStringLiteral("Grüezi"));
     }
 
+    void dayInTheAppsLanguage()
+    {
+        const QDate today(2026, 12, 8); // a Tuesday
+        const QLocale gsw = Language::localeOf("gsw");
+        QCOMPARE(Language::day(today, today, gsw), QStringLiteral("Today")); // tr(): the test loads no translation
+        QCOMPARE(Language::day(today.addDays(1), today, gsw), QStringLiteral("Today"));
+        QCOMPARE(Language::day(today.addDays(-1), today, gsw), QStringLiteral("Yesterday"));
+        QCOMPARE(Language::day(today.addDays(-4), today, Language::localeOf("en")), QStringLiteral("Friday"));
+        QCOMPARE(Language::day(today.addDays(-4), today, Language::localeOf("de")), QStringLiteral("Freitag"));
+        QCOMPARE(Language::day(today.addDays(-4), today, gsw), gsw.standaloneDayName(5));
+        QVERIFY(gsw.standaloneDayName(5) != QStringLiteral("Friday"));
+        QCOMPARE(Language::day(today.addDays(-7), today, Language::localeOf("de")), QStringLiteral("1 Dezember"));
+        QCOMPARE(Language::day(QDate(2025, 3, 2), today, Language::localeOf("en")), QStringLiteral("2 March 2025"));
+        qInfo() << "Swiss German:" << Language::day(today.addDays(-4), today, gsw)
+                << Language::day(QDate(2025, 3, 2), today, gsw);
+    }
+
     void savedChoice()
     {
         QTemporaryDir dir;
