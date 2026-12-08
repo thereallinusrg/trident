@@ -286,6 +286,11 @@ export interface Methods {
     readonly 'settings.get': {params: undefined; result: Settings};
     readonly 'settings.update': {params: {readonly autoDownload?: Settings['autoDownload']}; result: Settings};
     readonly 'device.rename': {params: {readonly name: string}; result: object};
+    readonly 'dialogs.list': {params: undefined; result: readonly Dialog[]};
+    readonly 'dialogs.respond': {
+        params: {readonly id: string; readonly action: 'confirmed' | 'dismissed'};
+        result: object;
+    };
     readonly 'device.unlink': {params: {readonly force?: boolean} | undefined; result: object};
     readonly 'messages.page': {
         params: {readonly conversationId: string; readonly before?: string; readonly limit?: number};
@@ -356,6 +361,26 @@ export interface MessageNotification {
     readonly silent: boolean;
 }
 
+/**
+ * Upstream's system dialogs that Trident shows (#53); see v1.md for what each means and which answer does what.
+ * Desktop: `app/ui/components/partials/system-dialog/`.
+ */
+export type Dialog =
+    | {
+          readonly id: string;
+          readonly type: 'connection-error';
+          readonly error:
+              | 'client-update-required'
+              | 'client-was-dropped'
+              | 'device-slot-state-mismatch'
+              | 'mediator-update-required';
+      }
+    | {readonly id: string; readonly type: 'server-alert'; readonly text: string}
+    | {
+          readonly id: string;
+          readonly type: 'device-cookie-mismatch' | 'device-protocols-incompatible' | 'unrecoverable-state';
+      };
+
 export interface Notifications {
     readonly 'state.events': State;
     readonly 'linking.events': LinkingEvent;
@@ -363,6 +388,8 @@ export interface Notifications {
     readonly 'messages.events': {readonly message: Message};
     readonly 'messages.removed': {readonly conversationId: string; readonly messageId: string};
     readonly 'notifications.events': MessageNotification;
+    readonly 'dialogs.events': Dialog;
+    readonly 'dialogs.closed': {readonly id: string};
 }
 
 export const ErrorCode = {

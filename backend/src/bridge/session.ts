@@ -26,6 +26,7 @@ import type {
 } from '~/common/dom/backend';
 import {BackendController} from '~/common/dom/backend/controller';
 import {createEndpointService, ensureEndpoint} from '~/common/dom/utils/endpoint';
+import {TRANSFER_HANDLER} from '~/common/index';
 import type {SystemInfo} from '~/common/electron-ipc';
 import {
     AcquaintanceLevel,
@@ -58,7 +59,7 @@ import {
     type MessageId,
 } from '~/common/network/types';
 import {randomMessageId} from '~/common/network/protocol/utils';
-import type {RemoteProxy} from '~/common/utils/endpoint';
+import {PROXY_HANDLER, type RemoteProxy} from '~/common/utils/endpoint';
 import {isSingleUnicodeEmoji} from '~/common/utils/emoji';
 import {EVERYONE_IDENTITY_STRING, getMentionedIdentities} from '~/common/utils/mentions';
 import type {AnyMention} from '~/common/viewmodel/utils/mentions';
@@ -116,6 +117,7 @@ import {RpcError, type RpcHandlers} from './rpc-server';
 import {createNotificationCreator, type NotificationTarget} from './notification-creator';
 import {receiverOf, type Receiver, type TaggedLookup} from './receivers';
 import {createStubServices} from './stub-services';
+import {createSystemDialogs, type SystemDialogs} from './system-dialogs';
 import {desktopHtmlToStyledText, hasFormatting, mentionsAsText} from './text-html';
 
 type Notify = <TMethod extends keyof Notifications>(method: TMethod, params: Notifications[TMethod]) => void;
@@ -190,6 +192,7 @@ const GROUP_MEMBERS_PARAMS = v.object({conversationId: v.string(), members: v.ar
 const LEAVE_GROUP_PARAMS = v.object({conversationId: v.string(), delete: v.boolean().optional()});
 const RENAME_DEVICE_PARAMS = v.object({name: v.string()});
 const UNLINK_PARAMS = v.object({force: v.boolean().optional()});
+const DIALOG_RESPOND_PARAMS = v.object({id: v.string(), action: v.union(v.literal('confirmed'), v.literal('dismissed'))});
 const SEND_TEXT_PARAMS = v.object({
     conversationId: v.string(),
     text: v.string(),
@@ -498,7 +501,16 @@ export class BridgeSession {
         private readonly _notify: Notify,
         /** Where the app puts prepared files to send (`messages.sendFiles` deletes them). */
         private readonly _outbox: string = path.join(os.tmpdir(), 'trident-outbox'),
-    ) {}
+    ) {
+        this._dialogs = createSystemDialogs(
+            (method, params) => this._notify(method, params as never),
+            this._logging.logger('dialog'),
+            (object) => Object.assign(object, {[TRANSFER_HANDLER]: PROXY_HANDLER}),
+        );
+    }
+
+    /** Upstream's system dialogs, kept across backend restarts so an app that connects later gets them (#53). */
+    private readonly _dialogs: SystemDialogs;
 
     private get _log(): Logger {
         return this._logging.logger('session');
@@ -507,6 +519,14 @@ export class BridgeSession {
     public get handlers(): RpcHandlers {
         return {
             getState: () => this._getState(),
+            'dialogs.list': () => this._dialogs.list(),
+            'dialogs.respond': (params) => {
+                const {id, action} = parseParams(DIALOG_RESPOND_PARAMS, params);
+                if (!this._dialogs.respond(id, action)) {
+                    throw new RpcError(ErrorCode.NOT_FOUND, `No open dialog ${id}`);
+                }
+                return {};
+            },
             'linking.start': () => this._startLinking(),
             unlock: async (params) => await this._unlock(parseParams(UNLOCK_PARAMS, params).password),
             'conversations.list': async () => await this._listConversations(),
@@ -715,6 +735,7 @@ export class BridgeSession {
         };
         const services: ServicesForBackendController = {
             ...createStubServices(this._logging.logger('stub')),
+            systemDialog: this._dialogs.service,
             notification: createNotificationCreator(
                 async (tag, messageId) => await this._notificationTarget(tag, messageId),
                 (event) => this._notify('notifications.events', event),

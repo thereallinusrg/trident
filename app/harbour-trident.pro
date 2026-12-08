@@ -45,6 +45,7 @@ DISTFILES += \
     qml/pages/MessageDetailsPage.qml \
     qml/pages/SendFilesDialog.qml \
     qml/pages/SettingsPage.qml \
+    qml/pages/SystemDialogPage.qml \
     qml/pages/AboutPage.qml
 
 # Lipstick notification categories: sound, LED and banner for messages; the quiet one for muted-sound chats.

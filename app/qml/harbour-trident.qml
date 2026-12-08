@@ -87,6 +87,25 @@ ApplicationWindow {
         pageStack.replaceAbove(null, statePage)
     }
 
+    // Upstream's system dialogs waiting for an answer, oldest first (dialogs.list / dialogs.events, #53). The first
+    // one is shown on top of whatever page is open; the next after it is answered.
+    property var dialogs: []
+    function showDialog() {
+        if (pageStack.busy) {
+            return
+        }
+        var shown = pageStack.find(function (page) { return page.objectName === "systemDialog" })
+        if (shown && !dialogs.some(function (dialog) { return dialog.id === shown.dialog.id })) {
+            // Answered elsewhere or closed by upstream.
+            pageStack.pop(pageStack.previousPage(shown))
+            return
+        }
+        if (!shown && dialogs.length > 0) {
+            pageStack.push(Qt.resolvedUrl("pages/SystemDialogPage.qml"), {dialog: dialogs[0]})
+        }
+    }
+    onDialogsChanged: showDialog()
+
     initialPage: Component { StatusPage {} }
     cover: Qt.resolvedUrl("cover/CoverPage.qml")
     allowedOrientations: defaultAllowedOrientations
@@ -95,7 +114,10 @@ ApplicationWindow {
 
     Connections {
         target: pageStack
-        onBusyChanged: window.showStatePage()
+        onBusyChanged: {
+            window.showStatePage()
+            window.showDialog()
+        }
     }
 
     Connections {
@@ -103,6 +125,19 @@ ApplicationWindow {
         onNotification: {
             if (method === "linking.events") {
                 window.linking = params
+            } else if (method === "dialogs.events") {
+                window.dialogs = window.dialogs.concat([params])
+            } else if (method === "dialogs.closed") {
+                window.dialogs = window.dialogs.filter(function (dialog) { return dialog.id !== params.id })
+            }
+        }
+        onConnectedChanged: {
+            if (rpc.connected) {
+                rpc.call("dialogs.list", {}, function (error, result) {
+                    window.dialogs = error ? [] : result
+                })
+            } else {
+                window.dialogs = []
             }
         }
         onStateChanged: {

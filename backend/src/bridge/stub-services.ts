@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Shim 5: the app-side services the backend calls through `BackendInit`. For the spikes every method
-// is a logged no-op; the bridge replaces them one by one (electron, media, notification, dialogs, WebRTC).
+// is a logged no-op; the bridge replaces them one by one (electron, media, WebRTC; notification and systemDialog
+// already are).
 import type {ServicesForBackendController} from '~/common/backend';
 import type {Logger} from '~/common/logging';
 
 type StubbedServices = Pick<
     ServicesForBackendController,
-    'electron' | 'media' | 'notification' | 'systemDialog' | 'webRtc'
+    'electron' | 'media' | 'notification' | 'webRtc'
 >;
 
 function stubService(name: string, log: Logger): object {
@@ -29,7 +30,6 @@ export function createStubServices(log: Logger): StubbedServices {
         electron: stubService('electron', log),
         media: stubService('media', log),
         notification: stubService('notification', log),
-        systemDialog: stubService('systemDialog', log),
         webRtc: stubService('webRtc', log),
     } as unknown as StubbedServices;
 }
