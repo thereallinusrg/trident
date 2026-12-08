@@ -12,6 +12,7 @@ import {ResettableDelayed} from '@threema/ts-utils/delayed/resettable-delayed';
 import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 
+import {APP_CONFIG} from '~/app/config';
 import type {I18nType} from '~/app/ui/i18n-types';
 import {EMOJI_LIST} from '~/app/ui/linking/emoji-list';
 import {getGroupReceiverDataMemberCount} from '~/app/ui/components/partials/group-detail/internal/group-content/helpers';
@@ -615,6 +616,13 @@ export class BridgeSession {
             if (this._linkingPassword === undefined) {
                 throw new RpcError(ErrorCode.WRONG_STATE, 'The linking flow is not waiting for a password');
             }
+            // Like Desktop's SetPassword.svelte: only when setting a password, never when unlocking.
+            if (password.length < APP_CONFIG.MIN_PASSWORD_LENGTH) {
+                throw new RpcError(
+                    ErrorCode.INVALID_PARAMS,
+                    `The password needs at least ${APP_CONFIG.MIN_PASSWORD_LENGTH} characters`,
+                );
+            }
             this._linkingPassword.resolve(password);
             this._linkingPassword = undefined;
             return {};
@@ -671,7 +679,7 @@ export class BridgeSession {
                 case 'waiting-for-password':
                     shouldStorePassword.resolve(false);
                     this._linkingPassword = userPassword;
-                    event = {state: state.state};
+                    event = {state: state.state, minPasswordLength: APP_CONFIG.MIN_PASSWORD_LENGTH};
                     break;
                 case 'waiting-for-old-profile-password':
                 case 'restoration-identity-mismatch':

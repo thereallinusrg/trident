@@ -5,8 +5,12 @@ import Sailfish.Silica 1.0
 import "../components"
 
 Page {
+    id: page
+
     readonly property var linking: window.linking
     readonly property string step: linking.state || ""
+    // Upstream's APP_CONFIG.MIN_PASSWORD_LENGTH, from the waiting-for-password event (#55).
+    readonly property int minPasswordLength: linking.minPasswordLength || 0
 
     SilicaFlickable {
         anchors.fill: parent
@@ -73,7 +77,8 @@ Page {
                 id: password
                 width: parent.width
                 visible: step === "waiting-for-password"
-                label: qsTr("Password")
+                label: tooShort ? qsTr("At least %n characters", "", page.minPasswordLength) : qsTr("Password")
+                readonly property bool tooShort: text.length < page.minPasswordLength
                 EnterKey.iconSource: "image://theme/icon-m-enter-next"
                 EnterKey.onClicked: repeat.focus = true
             }
@@ -99,7 +104,7 @@ Page {
                 id: setPassword
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: step === "waiting-for-password"
-                enabled: password.text !== "" && repeat.text === password.text
+                enabled: password.text !== "" && !password.tooShort && repeat.text === password.text
                 text: qsTr("Set password")
                 onClicked: window.unlock(password.text, remember.checked, false)
             }
