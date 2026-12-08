@@ -1,0 +1,4 @@
+# sha256 of node-v<version>-linux-arm64.tar.xz, the Node that ships in the RPM (#64). Read by Dockerfile.sfos and
+# scripts/build-rpm.sh; scripts/bump-upstream.sh adds the line for a new version. A version without a line fails the
+# build. Format: <version> <sha256>
+24.22.1 dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e
