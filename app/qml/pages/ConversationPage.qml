@@ -618,8 +618,9 @@ Page {
                 x: model.outbound ? parent.width - width - Theme.horizontalPageMargin - item.pad
                                   : Theme.horizontalPageMargin + item.pad
                 y: item.pad
-                width: attachment.item ? attachment.width
-                                       : Math.min(Math.max(body.implicitWidth, quote.implicitWidth, reactionRow.chipsWidth,
+                // The item's own width: the Loader's follows it a moment later, which Qt 5.6 reported as a binding loop.
+                width: attachment.item ? attachment.item.width
+                                       : Math.min(Math.max(bodyWidth.implicitWidth, quote.implicitWidth, reactionRow.chipsWidth,
                                                            senderLabel.visible ? senderLabel.implicitWidth : 0),
                                                   page.width * 0.75 - 2 * item.pad)
 
@@ -641,10 +642,18 @@ Page {
                     visible: model.hasQuote
                     width: parent.width
                     height: visible ? quoteColumn.height + Theme.paddingSmall : 0
-                    implicitWidth: visible ? Math.max(quoteSenderLabel.implicitWidth, quoteTextLabel.implicitWidth)
+                    implicitWidth: visible ? Math.max(quoteSenderLabel.implicitWidth, quoteTextWidth.implicitWidth)
                                              + 2 * Theme.paddingMedium : 0
                     enabled: model.quoteId !== ""
                     onClicked: page.jumpTo(model.quoteId)
+
+                    // See bodyWidth.
+                    Text {
+                        id: quoteTextWidth
+                        visible: false
+                        font: quoteTextLabel.font
+                        text: quoteTextLabel.text
+                    }
 
                     Rectangle {
                         width: Theme.paddingSmall / 2
@@ -704,6 +713,16 @@ Page {
                     textFormat: styled ? Text.StyledText : Text.PlainText
                     text: model.type === "deleted" ? qsTr("Message deleted") : styled ? model.html : model.text
                     onLinkActivated: Qt.openUrlExternally(link)
+                }
+                // The body's natural width, for the bubble. Not body.implicitWidth: on Qt 5.6 a wrapped label's
+                // implicitWidth changes once the bubble sets its width, which re-ran the bubble's width binding
+                // ("Binding loop detected for property width"). Invisible items take no space in the Column.
+                Text {
+                    id: bodyWidth
+                    visible: false
+                    font: body.font
+                    textFormat: body.textFormat
+                    text: body.text
                 }
                 // Reactions grouped by emoji, own ones highlighted; tapping one adds or withdraws your own.
                 Flow {
