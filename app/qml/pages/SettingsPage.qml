@@ -100,6 +100,12 @@ Page {
                       ? qsTr("The password is saved in the device's keychain, so Trident unlocks by itself.")
                       : qsTr("The password is not saved; Trident asks for it on every start.")
             }
+            // The Column has no spacing; without this the button touches the text above.
+            Item {
+                width: 1
+                height: Theme.paddingLarge
+                visible: passwordStore.saved
+            }
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: passwordStore.saved

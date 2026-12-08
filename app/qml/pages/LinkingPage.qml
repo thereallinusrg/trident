@@ -34,7 +34,7 @@ Page {
                     case "":
                         return qsTr("Starting…")
                     case "waiting-for-handshake":
-                        return qsTr("On your phone, open the messenger, add a linked device and scan this code.")
+                        return qsTr("On your phone, open Threema, add a linked device and scan this code.")
                     case "nominated":
                         return qsTr("Does your phone show the same three emojis, in this order? Then confirm there.")
                     case "syncing":

@@ -8,10 +8,6 @@
         <translation>Über</translation>
     </message>
     <message>
-        <source>A linked secondary device for your messenger account, built on the AGPL-licensed backend of its desktop client.</source>
-        <translation>Ein verknüpftes Zweitgerät für dein Messenger-Konto, gebaut auf dem AGPL-lizenzierten Backend seines Desktop-Clients.</translation>
-    </message>
-    <message>
         <source>Source code</source>
         <translation>Quellcode</translation>
     </message>
@@ -30,6 +26,10 @@
     <message>
         <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL).</source>
         <translation>Vieles an der Oberfläche folgt &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, dem Signal-Client für Sailfish OS; der zoombare Bildbetrachter ist dessen Code (AGPL).</translation>
+    </message>
+    <message>
+        <source>An unofficial linked device for your Threema account, built on the AGPL-licensed backend of Threema Desktop.</source>
+        <translation>Ein inoffizielles verknüpftes Gerät für dein Threema-Konto, gebaut auf dem AGPL-lizenzierten Backend von Threema Desktop.</translation>
     </message>
 </context>
 <context>
@@ -733,10 +733,6 @@
         <translation>Startet…</translation>
     </message>
     <message>
-        <source>On your phone, open the messenger, add a linked device and scan this code.</source>
-        <translation>Öffne auf deinem Telefon den Messenger, füge ein verknüpftes Gerät hinzu und scanne diesen Code.</translation>
-    </message>
-    <message>
         <source>Does your phone show the same three emojis, in this order? Then confirm there.</source>
         <translation>Zeigt dein Telefon dieselben drei Emojis in dieser Reihenfolge? Dann bestätige dort.</translation>
     </message>
@@ -790,6 +786,10 @@
     <message>
         <source>Set password</source>
         <translation>Passwort festlegen</translation>
+    </message>
+    <message>
+        <source>On your phone, open Threema, add a linked device and scan this code.</source>
+        <translation>Öffne auf deinem Telefon Threema, füge ein verknüpftes Gerät hinzu und scanne diesen Code.</translation>
     </message>
 </context>
 <context>
@@ -1250,10 +1250,6 @@
         <translation>Verbindung von einem anderen Gerät</translation>
     </message>
     <message>
-        <source>Incompatible app on your phone</source>
-        <translation>Inkompatible App auf deinem Telefon</translation>
-    </message>
-    <message>
         <source>Unrecoverable state</source>
         <translation>Nicht wiederherstellbarer Zustand</translation>
     </message>
@@ -1282,16 +1278,8 @@
         <translation>Der Server verwendet eine veraltete Protokollversion und muss zuerst aktualisiert werden. Bitte wende dich an den Administrator des Servers.</translation>
     </message>
     <message>
-        <source>The server has detected a connection from a different device with the same ID. If you haven&apos;t used your ID on another device recently, contact support.</source>
-        <translation>Der Server hat eine Verbindung von einem anderen Gerät mit derselben ID erkannt. Wenn du deine ID in letzter Zeit auf keinem anderen Gerät verwendet hast, wende dich an den Support.</translation>
-    </message>
-    <message>
         <source>If you have, link this device again. Your phone keeps your messages.</source>
         <translation>Wenn doch, verknüpfe dieses Gerät erneut. Dein Telefon behält deine Nachrichten.</translation>
-    </message>
-    <message>
-        <source>The app on your phone is not compatible with this version. Update the app on your phone and link this device again.</source>
-        <translation>Die App auf deinem Telefon ist mit dieser Version nicht kompatibel. Aktualisiere die App auf deinem Telefon und verknüpfe dieses Gerät erneut.</translation>
     </message>
     <message>
         <source>The data on this device is in an unrecoverable state. To prevent data loss, it can&apos;t send or receive new messages. Link this device again to continue.</source>
@@ -1320,6 +1308,18 @@
     <message>
         <source>OK</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>Incompatible Threema app on your phone</source>
+        <translation>Inkompatible Threema-App auf deinem Telefon</translation>
+    </message>
+    <message>
+        <source>The server has detected a connection from a different device with the same ID. If you haven&apos;t used your ID on another device recently, contact Threema support.</source>
+        <translation>Der Server hat eine Verbindung von einem anderen Gerät mit derselben ID erkannt. Wenn du deine ID in letzter Zeit auf keinem anderen Gerät verwendet hast, wende dich an den Threema-Support.</translation>
+    </message>
+    <message>
+        <source>The Threema app on your phone is not compatible with this version. Update Threema on your phone and link this device again.</source>
+        <translation>Die Threema-App auf deinem Telefon ist mit dieser Version nicht kompatibel. Aktualisiere Threema auf deinem Telefon und verknüpfe dieses Gerät erneut.</translation>
     </message>
 </context>
 <context>

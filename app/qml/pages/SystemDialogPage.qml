@@ -47,7 +47,7 @@ Page {
                     case "device-cookie-mismatch":
                         return qsTr("Connection from another device")
                     case "device-protocols-incompatible":
-                        return qsTr("Incompatible app on your phone")
+                        return qsTr("Incompatible Threema app on your phone")
                     case "unrecoverable-state":
                         return qsTr("Unrecoverable state")
                     default:
@@ -80,11 +80,11 @@ Page {
                         return page.dialog.text || ""
                     case "device-cookie-mismatch":
                         return qsTr("The server has detected a connection from a different device with the same ID. "
-                                    + "If you haven't used your ID on another device recently, contact support.")
+                                    + "If you haven't used your ID on another device recently, contact Threema support.")
                                + "\n\n" + qsTr("If you have, link this device again. Your phone keeps your messages.")
                     case "device-protocols-incompatible":
-                        return qsTr("The app on your phone is not compatible with this version. Update the app on "
-                                    + "your phone and link this device again.")
+                        return qsTr("The Threema app on your phone is not compatible with this version. Update Threema "
+                                    + "on your phone and link this device again.")
                     case "unrecoverable-state":
                         return qsTr("The data on this device is in an unrecoverable state. To prevent data loss, it "
                                     + "can't send or receive new messages. Link this device again to continue.")

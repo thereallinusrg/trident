@@ -8,10 +8,6 @@
         <translation>Über</translation>
     </message>
     <message>
-        <source>A linked secondary device for your messenger account, built on the AGPL-licensed backend of its desktop client.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Source code</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29,6 +25,10 @@
     </message>
     <message>
         <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>An unofficial linked device for your Threema account, built on the AGPL-licensed backend of Threema Desktop.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -733,10 +733,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>On your phone, open the messenger, add a linked device and scan this code.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Does your phone show the same three emojis, in this order? Then confirm there.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -789,6 +785,10 @@
     </message>
     <message>
         <source>Set password</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On your phone, open Threema, add a linked device and scan this code.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1248,10 +1248,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Incompatible app on your phone</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Unrecoverable state</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1280,15 +1276,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The server has detected a connection from a different device with the same ID. If you haven&apos;t used your ID on another device recently, contact support.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>If you have, link this device again. Your phone keeps your messages.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The app on your phone is not compatible with this version. Update the app on your phone and link this device again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1318,6 +1306,18 @@
     <message>
         <source>OK</source>
         <translation>Aso guet</translation>
+    </message>
+    <message>
+        <source>Incompatible Threema app on your phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The server has detected a connection from a different device with the same ID. If you haven&apos;t used your ID on another device recently, contact Threema support.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The Threema app on your phone is not compatible with this version. Update Threema on your phone and link this device again.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
