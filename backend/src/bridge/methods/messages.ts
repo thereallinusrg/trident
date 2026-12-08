@@ -14,11 +14,15 @@ import {isSingleUnicodeEmoji} from '~/common/utils/emoji';
 import {ErrorCode, type Message as MessageDto, type MessageDetails} from '../../../rpc-schema/v1';
 import {
     actionContext,
+    conversationBundle,
+    type ConversationStore,
     getConversation,
     getMessage,
+    type MessageStore,
     parseParams,
     type SessionContext,
 } from '../context';
+import {pageEntries, serialized, storesOf, UnknownMessageError} from '../message-window';
 import {commonView, editableMessage, fileInfo, isFileBased, messageDto} from '../dto/message';
 import {
     canDeleteForEveryone,
@@ -80,17 +84,20 @@ const REACT_PARAMS = v.object({
 async function pageMessages(ctx: SessionContext, params: {conversationId: string; before?: string; limit?: number}): Promise<MessageDto[]> {
     const conversation = await getConversation(ctx, params.conversationId);
     const limit = Math.max(1, Math.min(params.limit ?? 50, 500));
-    const all = [...(await conversation.get().controller.getAllMessages()).get()]
-        .map((store) => ({store, ordinal: store.get().view.ordinal, id: String(store.get().view.id)}))
-        .sort((a, b) => a.ordinal - b.ordinal);
-    let end = all.length;
-    if (params.before !== undefined) {
-        end = all.findIndex(({id}) => id === params.before);
-        if (end === -1) {
-            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${params.before}`);
+    let page: {store: MessageStore; id: string}[];
+    try {
+        page = await windowPage(ctx, params.conversationId, conversation, params.before, limit);
+    } catch (error) {
+        if (error instanceof RpcError) {
+            throw error;
         }
+        if (error instanceof UnknownMessageError) {
+            throw new RpcError(ErrorCode.NOT_FOUND, error.message);
+        }
+        // The window is new (#57) and only testable on a linked phone; if it fails, load every message as before.
+        ctx.log.warn('messages.page: the message window failed, loading every message:', error);
+        page = await allMessagesPage(conversation, params.before, limit);
     }
-    const page = all.slice(Math.max(0, end - limit), end);
     const context = await actionContext(ctx, params.conversationId, conversation);
     // One message the bridge can't convert must not hide the rest of the history: skip it and log why.
     const results = await Promise.allSettled(
@@ -109,6 +116,46 @@ async function pageMessages(ctx: SessionContext, params: {conversationId: string
         }
     });
     return messages;
+}
+
+/** The page from Desktop's message window around `before` (#57): only the messages near it are loaded. */
+async function windowPage(
+    ctx: SessionContext,
+    conversationId: string,
+    conversation: ConversationStore,
+    before: string | undefined,
+    limit: number,
+): Promise<{store: MessageStore; id: string}[]> {
+    // A message the conversation doesn't have never shows up in a window: fail at once rather than wait for it.
+    if (
+        before !== undefined &&
+        (!/^\d+$/u.test(before) || !(await conversation.get().controller.hasMessage(BigInt(before) as MessageId)))
+    ) {
+        throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${before}`);
+    }
+    const bundle = await conversationBundle(ctx, conversation);
+    const entries = await serialized(ctx, conversationId, async () => await pageEntries(bundle, before, limit));
+    const stores = await storesOf(conversation, entries);
+    return stores.map((store) => ({store, id: String(store.get().view.id)}));
+}
+
+/** The page from every message of the conversation: slow in long chats, but needs nothing from the view model. */
+async function allMessagesPage(
+    conversation: ConversationStore,
+    before: string | undefined,
+    limit: number,
+): Promise<{store: MessageStore; id: string}[]> {
+    const all = [...(await conversation.get().controller.getAllMessages()).get()]
+        .map((store) => ({store, ordinal: store.get().view.ordinal, id: String(store.get().view.id)}))
+        .sort((a, b) => a.ordinal - b.ordinal);
+    let end = all.length;
+    if (before !== undefined) {
+        end = all.findIndex(({id}) => id === before);
+        if (end === -1) {
+            throw new RpcError(ErrorCode.NOT_FOUND, `Unknown message: ${before}`);
+        }
+    }
+    return all.slice(Math.max(0, end - limit), end);
 }
 
 async function sendText(ctx: SessionContext, params: {

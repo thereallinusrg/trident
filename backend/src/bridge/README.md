@@ -11,7 +11,7 @@ serves the versioned JSON-RPC API defined in `../../rpc-schema/` (docs/PLAN.md Â
   `RpcHandlers` stays the one registry, so a method missing anywhere fails the typecheck.
 - `dto/`: upstream's models as RPC v1 objects: conversation (and avatar), message (and quote), contact, text display.
 - `watch/`: subscriptions. `conversations.ts` follows every conversation and its last message (and holds the remote
-  stores, see the comment there); `open-conversations.ts` follows every message of the open ones.
+  stores, see the comment there); `open-conversations.ts` follows the messages in Desktop's message window of the open ones (`message-window.ts`, #57).
 - `media-cache.ts`: decrypted media for `media.fetch`, emptied on start and exit, LRU-capped.
 - `rpc-server.ts`: JSON-RPC 2.0 over a Unix socket, one JSON object per line.
 - `stub-services.ts`: logged no-op app-side services (see `../host/README.md`, shim 5).
