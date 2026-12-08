@@ -412,6 +412,8 @@ void MessageModel::open()
                        }
                        if (!error.isNull()) {
                            qWarning() << "messages.page failed:" << errorMessage(error);
+                           // Otherwise the chat just looks empty, with only messages arriving from now on.
+                           emit self->failed(tr("Could not load the messages: %1").arg(RpcClient::describeError(error)));
                            return;
                        }
                        self->reset(result.toList(), self->ownIdentity());

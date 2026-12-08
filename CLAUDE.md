@@ -15,8 +15,10 @@ list (§4) and risks. Work through §4 in order and stop at every ⏸ to report 
 - Node version = `upstream/threema-desktop/.nvmrc`. Re-read it; don't hardcode.
 - The bridge's JSON-RPC API in `backend/rpc-schema/` is versioned. Bump the version on any breaking change and
   update both `backend/` and `app/` in the same commit.
-- No Threema name, logo or app ID in our app UI or packaging. `ClientInfo` keeps upstream's identity
-  (`Threema Desktop`, platform code `Q`) for the test build. This is an open question for Threema (issue #4).
+- No Threema logo or app ID in our app UI or packaging. The name may appear in the app's text (where it helps,
+  e.g. "open Threema on your phone"); the About page says Trident is unofficial. The maintainer will present Trident
+  to Threema GmbH before publishing. `ClientInfo` keeps upstream's identity (`Threema Desktop`, platform code `Q`)
+  for the test build. This is an open question for Threema (issue #4).
 - License is AGPL-3.0. Every release must ship a source tarball including the subtree.
 - Prefer verifying over assuming. When something in `docs/PLAN.md` §6 is confirmed or disproven, update that
   section.

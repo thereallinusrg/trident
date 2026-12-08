@@ -38,8 +38,8 @@ Page {
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
                 color: Theme.secondaryHighlightColor
-                text: qsTr("A linked secondary device for your messenger account, built on the AGPL-licensed "
-                           + "backend of its desktop client.")
+                text: qsTr("An unofficial linked device for your Threema account, built on the AGPL-licensed "
+                           + "backend of Threema Desktop.")
             }
 
             Button {

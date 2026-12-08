@@ -92,9 +92,23 @@ async function pageMessages(ctx: SessionContext, params: {conversationId: string
     }
     const page = all.slice(Math.max(0, end - limit), end);
     const context = await actionContext(ctx, params.conversationId, conversation);
-    return await Promise.all(
+    // One message the bridge can't convert must not hide the rest of the history: skip it and log why.
+    const results = await Promise.allSettled(
         page.map(async ({store}) => await messageDto(ctx, store, params.conversationId, conversation, context)),
     );
+    const messages: MessageDto[] = [];
+    results.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+            messages.push(result.value);
+        } else {
+            const message = page[index]?.store.get();
+            ctx.log.error(
+                `messages.page: skipping message ${page[index]?.id} (${message?.type}) in ${params.conversationId}:`,
+                result.reason,
+            );
+        }
+    });
+    return messages;
 }
 
 async function sendText(ctx: SessionContext, params: {

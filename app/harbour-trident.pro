@@ -27,6 +27,7 @@ DISTFILES += \
     qml/components/Avatar.qml \
     qml/components/BubbleBackground.qml \
     qml/components/MessageNotifications.qml \
+    qml/components/VerificationDots.qml \
     qml/js/colors.js \
     qml/pages/StatusPage.qml \
     qml/pages/LinkingPage.qml \

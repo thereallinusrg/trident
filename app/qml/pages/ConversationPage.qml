@@ -238,12 +238,14 @@ Page {
         messages.loadUntil(messageId)
     }
 
-    function statusMark(status) {
+    // Desktop's status icons (Material Symbols, Indicator.svelte's helpers.ts): uploading, sent (an envelope),
+    // delivered (into the inbox), read (an eye).
+    function statusIcon(status) {
         switch (status) {
-        case "pending": return " ◷"
-        case "sent": return " ✓"
-        case "delivered": return " ✓✓"
-        case "read": return " <font color=\"" + Theme.highlightColor + "\">✓✓</font>"
+        case "pending": return "../images/status/file_upload.png"
+        case "sent": return "../images/status/mail.png"
+        case "delivered": return "../images/status/move_to_inbox.png"
+        case "read": return "../images/status/visibility.png"
         default: return ""
         }
     }
@@ -291,6 +293,22 @@ Page {
         description: page.subtitle()
         // Leave room for the avatar on the left (Whisperfish: ConversationPageHeader.qml).
         leftMargin: headerAvatar.width + 2 * Theme.horizontalPageMargin
+        // Room for the verification dots right of the name; the ID below stays at the edge.
+        rightMargin: verificationDots.visible ? Theme.horizontalPageMargin + verificationDots.width + Theme.paddingMedium
+                                              : Theme.horizontalPageMargin
+        descriptionRightMargin: Theme.horizontalPageMargin
+
+        VerificationDots {
+            id: verificationDots
+            anchors {
+                right: parent.right
+                rightMargin: Theme.horizontalPageMargin
+                verticalCenter: parent.top
+                verticalCenterOffset: header.topMargin + header.titleHeight / 2
+            }
+            visible: page.attachedContact !== null
+            level: page.attachedContact !== null ? page.attachedContact.verification : ""
+        }
 
         Avatar {
             id: headerAvatar
@@ -526,6 +544,7 @@ Page {
                     // The item's own width: the Loader's follows it a moment later, which Qt 5.6 reported as a binding loop.
                     width: attachment.item ? attachment.item.width
                                            : Math.min(Math.max(bodyWidth.implicitWidth, quote.implicitWidth, reactionRow.chipsWidth,
+                                                               timeRow.implicitWidth,
                                                                senderLabel.visible ? senderLabel.implicitWidth : 0),
                                                       page.width * 0.75 - 2 * item.pad)
 
@@ -671,21 +690,37 @@ Page {
                         }
                     }
 
-                    // Time, edited, and Desktop's status as ticks: pending ◷, sent ✓, delivered ✓✓, read ✓✓ highlighted.
-                    Label {
-                        width: parent.width
-                        horizontalAlignment: model.outbound ? Text.AlignRight : Text.AlignLeft
-                        font.pixelSize: Theme.fontSizeExtraSmall
-                        color: Theme.secondaryColor
-                        textFormat: Text.StyledText
-                        // Upstream knows no upload progress, only the state (Desktop: a progress overlay while
-                        // syncing); resuming a failed upload is a TODO there (DESK-961).
-                        text: (model.outbound && model.fileState === "syncing" ? qsTr("Uploading…") + " · "
-                               : model.outbound && model.fileState === "failed"
-                                 ? "<font color=\"" + Theme.errorColor + "\">" + qsTr("Upload failed") + "</font> · " : "")
-                              + Format.formatDate(new Date(model.createdAt), Formatter.TimeValue)
-                              + (model.edited ? " · " + qsTr("edited") : "")
-                              + page.statusMark(model.status)
+                    // Time, edited, and Desktop's status icon; read is highlighted.
+                    Row {
+                        id: timeRow
+                        anchors.right: model.outbound ? parent.right : undefined
+                        spacing: Theme.paddingSmall
+
+                        Label {
+                            id: timeLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            textFormat: Text.StyledText
+                            // Upstream knows no upload progress, only the state (Desktop: a progress overlay while
+                            // syncing); resuming a failed upload is a TODO there (DESK-961).
+                            text: (model.outbound && model.fileState === "syncing" ? qsTr("Uploading…") + " · "
+                                   : model.outbound && model.fileState === "failed"
+                                     ? "<font color=\"" + Theme.errorColor + "\">" + qsTr("Upload failed") + "</font> · " : "")
+                                  + Format.formatDate(new Date(model.createdAt), Formatter.TimeValue)
+                                  + (model.edited ? " · " + qsTr("edited") : "")
+                        }
+                        HighlightImage {
+                            readonly property string icon: model.outbound ? page.statusIcon(model.status) : ""
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: icon !== ""
+                            source: icon
+                            width: timeLabel.font.pixelSize
+                            height: width
+                            sourceSize.width: width
+                            sourceSize.height: height
+                            color: model.status === "read" ? Theme.highlightColor : Theme.secondaryColor
+                        }
                     }
                 }
 
@@ -1142,15 +1177,21 @@ Page {
         id: composer
         anchors.bottom: parent.bottom
         width: parent.width
-        height: input.height
+        height: Math.max(input.height, Theme.itemSizeMedium)
+
+        // The buttons sit on the center of the input's last line. Below that line, a TextArea without label has
+        // 2 × paddingSmall (Silica's TextBase); half a line is its textVerticalCenterOffset minus the top margins.
+        readonly property real lastLineCenter: 2 * Theme.paddingSmall
+                                               + input.textVerticalCenterOffset - input.textTopMargin
+                                               - input.textTopPadding
 
         IconButton {
             id: attachButton
             anchors {
                 left: parent.left
                 leftMargin: Theme.horizontalPageMargin - Theme.paddingMedium
-                bottom: parent.bottom
-                bottomMargin: Theme.paddingMedium
+                verticalCenter: parent.bottom
+                verticalCenterOffset: -composer.lastLineCenter
             }
             enabled: page.editId === "" && !page.sending
             icon.source: "image://theme/icon-m-attach"
@@ -1172,7 +1213,8 @@ Page {
                 bottom: parent.bottom
             }
             readonly property real maxHeight: 3 * Theme.itemSizeLarge
-            height: Math.min(Math.max(implicitHeight, Theme.itemSizeMedium), maxHeight)
+            // Not raised to a minimum: the extra height would go between the text and its line.
+            height: Math.min(implicitHeight, maxHeight)
             font.pixelSize: Theme.fontSizeSmall
             placeholderText: qsTr("Message")
             labelVisible: false
@@ -1187,8 +1229,8 @@ Page {
             anchors {
                 right: parent.right
                 rightMargin: Theme.horizontalPageMargin - Theme.paddingMedium
-                bottom: parent.bottom
-                bottomMargin: Theme.paddingMedium
+                verticalCenter: parent.bottom
+                verticalCenterOffset: -composer.lastLineCenter
             }
             enabled: page.canSend
             icon.source: page.editId !== "" ? "image://theme/icon-m-accept" : "image://theme/icon-m-send"

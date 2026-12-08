@@ -119,6 +119,12 @@ Page {
                            "Your phone may then keep listing Trident under linked devices; remove it there.")
             }
 
+            // The Column has no spacing; without this the button touches the text above.
+            Item {
+                width: 1
+                height: Theme.paddingLarge
+                visible: window.unlinkFailed
+            }
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: window.unlinkFailed
