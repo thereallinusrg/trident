@@ -60,16 +60,21 @@ ApplicationWindow {
     }
 
     // device.unlink: on success the backend deletes the profile and restarts `unlinked`, which replaces every page.
+    // `force`: delete the local data even if the device can't be removed from the account (#69).
     property bool unlinking
-    function unlink() {
+    // The last plain unlink failed; AccountPage then offers the forced one.
+    property bool unlinkFailed
+    function unlink(force) {
         unlinking = true
-        rpc.call("device.unlink", {}, function (error) {
+        rpc.call("device.unlink", {force: force === true}, function (error) {
             unlinking = false
             if (error) {
                 console.warn("device.unlink failed:", error.message)
+                unlinkFailed = true
                 Notices.show(qsTr("Could not remove this device. Check the connection."), Notice.Long)
                 return
             }
+            unlinkFailed = false
             passwordStore.forget()
         })
     }
