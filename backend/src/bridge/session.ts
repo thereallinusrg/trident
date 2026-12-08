@@ -116,6 +116,7 @@ import {
 import {RpcError, type RpcHandlers} from './rpc-server';
 import {createNotificationCreator, type NotificationTarget} from './notification-creator';
 import {receiverOf, type Receiver, type TaggedLookup} from './receivers';
+import {outboxFile, sendablePath} from './send-paths';
 import {createStubServices} from './stub-services';
 import {createSystemDialogs, type SystemDialogs} from './system-dialogs';
 import {desktopHtmlToStyledText, hasFormatting, mentionsAsText} from './text-html';
@@ -1668,7 +1669,8 @@ export class BridgeSession {
     /**
      * Like Desktop's media message dialog (`ud/app/ui/modal/media-message/`): one message per file, sent through
      * upstream's conversation view model, which builds the messages and uploads the blobs. The app scales images and
-     * makes thumbnails (PLAN §5 risk 3). Files must be below the home directory; the outbox's are deleted afterwards.
+     * makes thumbnails (PLAN §5 risk 3). Files must be below the home directory but not Trident's own (#67); the
+     * outbox's are deleted afterwards.
      */
     private async _sendFiles(params: SendFilesParams): Promise<object> {
         if (params.files.length === 0) {
@@ -1676,19 +1678,16 @@ export class BridgeSession {
         }
         const conversation = await this._getConversation(params.conversationId);
         fs.mkdirSync(this._outbox, {recursive: true, mode: 0o700});
-        const outbox = fs.realpathSync.native(this._outbox);
+        const dirs = {home: os.homedir(), forbidden: [this._appPath, this._media.dir], outbox: this._outbox};
         const readFile = (file: string): Uint8Array => {
-            let real: string;
-            try {
-                real = fs.realpathSync.native(file);
-            } catch {
-                throw new RpcError(ErrorCode.NOT_FOUND, `No such file: ${file}`);
+            const sendable = sendablePath(file, dirs);
+            if (!sendable.ok) {
+                throw new RpcError(
+                    sendable.problem === 'not-found' ? ErrorCode.NOT_FOUND : ErrorCode.NOT_ALLOWED,
+                    sendable.message,
+                );
             }
-            const home = fs.realpathSync.native(os.homedir());
-            if (!real.startsWith(home + path.sep) && !real.startsWith(outbox + path.sep)) {
-                throw new RpcError(ErrorCode.NOT_ALLOWED, `Not below the home directory: ${file}`);
-            }
-            return new Uint8Array(fs.readFileSync(real));
+            return new Uint8Array(fs.readFileSync(sendable.real));
         };
         try {
             const files = params.files.map((file) => {
@@ -1730,8 +1729,9 @@ export class BridgeSession {
         } finally {
             for (const file of params.files) {
                 for (const part of [file.path, file.thumbnailPath]) {
-                    if (part !== undefined && path.resolve(part).startsWith(outbox + path.sep)) {
-                        fs.rmSync(part, {force: true});
+                    const prepared = part !== undefined ? outboxFile(part, this._outbox) : undefined;
+                    if (prepared !== undefined) {
+                        fs.rmSync(prepared, {force: true});
                     }
                 }
             }

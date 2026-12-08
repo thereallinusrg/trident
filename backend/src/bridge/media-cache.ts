@@ -29,6 +29,11 @@ export class MediaCache {
 
     public constructor(private readonly _dir: string) {}
 
+    /** Where the decrypted copies are; never sent back out (#67). */
+    public get dir(): string {
+        return this._dir;
+    }
+
     /** Delete everything in the cache directory (on start and on exit). */
     public purge(): void {
         fs.rmSync(this._dir, {recursive: true, force: true});
