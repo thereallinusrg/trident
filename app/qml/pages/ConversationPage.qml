@@ -488,7 +488,7 @@ Page {
             readonly property real pad: Theme.paddingMedium
             contentHeight: bubble.height + 2 * pad + Theme.paddingSmall
             // Only the bubble lights up when pressed, not the whole row (as Whisperfish's MessageDelegate.qml does).
-            _backgroundColor: "transparent"
+            highlightedColor: "transparent"
             readonly property bool canSave: model.type === "file" || isVisual || model.type === "audio"
             // Every message has Details.
             menu: messageMenu

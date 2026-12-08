@@ -57,8 +57,8 @@ Page {
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
                 text: qsTr("Trident is free software under the GNU Affero General Public License, version 3. You can "
-                           + "get, change and share its source, including the bundled backend. The license text is in "
-                           + "/usr/share/harbour-trident/LICENSE.")
+                           + "get, change and share its source, including the bundled backend. The license texts are in "
+                           + "/usr/share/licenses/harbour-trident-%1/.").arg(Qt.application.version)
             }
 
             SectionHeader { text: qsTr("Thanks") }

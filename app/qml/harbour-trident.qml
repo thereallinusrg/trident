@@ -9,7 +9,7 @@ ApplicationWindow {
 
     // Silica's own labels (PageHeader, MenuItem, SectionHeader, TextSwitch, ViewPlaceholder...) default to AutoText,
     // which renders markup and loads <img src> from remote names and quotes (#52). Jolla's apps set the same.
-    // Our own Label/Text items set textFormat explicitly; scripts/check-qml-text-format.py enforces it.
+    // Our own Label/Text items set textFormat explicitly; scripts/check-qml.py enforces it.
     _defaultLabelFormat: Text.PlainText
 
     // The latest linking.events notification, kept here so LinkingPage sees events that arrive before it exists.
