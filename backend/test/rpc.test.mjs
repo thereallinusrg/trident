@@ -121,6 +121,12 @@ test('methods that need a ready backend are refused while unlinked', async () =>
     }
 });
 
+test('dialogs: none open while unlinked; answering an unknown one is refused (#53)', async () => {
+    assert.deepEqual((await call('dialogs.list')).result, []);
+    assert.equal((await call('dialogs.respond', {id: '1', action: 'confirmed'})).error?.code, -32002);
+    assert.equal((await call('dialogs.respond', {id: '1', action: 'maybe'})).error?.code, -32602);
+});
+
 test('protocol errors', async () => {
     assert.equal((await call('nope')).error?.code, -32601);
     assert.equal((await call('unlock', {password: 42})).error?.code, -32602);
