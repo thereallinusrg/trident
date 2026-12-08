@@ -22,6 +22,11 @@ BuildRequires: pkgconfig(sailfishsecrets)
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   sailjail
 Requires:   sailfishsecretsdaemon
+# The QML imports (package names from the 5.2 target); a missing one would show as a blank page (#70).
+Requires:   nemo-qml-plugin-notifications-qt5
+Requires:   nemo-qml-plugin-configuration-qt5
+Requires:   sailfish-components-pickers-qt5
+Requires:   qt5-qtdeclarative-import-multimedia
 
 %description
 Trident runs a messenger account as a linked secondary device. The app starts a
@@ -33,13 +38,16 @@ backend, which runs the AGPL-licensed upstream backend under a bundled Node.
 %build
 %qmake5 %{trident_src}/app/harbour-trident.pro VERSION=%{version}
 %make_build
+# For %%license: ours, and the notices of upstream's dependencies, which the backend bundle contains. Node's LICENSE
+# and the external packages' own stay next to them in %%{_datadir}/%%{name}.
+cp %{trident_src}/LICENSE %{trident_stage}/licenses/LICENSE-3RD-PARTY-upstream.txt .
 
 %install
 %qmake5_install
 cp -a %{trident_stage}/backend %{trident_stage}/node %{buildroot}%{_datadir}/%{name}/
-install -m 644 %{trident_src}/LICENSE %{buildroot}%{_datadir}/%{name}/LICENSE
 
 %files
+%license LICENSE LICENSE-3RD-PARTY-upstream.txt
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop

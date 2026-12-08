@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Fail on a QML Label or Text without an explicit textFormat (#52).
+"""QML checks for app/qml, until qmllint runs in CI (#73).
 
-Text's default, AutoText, renders a string that looks like markup as StyledText, which loads <img src> over the
-network. Text from the backend must be PlainText, or escaped StyledText. Until qmllint runs in CI (#73), this
-script keeps every Label and Text in app/qml explicit.
+1. Every Label and Text has an explicit textFormat (#52). Text's default, AutoText, renders a string that looks like
+   markup as StyledText, which loads <img src> over the network. Text from the backend must be PlainText, or escaped
+   StyledText.
+2. No private (`_`-prefixed) Silica property (#70): they can change with an OS update. Our own `_` properties, declared
+   in the same file, are fine; ALLOWED lists the exceptions.
 
-Usage: scripts/check-qml-text-format.py [--fix]
+Usage: scripts/check-qml.py [--fix]
 --fix adds `textFormat: Text.PlainText` (after the `id:` line, if any) to each item that lacks one.
 """
 import re
@@ -14,6 +16,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OPEN = re.compile(r"^(\s*)(?:[\w.]+:\s*)?(Label|Text)\s*\{\s*$")
+ALLOWED = {
+    # The only way to make the labels inside Silica's own components plain (#52); Jolla's apps set it the same way
+    # (jolla-settings, sailfish-share, lipstick).
+    "_defaultLabelFormat",
+}
 
 
 def strip(line):
@@ -42,6 +49,17 @@ def missing(lines):
     return found
 
 
+def private_uses(text):
+    """(line, name) of `_name: …` bindings and `._name` accesses to properties the file doesn't declare."""
+    declared = set(re.findall(r"\bproperty\s+(?:alias|[\w.<>]+)\s+(_\w+)", text))
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        code = strip(line)
+        names = re.findall(r"^\s*(_[A-Za-z]\w*)\s*:", code) + re.findall(r"\.(_[A-Za-z]\w*)\b", code)
+        found += [(number, name) for name in names if name not in declared and name not in ALLOWED]
+    return found
+
+
 def main():
     fix = "--fix" in sys.argv[1:]
     bad = 0
@@ -51,6 +69,9 @@ def main():
         for i in idx:
             print(f"{path.relative_to(ROOT)}:{i + 1}: {lines[i].strip()} has no textFormat")
         bad += len(idx)
+        for number, name in private_uses("".join(lines)):
+            print(f"{path.relative_to(ROOT)}:{number}: {name} is a private Silica property")
+            bad += 1
         if fix and idx:
             for i in reversed(idx):
                 indent = OPEN.match(lines[i]).group(1) + "    "
@@ -58,7 +79,7 @@ def main():
                 lines.insert(at, f"{indent}textFormat: Text.PlainText\n")
             path.write_text("".join(lines))
     if bad and not fix:
-        print(f"{bad} Label/Text items without textFormat. Run scripts/check-qml-text-format.py --fix and review.")
+        print(f"{bad} problems. scripts/check-qml.py --fix adds missing textFormats; review the result.")
         return 1
     return 0
 

@@ -21,7 +21,9 @@ for file in "$BACKEND/dist/index.cjs" "$BUILD/native-addons/out/argon2.node" "$B
 done
 
 rm -rf "$STAGE" "$RPM/out" "$RPM/rpmbuild"
-mkdir -p "$STAGE/backend/node_modules" "$STAGE/node/bin" "$RPM/out" "$RPM/cache"
+mkdir -p "$STAGE/backend/node_modules" "$STAGE/node/bin" "$STAGE/licenses" "$RPM/out" "$RPM/cache"
+# The notices of upstream's dependencies, which the bundle contains (the spec installs it with %license).
+cp "$ROOT/upstream/threema-desktop/LICENSE-3RD-PARTY.txt" "$STAGE/licenses/LICENSE-3RD-PARTY-upstream.txt"
 
 # Backend: the bundle, plus the packages it leaves external (see backend/vite.config.ts), without their
 # sources and x86_64 build output; the addons are the aarch64 builds.
