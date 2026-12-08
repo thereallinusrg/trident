@@ -18,7 +18,7 @@ class RpcListModel : public QAbstractListModel
     Q_PROPERTY(QObject *client READ client WRITE setClient NOTIFY clientChanged)
     Q_PROPERTY(QString method MEMBER m_method NOTIFY methodChanged)
     Q_PROPERTY(QVariantMap params MEMBER m_params NOTIFY paramsChanged)
-    // A list result fills the model by itself; for anything else, `result`'s handler calls setItems.
+    // A list result fills the model by itself; for anything else, `result`'s handler sets `items`.
     Q_PROPERTY(QVariantList items READ items WRITE setItems NOTIFY itemsChanged)
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     Q_PROPERTY(QStringList searchFields MEMBER m_searchFields NOTIFY searchFieldsChanged)
