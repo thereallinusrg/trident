@@ -1,0 +1,10 @@
+# Qt Tests for the app's C++ (#60, #73): the models and RpcClient. Built and run by scripts/build-app.sh in the SDK
+# image (sb2 runs the aarch64 binary); not part of the RPM.
+TEMPLATE = app
+TARGET = tst_app
+QT = core qml network testlib
+CONFIG += testcase c++11
+INCLUDEPATH += ../src
+SOURCES += tst_main.cpp tst_models.cpp tst_rpcclient.cpp \
+    ../src/conversationmodel.cpp ../src/messagemodel.cpp ../src/rpcclient.cpp
+HEADERS += ../src/conversationmodel.h ../src/messagemodel.h ../src/rpcclient.h

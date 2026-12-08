@@ -26,10 +26,18 @@ jobs:
   app:
     runs-on: ubuntu-24.04
     steps:
+      # The 3 GB SDK image plus qmllint's packages don't fit the runner's free disk (as in release.yml).
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift && df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 'QML checks (#52, #70): explicit textFormat, no private Silica properties'
         run: scripts/check-qml.py
       - name: 'QML reads only fields the RPC schema has; same RPC version (#72)'
         run: scripts/check-qml-rpc-fields.py
+      # Syntax only: Qt 5.15's qmllint doesn't know Silica's imports, and the phone runs Qt 5.6 (#73).
+      - name: QML syntax (qmllint)
+        run: |
+          sudo apt-get install -y --no-install-recommends qtdeclarative5-dev-tools
+          find app/qml -name '*.qml' -print0 | xargs -0 -n 1 /usr/lib/qt5/bin/qmllint
       - name: Build app/ in the Sailfish SDK image
         run: CONTAINER=docker scripts/build-app.sh
