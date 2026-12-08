@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: QML checks: explicit textFormat (#52), no private Silica properties (#70)
+      - name: 'QML checks (#52, #70): explicit textFormat, no private Silica properties'
         run: scripts/check-qml.py
       - name: Build app/ in the Sailfish SDK image
         run: CONTAINER=docker scripts/build-app.sh
