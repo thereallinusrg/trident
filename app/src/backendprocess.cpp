@@ -6,31 +6,42 @@
 
 namespace {
 
-const int RestartDelay = 5000;
 const int StopTimeout = 5000;
+// Restart after 1 s, doubling up to 60 s while it keeps failing quickly.
+const int FirstRestartDelay = 1000;
+const int MaxRestartDelay = 60000;
+// A run this long counts as working: the next failure starts the backoff over.
+const qint64 GoodRunMs = 60000;
+// Quick failures in a row before the app shows the error.
+const int FailuresShown = 3;
 
 } // namespace
 
 BackendProcess::BackendProcess(const QString &shareDir, const QString &profileDir, const QString &socketPath,
                                const QString &cacheDir, QObject *parent)
     : QObject(parent)
+    , m_quickFailures(0)
     , m_stopping(false)
 {
     const QDir share(shareDir);
     m_process.setProgram(share.filePath(QStringLiteral("node/bin/node")));
     m_process.setArguments(QStringList() << share.filePath(QStringLiteral("backend/index.cjs")) << profileDir
                                          << socketPath << cacheDir);
-    // Backend logs go wherever the app's go.
+    // Backend logs go wherever the app's go. Stdin stays a pipe from us (ManagedInputChannel): when the app ends,
+    // however it ends, the backend sees it close and exits.
     m_process.setProcessChannelMode(QProcess::ForwardedChannels);
     m_restartTimer.setSingleShot(true);
-    m_restartTimer.setInterval(RestartDelay);
     connect(&m_restartTimer, &QTimer::timeout, this, &BackendProcess::start);
     // Qt 5.6 has no QOverload; `finished` is overloaded.
     connect(&m_process, static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished), this,
-            &BackendProcess::onFinished);
+            [this](int exitCode, QProcess::ExitStatus exitStatus) {
+                onStopped(exitStatus == QProcess::CrashExit ? tr("The backend crashed.")
+                                                            : tr("The backend exited with code %1.").arg(exitCode));
+            });
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        // No `finished` follows a failed start.
         if (error == QProcess::FailedToStart) {
-            qWarning() << "BackendProcess: failed to start" << m_process.program() << m_process.errorString();
+            onStopped(tr("The backend could not be started: %1").arg(m_process.errorString()));
         }
     });
 }
@@ -51,16 +62,44 @@ BackendProcess::~BackendProcess()
 void BackendProcess::start()
 {
     if (m_process.state() == QProcess::NotRunning) {
+        m_runTime.start();
         m_process.start();
     }
 }
 
-void BackendProcess::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
+bool BackendProcess::isFailed() const
+{
+    return m_quickFailures >= FailuresShown;
+}
+
+QString BackendProcess::lastError() const
+{
+    return m_lastError;
+}
+
+void BackendProcess::retry()
+{
+    m_restartTimer.stop();
+    const bool wasFailed = isFailed();
+    m_quickFailures = 0;
+    if (wasFailed) {
+        emit failedChanged();
+    }
+    start();
+}
+
+void BackendProcess::onStopped(const QString &error)
 {
     if (m_stopping) {
         return;
     }
-    qWarning() << "BackendProcess: backend exited" << exitStatus << exitCode << "- restarting in" << RestartDelay
-               << "ms";
-    m_restartTimer.start();
+    const bool wasFailed = isFailed();
+    m_quickFailures = m_runTime.isValid() && m_runTime.elapsed() >= GoodRunMs ? 1 : m_quickFailures + 1;
+    m_lastError = error;
+    const int delay = qMin(MaxRestartDelay, FirstRestartDelay << qMin(m_quickFailures - 1, 6));
+    qWarning() << "BackendProcess:" << error << "- restarting in" << delay << "ms";
+    m_restartTimer.start(delay);
+    if (isFailed() || wasFailed) {
+        emit failedChanged();
+    }
 }

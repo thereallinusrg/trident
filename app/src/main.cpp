@@ -49,6 +49,8 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("media"), &media);
     view->rootContext()->setContextProperty(QStringLiteral("mediaPreparer"), &mediaPreparer);
     view->rootContext()->setContextProperty(QStringLiteral("notificationActions"), &notificationActions);
+    // null with TRIDENT_SOCKET (a backend started elsewhere).
+    view->rootContext()->setContextProperty(QStringLiteral("backend"), backend.data());
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
     rpc.start();
