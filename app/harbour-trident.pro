@@ -11,9 +11,10 @@ isEmpty(VERSION): VERSION = 0.0.0
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 PKGCONFIG += sailfishsecrets
 
-SOURCES += src/main.cpp src/backendprocess.cpp src/mediafetcher.cpp src/mediapreparer.cpp src/notificationactions.cpp src/passwordstore.cpp \
+SOURCES += src/main.cpp src/backendprocess.cpp src/conversationmodel.cpp src/mediafetcher.cpp src/mediapreparer.cpp \
+    src/messagemodel.cpp src/notificationactions.cpp src/passwordstore.cpp \
     src/rpcclient.cpp
-HEADERS += src/backendprocess.h src/mediafetcher.h src/mediapreparer.h src/notificationactions.h src/passwordstore.h src/rpcclient.h
+HEADERS += src/backendprocess.h src/conversationmodel.h src/mediafetcher.h src/mediapreparer.h src/messagemodel.h src/notificationactions.h src/passwordstore.h src/rpcclient.h
 
 DISTFILES += \
     harbour-trident.desktop \

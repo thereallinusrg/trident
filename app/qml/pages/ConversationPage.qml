@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// One conversation: messages.page, updates from messages.events (conversations.open), and messages.sendText.
+// One conversation: its messages (MessageModel: conversations.open, messages.page, messages.events), and sending.
 // Long press: react (👍 👎, More…), quote, forward, edit, copy, save, delete; what's offered follows the message's
 // `can` (RPC v1). Deletes wait for a remorse timer, like the rest of Sailfish.
 // Like Whisperfish: a header with the avatar, day separators, sender names in group chats (in the sender's color,
@@ -11,6 +11,7 @@ import QtMultimedia 5.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
 import Sailfish.Pickers 1.0
+import harbour.trident 1.0
 import "../components"
 import "../js/colors.js" as Colors
 
@@ -19,7 +20,7 @@ Page {
 
     property string conversationId
     property string name
-    // The RPC `Conversation`, if the opener has it; else fetched. Kept up to date from conversations.events.
+    // The RPC `Conversation` from ConversationModel, kept up to date; null until it's there.
     property var conversation: null
 
     readonly property bool isGroup: conversation !== null && conversation.type === "group"
@@ -60,58 +61,28 @@ Page {
     readonly property string visibility: conversation !== null ? conversation.visibility : ""
 
     function setVisibility(visibility) {
-        rpc.call("conversations.setVisibility", {conversationId: conversationId, visibility: visibility},
-                 function (error) {
-            if (error) {
-                Notices.show(error.message, Notice.Short)
-            }
-        })
+        conversations.setVisibility(conversationId, visibility)
     }
 
     function loadConversation() {
-        if (conversation === null) {
-            rpc.call("conversations.list", {}, function (error, result) {
-                if (error) {
-                    return
-                }
-                for (var i = 0; i < result.length; i++) {
-                    if (result[i].id === page.conversationId) {
-                        page.conversation = result[i]
-                        if (page.name === "") {
-                            page.name = result[i].name || result[i].identity || ""
-                        }
-                        page.loadContact()
-                        return
-                    }
-                }
-            })
-        } else {
-            loadContact()
+        var found = conversations.get(conversationId)
+        if (found.id === undefined) {
+            return
         }
+        conversation = found
+        name = found.name || found.identity || name
+        loadContact()
     }
 
     function loadContact() {
         if (conversation.type !== "contact" || attachedContact !== null) {
             return
         }
-        rpc.call("contacts.list", {}, function (error, result) {
-            if (error) {
-                return
-            }
-            for (var i = 0; i < result.length; i++) {
-                if (result[i].identity === page.conversation.identity) {
-                    page.attachedContact = result[i]
-                    return
-                }
+        rpc.call("contacts.get", {identity: conversation.identity}, function (error, result) {
+            if (!error && result) {
+                page.attachedContact = result
             }
         })
-    }
-
-    // Day separators: ListView sections keyed by local midnight.
-    function dayOf(iso) {
-        var d = new Date(iso)
-        d.setHours(0, 0, 0, 0)
-        return d.toISOString()
     }
 
     // Like Desktop's MessageList: read while the user sees the conversation, i.e. this page is on top and the app
@@ -126,14 +97,50 @@ Page {
 
     onSeenChanged: markRead()
 
-    ListModel { id: messages }
+    MessageModel {
+        id: messages
+        client: rpc
+        conversationId: page.conversationId
+        onLoaded: list.positionViewAtEnd()
+        onAppended: list.positionViewAtEnd()
+        onReceived: page.markRead()
+        onRemoved: {
+            if (messageId === page.editId) {
+                page.clearEdit()
+            }
+        }
+        onFailed: Notices.show(message, Notice.Short)
+        onSendFailed: {
+            input.text = text
+            var row = indexOf(quotedMessageId)
+            if (row >= 0) {
+                var quoted = get(row)
+                page.startQuote(quoted.id, quoted.senderName,
+                                page.previewText(quoted.type, quoted.hasLocation ? quoted.locationLabel : quoted.text))
+            }
+            Notices.show(message, Notice.Short)
+        }
+        onEditFailed: {
+            var row = indexOf(messageId)
+            if (row >= 0) {
+                var edited = get(row)
+                page.startEdit(messageId, edited.type, edited.text)
+                input.text = text
+            }
+            Notices.show(message, Notice.Short)
+        }
+        onFilesSent: {
+            page.sending = false
+            if (error !== "") {
+                Notices.show(error, Notice.Long)
+            }
+        }
+    }
 
     // The message being quoted in the next text, if any (Desktop: "Quote").
     property string quoteId
     property string quoteSender
     property string quoteText
-
-    readonly property string ownIdentity: rpc.state.identity || ""
 
     // A short text for a message in a quote: its text or caption, else what it is.
     function previewText(type, text) {
@@ -153,47 +160,10 @@ Page {
         }
     }
 
-    // Reactions grouped by emoji, in order of first use (Whisperfish: grouped_reactions.rs).
-    function groupReactions(reactions) {
-        var groups = []
-        var byEmoji = {}
-        for (var i = 0; i < reactions.length; i++) {
-            var reaction = reactions[i]
-            var group = byEmoji[reaction.emoji]
-            if (!group) {
-                group = {emoji: reaction.emoji, count: 0, own: false}
-                byEmoji[reaction.emoji] = group
-                groups.push(group)
-            }
-            group.count++
-            if (reaction.senderIdentity === ownIdentity) {
-                group.own = true
-            }
-        }
-        return groups
-    }
-
-    function ownReactions(reactionsJson) {
-        var own = []
-        var groups = JSON.parse(reactionsJson)
-        for (var i = 0; i < groups.length; i++) {
-            if (groups[i].own) {
-                own.push(groups[i].emoji)
-            }
-        }
-        return own
-    }
-
     // Tapping an emoji you already reacted with withdraws it, like Desktop. The bridge refuses what the receiver
     // can't take (e.g. withdrawing from an old app) and says why.
-    function react(messageId, emoji, reactionsJson) {
-        var withdraw = ownReactions(reactionsJson).indexOf(emoji) >= 0
-        rpc.call("messages.react", {conversationId: conversationId, messageId: messageId, emoji: emoji,
-                                    withdraw: withdraw}, function (error) {
-            if (error) {
-                Notices.show(error.message, Notice.Short)
-            }
-        })
+    function react(messageId, emoji, ownReactions) {
+        messages.react(messageId, emoji, ownReactions.indexOf(emoji) >= 0)
     }
 
     // The message being edited (Desktop: "Edit"); the text field holds its new text.
@@ -227,21 +197,7 @@ Page {
     }
 
     function deleteMessage(messageId, forEveryone) {
-        rpc.call("messages.delete", {conversationId: conversationId, messageId: messageId, forEveryone: forEveryone},
-                 function (error) {
-            if (error) {
-                Notices.show(error.message, Notice.Short)
-            }
-        })
-    }
-
-    function remove(messageId) {
-        for (var i = messages.count - 1; i >= 0; i--) {
-            if (messages.get(i).id === messageId) {
-                messages.remove(i)
-                return
-            }
-        }
+        messages.deleteMessage(messageId, forEveryone)
     }
 
     function startQuote(messageId, sender, text) {
@@ -259,15 +215,11 @@ Page {
     }
 
     function jumpTo(messageId) {
-        for (var i = messages.count - 1; i >= 0; i--) {
-            if (messages.get(i).id === messageId) {
-                list.positionViewAtIndex(i, ListView.Center)
-                return
-            }
+        var row = messages.indexOf(messageId)
+        if (row >= 0) {
+            list.positionViewAtIndex(row, ListView.Center)
         }
     }
-
-    readonly property var shownTypes: ["text", "image", "video", "audio", "file", "deleted"]
 
     function statusMark(status) {
         switch (status) {
@@ -302,113 +254,14 @@ Page {
         return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + s % 60
     }
 
-    function update(message) {
-        var file = message.file || {}
-        var location = message.location
-        var quote = message.quote
-        var can = message.can || {}
-        var outbound = message.direction === "outbound"
-        var item = {
-            id: message.id,
-            type: message.type,
-            outbound: outbound,
-            senderName: outbound ? qsTr("You") : message.senderName || message.senderIdentity || "",
-            senderColor: message.senderColor || "",
-            day: dayOf(message.createdAt),
-            // Text messages: the text; media: the caption; locations: shown as a card instead.
-            text: location ? "" : message.text || (shownTypes.indexOf(message.type) >= 0 ? "" : "[" + message.type + "]"),
-            createdAt: message.createdAt,
-            // Desktop's formatting (markup, mention names, links) as StyledText, if any (RPC `Message.html`).
-            html: location ? "" : message.html || "",
-            bigEmoji: !!message.bigEmoji,
-            status: message.status || "",
-            // ListModel roles must exist with the same type in every item, so files and locations are flattened.
-            mediaType: file.mediaType || "",
-            fileName: file.name || "",
-            fileState: file.state || "",
-            fileSize: file.size || 0,
-            duration: file.duration || 0,
-            animated: !!file.animated || file.mediaType === "image/gif",
-            sticker: !!file.sticker,
-            hasThumbnail: !!file.hasThumbnail,
-            hasLocation: !!location,
-            lat: location ? location.lat : 0,
-            lon: location ? location.lon : 0,
-            locationLabel: location && location.label ? location.label : "",
-            reactionsJson: JSON.stringify(groupReactions(message.reactions || [])),
-            canReact: can.react || "none",
-            canQuote: !!can.quote,
-            canForward: !!can.forward,
-            canEdit: !!can.edit,
-            canDeleteForEveryone: !!can.deleteForEveryone,
-            canDeleteForMe: !!can.deleteForMe,
-            edited: !!message.editedAt,
-            hasQuote: !!quote,
-            quoteId: quote && quote !== "not-found" ? quote.id : "",
-            quoteSender: !quote || quote === "not-found" ? ""
-                         : quote.senderIdentity === ownIdentity ? qsTr("You")
-                         : quote.senderName || quote.senderIdentity,
-            quoteText: !quote ? "" : quote === "not-found" ? qsTr("This message could not be found")
-                                                           : previewText(quote.type, quote.text)
-        }
-        for (var i = messages.count - 1; i >= 0; i--) {
-            if (messages.get(i).id === item.id) {
-                messages.set(i, item)
-                return
-            }
-        }
-        messages.append(item)
-        list.positionViewAtEnd()
-    }
-
-    function reload() {
-        rpc.call("messages.page", {conversationId: conversationId}, function (error, result) {
-            if (error) {
-                console.warn("messages.page failed:", error.message)
-                return
-            }
-            messages.clear()
-            for (var i = 0; i < result.length; i++) {
-                update(result[i])
-            }
-        })
-    }
-
-    // No callbacks: the page may be gone by the time they'd run.
-    function open() {
-        rpc.call("conversations.open", {conversationId: conversationId})
-        reload()
-        loadConversation()
-    }
-
-    Component.onCompleted: open()
-    Component.onDestruction: {
-        saveDraft()
-        rpc.call("conversations.close", {conversationId: conversationId})
-    }
+    Component.onCompleted: loadConversation()
+    Component.onDestruction: saveDraft()
 
     Connections {
-        target: rpc
-        onNotification: {
-            if (method === "conversations.events" && params.conversation.id === page.conversationId) {
-                page.conversation = params.conversation
-                page.name = params.conversation.name || params.conversation.identity || page.name
-            } else if (method === "messages.removed" && params.conversationId === page.conversationId) {
-                page.remove(params.messageId)
-                if (params.messageId === page.editId) {
-                    page.clearEdit()
-                }
-            } else if (method === "messages.events" && params.message.conversationId === page.conversationId) {
-                page.update(params.message)
-                if (params.message.direction === "inbound") {
-                    page.markRead()
-                }
-            }
-        }
-        // A restarted backend knows nothing about this page.
-        onConnectedChanged: {
-            if (rpc.connected) {
-                page.open()
+        target: conversations
+        onConversationChanged: {
+            if (conversationId === page.conversationId) {
+                page.loadConversation()
             }
         }
     }
@@ -478,9 +331,9 @@ Page {
 
             // For the reaction buttons, which sit in a Repeater with its own `model`.
             readonly property string msgId: model.id
-            readonly property string reactions: model.reactionsJson
+            readonly property var ownReactions: model.ownReactions
             readonly property string reactMode: model.canReact
-            readonly property var reactionGroups: JSON.parse(model.reactionsJson)
+            readonly property var reactionGroups: model.reactions
 
             // Whisperfish and the Messages app: each message on its own background, except stickers and a few emoji
             // alone, which stand by themselves.
@@ -525,9 +378,9 @@ Page {
                             BackgroundItem {
                                 width: Theme.itemSizeMedium
                                 height: parent.height
-                                highlighted: down || page.ownReactions(item.reactions).indexOf(modelData) >= 0
+                                highlighted: down || item.ownReactions.indexOf(modelData) >= 0
                                 onClicked: {
-                                    page.react(item.msgId, modelData, item.reactions)
+                                    page.react(item.msgId, modelData, item.ownReactions)
                                     contextMenu.close()
                                 }
 
@@ -547,7 +400,7 @@ Page {
                                 contextMenu.close()
                                 pageStack.push(Qt.resolvedUrl("ReactionPage.qml"), {
                                     conversationId: page.conversationId, messageId: item.msgId,
-                                    ownReactions: page.ownReactions(item.reactions)})
+                                    ownReactions: item.ownReactions})
                             }
                         }
                     }
@@ -755,7 +608,7 @@ Page {
                             height: chipLabel.implicitHeight + Theme.paddingSmall
                             enabled: item.reactMode !== "none"
                             highlighted: down || modelData.own
-                            onClicked: page.react(item.msgId, modelData.emoji, item.reactions)
+                            onClicked: page.react(item.msgId, modelData.emoji, item.ownReactions)
 
                             Label {
                                 id: chipLabel
@@ -1113,12 +966,7 @@ Page {
         if (--pending > 0) {
             return
         }
-        rpc.call("messages.sendFiles", {conversationId: conversationId, files: prepared}, function (error) {
-            page.sending = false
-            if (error) {
-                Notices.show(error.message, Notice.Long)
-            }
-        })
+        messages.sendFiles(prepared)
     }
 
     Connections {
@@ -1163,33 +1011,14 @@ Page {
             if (edit.text === edit.original) {
                 return
             }
-            rpc.call("messages.edit", {conversationId: conversationId, messageId: edit.id, text: edit.text},
-                     function (error) {
-                if (error) {
-                    page.startEdit(edit.id, edit.type, edit.original)
-                    input.text = edit.text
-                    Notices.show(error.message, Notice.Short)
-                }
-            })
+            messages.edit(edit.id, edit.text)
             return
         }
-        var message = input.text
-        var params = {conversationId: conversationId, text: message}
-        var quote = {id: quoteId, sender: quoteSender, text: quoteText}
-        if (quote.id !== "") {
-            params.quotedMessageId = quote.id
-        }
+        var text = input.text
+        var quotedMessageId = quoteId
         input.text = ""
         clearQuote()
-        rpc.call("messages.sendText", params, function (error) {
-            if (error) {
-                input.text = message
-                if (quote.id !== "") {
-                    page.startQuote(quote.id, quote.sender, quote.text)
-                }
-                Notices.show(error.message, Notice.Short)
-            }
-        })
+        messages.sendText(text, quotedMessageId)
     }
 
     // The unsent text survives leaving the chat and restarts, per chat (Whisperfish keeps drafts too). Not while

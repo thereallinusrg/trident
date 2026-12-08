@@ -4,17 +4,23 @@
 // Before the account is ready, or while offline, the state instead.
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import harbour.trident 1.0
 
 CoverBackground {
     id: cover
 
     readonly property bool ready: rpc.state.state === "ready"
-    property int unread: 0
+    readonly property int unread: conversations.unreadCount
 
-    ListModel { id: chats }
+    // Like the chat list: not archived chats; here newest first, pinned or not. The Repeater shows the first four.
+    ConversationFilter {
+        id: chats
+        source: conversations
+        byTime: true
+    }
 
     function preview(message) {
-        if (!message) {
+        if (!message || !message.type) {
             return ""
         }
         if (message.type === "deleted") {
@@ -23,73 +29,6 @@ CoverBackground {
         var kinds = {image: qsTr("Photo"), video: qsTr("Video"), audio: qsTr("Audio"), file: qsTr("File")}
         var text = message.location ? qsTr("Location") : message.plainText || message.text || kinds[message.type] || ""
         return message.direction === "outbound" ? qsTr("You: %1").arg(text) : text
-    }
-
-    // Keeps every listed conversation (for the unread total) and shows the newest first.
-    property var all: ({})
-
-    function update(conversation) {
-        var next = all
-        next[conversation.id] = conversation
-        all = next
-        refresh()
-    }
-
-    function refresh() {
-        var list = []
-        var total = 0
-        for (var id in all) {
-            var c = all[id]
-            total += c.unreadCount
-            // Like the chat list: not archived chats.
-            if (c.lastUpdate && c.visibility !== "archived") {
-                list.push(c)
-            }
-        }
-        list.sort(function (a, b) { return a.lastUpdate < b.lastUpdate ? 1 : a.lastUpdate > b.lastUpdate ? -1 : 0 })
-        unread = total
-        chats.clear()
-        for (var i = 0; i < Math.min(list.length, 4); i++) {
-            chats.append({name: list[i].name || list[i].identity || "", unreadCount: list[i].unreadCount,
-                          preview: list[i].private ? qsTr("Private") : preview(list[i].lastMessage)})
-        }
-    }
-
-    function reload() {
-        rpc.call("conversations.list", {}, function (error, result) {
-            if (error) {
-                return
-            }
-            var next = {}
-            for (var i = 0; i < result.length; i++) {
-                next[result[i].id] = result[i]
-            }
-            cover.all = next
-            cover.refresh()
-        })
-    }
-
-    onReadyChanged: {
-        if (ready) {
-            reload()
-        } else {
-            all = {}
-            refresh()
-        }
-    }
-    Component.onCompleted: {
-        if (ready) {
-            reload()
-        }
-    }
-
-    Connections {
-        target: rpc
-        onNotification: {
-            if (method === "conversations.events" && cover.ready) {
-                cover.update(params.conversation)
-            }
-        }
     }
 
     // Not ready, or offline: say so instead.
@@ -138,6 +77,7 @@ CoverBackground {
             model: chats
             Column {
                 width: parent.width
+                visible: index < 4
                 Label {
                     textFormat: Text.PlainText
                     width: parent.width
@@ -152,7 +92,7 @@ CoverBackground {
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeTiny
                     color: Theme.secondaryColor
-                    text: model.preview
+                    text: model.isPrivate ? qsTr("Private") : cover.preview(model.lastMessage)
                 }
             }
         }

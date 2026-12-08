@@ -1,30 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// conversations.list, kept up to date by conversations.events, with each chat's picture.
+// The conversations (ConversationModel, filled from conversations.list and conversations.events), with each chat's
+// picture.
 // Like Desktop: pinned chats first, then newest first; archived chats apart (here a second view of the same page, like
 // Whisperfish's); a draft shows instead of the last message, and a private chat's message never shows.
 // Like Whisperfish: date sections, search from the pull-down menu, long press to pin or archive.
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
+import harbour.trident 1.0
 import "../components"
 
 Page {
     id: page
     objectName: "chats"   // ContactsPage, ContactPage and the dialogs open chats above this page
 
-    ListModel { id: conversations }
+    // The shared ConversationModel (context property `conversations`), filtered for this view.
+    ConversationFilter {
+        id: shown
+        source: conversations
+        archived: page.showArchived
+        query: page.query
+    }
 
-    // Every Conversation by id, listed or not; the model shows those `include` accepts.
-    property var all: ({})
     property bool showArchived
     property bool searching
     property string query
 
-    onShowArchivedChanged: rebuild()
-    onQueryChanged: rebuild()
-
     function preview(message) {
-        if (!message) {
+        if (!message || !message.type) {
             return ""
         }
         var kinds = {image: qsTr("Image"), video: qsTr("Video"), audio: qsTr("Audio"), file: qsTr("File")}
@@ -36,138 +39,10 @@ Page {
         return message.direction === "outbound" ? qsTr("You: %1").arg(text) : text
     }
 
-    function archivedCount() {
-        var n = 0
-        for (var id in all) {
-            if (all[id].visibility === "archived" && all[id].lastUpdate) {
-                n++
-            }
-        }
-        return n
-    }
-
-    // Like Desktop (conversation-nav/transformers.ts): a conversation that never had a message isn't listed.
-    function include(conversation) {
-        if (!conversation.lastUpdate || (conversation.visibility === "archived") !== showArchived) {
-            return false
-        }
-        var q = query.trim().toLowerCase()
-        return q === "" || (conversation.name || "").toLowerCase().indexOf(q) !== -1
-                || (conversation.identity || "").toLowerCase().indexOf(q) !== -1
-    }
-
-    // Desktop's conversationCompareFn: pinned first, then by last update. ISO timestamps sort as strings.
-    function sortKey(conversation) {
-        return (conversation.visibility === "pinned" ? "1" : "0") + conversation.lastUpdate
-    }
-
-    function day(iso) {
-        var d = new Date(iso)
-        d.setHours(0, 0, 0, 0)
-        return d.toISOString()
-    }
-
-    function item(conversation) {
-        return {
-            id: conversation.id,
-            name: conversation.name || conversation.identity || "",
-            type: conversation.type,
-            unreadCount: conversation.unreadCount,
-            avatarColor: conversation.avatar ? conversation.avatar.color : "",
-            avatarInitials: conversation.avatar ? conversation.avatar.initials : "",
-            avatarPath: conversation.avatar && conversation.avatar.path ? conversation.avatar.path : "",
-            lastUpdate: conversation.lastUpdate || "",
-            pinned: conversation.visibility === "pinned",
-            archived: conversation.visibility === "archived",
-            isPrivate: !!conversation.private,
-            sortKey: sortKey(conversation),
-            // Whisperfish's sections: Pinned, then by day.
-            section: conversation.visibility === "pinned" ? "pinned" : day(conversation.lastUpdate),
-            // For the chat's header, without fetching the list again.
-            json: JSON.stringify(conversation),
-            preview: conversation.private ? qsTr("Private") : preview(conversation.lastMessage)
-        }
-    }
-
-    function update(conversation) {
-        var next = all
-        next[conversation.id] = conversation
-        all = next
-        for (var i = 0; i < conversations.count; i++) {
-            if (conversations.get(i).id === conversation.id) {
-                conversations.remove(i)
-                break
-            }
-        }
-        if (!include(conversation)) {
-            return
-        }
-        var entry = item(conversation)
-        var at = 0
-        while (at < conversations.count && conversations.get(at).sortKey > entry.sortKey) {
-            at++
-        }
-        conversations.insert(at, entry)
-    }
-
-    function rebuild() {
-        var list = []
-        for (var id in all) {
-            if (include(all[id])) {
-                list.push(item(all[id]))
-            }
-        }
-        list.sort(function (a, b) { return a.sortKey < b.sortKey ? 1 : a.sortKey > b.sortKey ? -1 : 0 })
-        conversations.clear()
-        for (var i = 0; i < list.length; i++) {
-            conversations.append(list[i])
-        }
-    }
-
-    function reload() {
-        rpc.call("conversations.list", {}, function (error, result) {
-            if (error) {
-                console.warn("conversations.list failed:", error.message)
-                return
-            }
-            var next = {}
-            for (var i = 0; i < result.length; i++) {
-                next[result[i].id] = result[i]
-            }
-            page.all = next
-            page.rebuild()
-        })
-    }
-
-    function setVisibility(conversationId, visibility) {
-        rpc.call("conversations.setVisibility", {conversationId: conversationId, visibility: visibility},
-                 function (error) {
-            if (error) {
-                Notices.show(error.message, Notice.Short)
-            }
-        })
-    }
-
-    Component.onCompleted: reload()
-
-    Connections {
-        target: rpc
-        onNotification: {
-            if (method === "conversations.events") {
-                page.update(params.conversation)
-            }
-        }
-        onConnectedChanged: {
-            if (rpc.connected) {
-                page.reload()
-            }
-        }
-    }
-
     SilicaListView {
         id: list
         anchors.fill: parent
-        model: conversations
+        model: shown
 
         PullDownMenu {
             MenuItem {
@@ -176,8 +51,8 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
             MenuItem {
-                text: page.showArchived ? qsTr("Back to chats") : qsTr("Archived chats (%1)").arg(page.archivedCount())
-                visible: page.showArchived || page.archivedCount() > 0
+                text: page.showArchived ? qsTr("Back to chats") : qsTr("Archived chats (%1)").arg(conversations.archivedCount)
+                visible: page.showArchived || conversations.archivedCount > 0
                 onClicked: page.showArchived = !page.showArchived
             }
             MenuItem {
@@ -235,7 +110,7 @@ Page {
         }
 
         ViewPlaceholder {
-            enabled: conversations.count === 0
+            enabled: shown.count === 0
             text: page.query !== "" ? qsTr("No chats found")
                 : page.showArchived ? qsTr("No archived chats") : qsTr("No chats yet")
         }
@@ -243,8 +118,7 @@ Page {
         delegate: ListItem {
             id: delegate
             contentHeight: Theme.itemSizeMedium
-            onClicked: pageStack.push(Qt.resolvedUrl("ConversationPage.qml"), {
-                conversationId: model.id, name: model.name, conversation: JSON.parse(model.json)})
+            onClicked: pageStack.push(Qt.resolvedUrl("ConversationPage.qml"), {conversationId: model.id, name: model.name})
 
             // ConversationPage keeps the unsent text here.
             ConfigurationValue {
@@ -257,11 +131,11 @@ Page {
                 MenuItem {
                     visible: !model.archived
                     text: model.pinned ? qsTr("Unpin") : qsTr("Pin to top")
-                    onClicked: page.setVisibility(model.id, model.pinned ? "show" : "pinned")
+                    onClicked: conversations.setVisibility(model.id, model.pinned ? "show" : "pinned")
                 }
                 MenuItem {
                     text: model.archived ? qsTr("Restore to chats") : qsTr("Archive")
-                    onClicked: page.setVisibility(model.id, model.archived ? "show" : "archived")
+                    onClicked: conversations.setVisibility(model.id, model.archived ? "show" : "archived")
                 }
             }
 
@@ -301,7 +175,7 @@ Page {
                     text: draft.value !== ""
                           ? "<font color=\"" + Theme.highlightColor + "\">" + qsTr("Draft:") + "</font> "
                             + page.escapeHtml(draft.value)
-                          : page.escapeHtml(model.preview)
+                          : page.escapeHtml(model.isPrivate ? qsTr("Private") : page.preview(model.lastMessage))
                 }
             }
 

@@ -26,7 +26,8 @@ RUN set -eu; \
     done; \
     rm -f "/tmp/${file}" /tmp/node-arm64.sha256
 # Build dependencies of the app that the base target lacks (harbour-trident.spec BuildRequires; rpmbuild doesn't
-# install them). sb2 finds its targets in mersdk's home. Not pinned (the target's repositories have one version per
-# release); the versions installed go into the build log.
+# install them), and QtTest for app/tests (scripts/build-app.sh). sb2 finds its targets in mersdk's home. Not pinned
+# (the target's repositories have one version per release); the versions installed go into the build log.
 RUN HOME=/home/mersdk sb2 -m sdk-install -R zypper --non-interactive in libsailfishsecrets-devel qt5-qtdbus-devel \
-    && HOME=/home/mersdk sb2 rpm -q libsailfishsecrets-devel qt5-qtdbus-devel
+    qt5-qttest-devel \
+    && HOME=/home/mersdk sb2 rpm -q libsailfishsecrets-devel qt5-qtdbus-devel qt5-qttest-devel
