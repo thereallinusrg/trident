@@ -9,13 +9,13 @@
 //
 // No runtime imports: the unit tests load this file directly (test/receivers.test.mjs).
 
-/** A conversation's receiver lookup, tagged (`session.ts` narrows upstream's DbReceiverLookup into this). */
+/** A conversation's receiver lookup, tagged (`context.ts` narrows upstream's DbReceiverLookup into this). */
 export type TaggedLookup<TContactLookup, TGroupLookup> =
     | {readonly kind: 'contact'; readonly lookup: TContactLookup}
     | {readonly kind: 'group'; readonly lookup: TGroupLookup}
     | {readonly kind: 'distribution-list'};
 
-/** The ways to a receiver the bridge may use; `session.ts` binds them to upstream's backend. */
+/** The ways to a receiver the bridge may use; `context.ts` binds them to upstream's backend. */
 export interface ReceiverSources<TContactLookup, TGroupLookup, TContact, TGroup, TPicture> {
     /** `model.contacts.getByUid` */
     readonly contact: (lookup: TContactLookup) => Promise<TContact | undefined>;

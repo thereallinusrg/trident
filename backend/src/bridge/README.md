@@ -3,7 +3,15 @@
 Spawns the backend worker, constructs upstream's `BackendController`, runs the unlock and linking flows and
 serves the versioned JSON-RPC API defined in `../../rpc-schema/` (docs/PLAN.md §4 tasks 6–7).
 
-- `session.ts`: worker + `BackendController` lifecycle, state machine and the RPC v1 methods.
+- `session.ts`: worker + `BackendController` lifecycle, state machine, linking and unlock; assembles the handlers.
+- `context.ts`: `SessionContext`, what the modules below get instead of the session (backend, notify, media cache,
+  log, open conversations), plus the store types and lookups they share.
+- `methods/`: one file per RPC namespace (`conversations`, `messages`, `contacts`, `groups`, `device`, `settings`,
+  `media`; forwarding in `forward.ts`), each with its valita schemas and a `…Handlers(ctx)` for `session.ts`.
+  `RpcHandlers` stays the one registry, so a method missing anywhere fails the typecheck.
+- `dto/`: upstream's models as RPC v1 objects: conversation (and avatar), message (and quote), contact, text display.
+- `watch/`: subscriptions. `conversations.ts` follows every conversation and its last message (and holds the remote
+  stores, see the comment there); `open-conversations.ts` follows every message of the open ones.
 - `media-cache.ts`: decrypted media for `media.fetch`, emptied on start and exit, LRU-capped.
 - `rpc-server.ts`: JSON-RPC 2.0 over a Unix socket, one JSON object per line.
 - `stub-services.ts`: logged no-op app-side services (see `../host/README.md`, shim 5).
