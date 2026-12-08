@@ -50,12 +50,14 @@ install -D -m 755 "$BUILD/native-addons/out/argon2.node" "$STAGE/backend/node_mo
 
 # Node runtime: the official linux-arm64 build of the version upstream pins (runs on Sailfish 5.2, #7).
 node_tarball="node-v$NODE_VERSION-linux-arm64.tar.xz"
+# Checked against the hash committed in docker/node-arm64.sha256 (#64), also when it comes from the cache.
+node_sha256="$(awk -v v="$NODE_VERSION" '$1 == v {print $2}' "$ROOT/docker/node-arm64.sha256")"
+[[ -n "$node_sha256" ]] || { echo "build-rpm.sh: docker/node-arm64.sha256 has no hash for Node $NODE_VERSION" >&2; exit 1; }
 if [[ ! -f "$RPM/cache/$node_tarball" ]]; then
-    curl -fsSL -o "$RPM/cache/SHASUMS256.txt" "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt"
     curl -fsSL -o "$RPM/cache/$node_tarball.part" "https://nodejs.org/dist/v$NODE_VERSION/$node_tarball"
-    (cd "$RPM/cache" && grep " $node_tarball\$" SHASUMS256.txt | sed "s/$node_tarball\$/$node_tarball.part/" | sha256sum -c -)
     mv "$RPM/cache/$node_tarball.part" "$RPM/cache/$node_tarball"
 fi
+echo "$node_sha256  $RPM/cache/$node_tarball" | sha256sum -c - || { rm -f "$RPM/cache/$node_tarball"; exit 1; }
 tar -xJf "$RPM/cache/$node_tarball" -C "$STAGE/node" --strip-components 1 \
     "node-v$NODE_VERSION-linux-arm64/bin/node" "node-v$NODE_VERSION-linux-arm64/LICENSE"
 

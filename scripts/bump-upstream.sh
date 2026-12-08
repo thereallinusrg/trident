@@ -50,12 +50,18 @@ add_hash() { # <kind> <version> <url>
     echo "flake.nix: $1 $2 = $hash"
 }
 add_hash node "$node_version" "https://nodejs.org/dist/v$node_version/node-v$node_version-linux-x64.tar.xz"
+# The arm64 Node that ships in the RPM (docker/node-arm64.sha256, #64).
+if ! grep -q "^$node_version " docker/node-arm64.sha256; then
+    arm64_sha256="$(curl -fsSL "https://nodejs.org/dist/v$node_version/node-v$node_version-linux-arm64.tar.xz" | sha256sum | cut -d' ' -f1)"
+    echo "$node_version $arm64_sha256" >> docker/node-arm64.sha256
+    echo "docker/node-arm64.sha256: $node_version = $arm64_sha256"
+fi
 add_hash binaryen "$binaryen_version" \
     "https://github.com/WebAssembly/binaryen/releases/download/version_$binaryen_version/binaryen-version_$binaryen_version-x86_64-linux.tar.gz"
 add_hash protoc "$protoc_version" \
     "https://github.com/protocolbuffers/protobuf/releases/download/v$protoc_version/protoc-$protoc_version-linux-x86_64.zip"
-if ! git diff --quiet flake.nix; then
-    git commit -q -m "flake.nix: hashes for the tools of upstream $TAG" flake.nix
+if ! git diff --quiet flake.nix docker/node-arm64.sha256; then
+    git commit -q -m "flake.nix, node-arm64.sha256: hashes for the tools of upstream $TAG" flake.nix docker/node-arm64.sha256
 fi
 
 # 3. Shared dependency versions.

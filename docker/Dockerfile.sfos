@@ -10,19 +10,23 @@ FROM docker.io/coderus/sailfishos-platform-sdk-aarch64:5.2.0.15@sha256:e5f7596d1
 ARG NODE_VERSION
 USER 0:0
 # Node goes into the aarch64 target, whatever its version (Renovate updates the base image). That target is sb2's
-# default, so the scripts call plain `sb2`.
+# default, so the scripts call plain `sb2`. Checked against the hash committed in node-arm64.sha256 (#64).
+COPY node-arm64.sha256 /tmp/node-arm64.sha256
 RUN set -eu; \
     test -n "${NODE_VERSION}"; \
     cd /tmp; \
     file="node-v${NODE_VERSION}-linux-arm64.tar.xz"; \
-    curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"; \
+    expected="$(awk -v v="${NODE_VERSION}" '$1 == v {print $2}' node-arm64.sha256)"; \
+    test -n "${expected}" || { echo "docker/node-arm64.sha256 has no hash for Node ${NODE_VERSION}" >&2; exit 1; }; \
     curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${file}"; \
-    grep " ${file}\$" SHASUMS256.txt | sha256sum -c -; \
+    echo "${expected}  ${file}" | sha256sum -c -; \
     for target in /srv/mer/targets/*-aarch64; do \
         mkdir -p "${target}/opt/node"; \
         tar -xJf "${file}" -C "${target}/opt/node" --strip-components 1; \
     done; \
-    rm -f "/tmp/${file}" /tmp/SHASUMS256.txt
+    rm -f "/tmp/${file}" /tmp/node-arm64.sha256
 # Build dependencies of the app that the base target lacks (harbour-trident.spec BuildRequires; rpmbuild doesn't
-# install them). sb2 finds its targets in mersdk's home.
-RUN HOME=/home/mersdk sb2 -m sdk-install -R zypper --non-interactive in libsailfishsecrets-devel qt5-qtdbus-devel
+# install them). sb2 finds its targets in mersdk's home. Not pinned (the target's repositories have one version per
+# release); the versions installed go into the build log.
+RUN HOME=/home/mersdk sb2 -m sdk-install -R zypper --non-interactive in libsailfishsecrets-devel qt5-qtdbus-devel \
+    && HOME=/home/mersdk sb2 rpm -q libsailfishsecrets-devel qt5-qtdbus-devel

@@ -1,7 +1,8 @@
 // Renovate: updates what this repo pins itself. Upstream's dependencies move with upstream (upstream-bump.yml).
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  extends: ['config:recommended'],
+  // Actions are pinned by commit SHA with the version in a comment; Renovate updates both (#64).
+  extends: ['config:recommended', 'helpers:pinGitHubActionDigests'],
   // CLAUDE.md / upstream's pnpm policy: nothing younger than 7 days.
   minimumReleaseAge: '7 days',
   internalChecksFilter: 'strict',
@@ -12,17 +13,17 @@
   npm: {enabled: false},
   // flake.lock (nixpkgs, rust-overlay); the tool versions themselves come from upstream.
   nix: {enabled: true},
+  // Not merged by itself: flake.lock decides the toolchain that builds the release (#64).
   lockFileMaintenance: {
     enabled: true,
     schedule: ['before 6am on monday'],
-    automerge: true,
+    automerge: false,
   },
   packageRules: [
     {
-      description: 'GitHub Actions: merge minor and patch updates once CI is green.',
+      description: 'GitHub Actions run in the release job with write access: reviewed by hand, never merged by Renovate (#64).',
       matchManagers: ['github-actions'],
-      matchUpdateTypes: ['minor', 'patch', 'digest'],
-      automerge: true,
+      automerge: false,
     },
     {
       description: 'Sailfish SDK image: tags are Sailfish releases (5.2.0.15); reviewed by hand.',
