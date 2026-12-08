@@ -1167,6 +1167,18 @@
         <source>Forget saved password</source>
         <translation>Gespeichertes Passwort vergessen</translation>
     </message>
+    <message>
+        <source>Language</source>
+        <translation>Sprache</translation>
+    </message>
+    <message>
+        <source>Applies after restarting Trident</source>
+        <translation>Gilt nach einem Neustart von Trident</translation>
+    </message>
+    <message>
+        <source>Phone language</source>
+        <translation>Sprache des Telefons</translation>
+    </message>
 </context>
 <context>
     <name>StatusPage</name>

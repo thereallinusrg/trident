@@ -12,6 +12,7 @@
 
 #include "backendprocess.h"
 #include "conversationmodel.h"
+#include "language.h"
 #include "mediafetcher.h"
 #include "mediapreparer.h"
 #include "messagemodel.h"
@@ -27,6 +28,12 @@ int main(int argc, char *argv[])
     app->setOrganizationName(QStringLiteral("ch.linusrg"));
     app->setApplicationName(QStringLiteral("trident"));
     app->setApplicationVersion(QStringLiteral(APP_VERSION));
+
+    // The language chosen in Settings, else the phone's. In ~/.config/ch.linusrg/trident/, which Sailjail allows
+    // (QSettings' default, ~/.config/ch.linusrg/trident.conf, is outside it).
+    Language language(QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation))
+                          .filePath(QStringLiteral("trident.conf")));
+    language.install(app.data(), SailfishApp::pathTo(QStringLiteral("translations")).toLocalFile());
 
     // TRIDENT_SOCKET: connect to a backend started elsewhere instead of starting one (development).
     QString socketPath = QString::fromLocal8Bit(qgetenv("TRIDENT_SOCKET")); // Qt 5.6: no qEnvironmentVariable
@@ -52,6 +59,7 @@ int main(int argc, char *argv[])
     MediaPreparer mediaPreparer(QDir(cacheDir).filePath(QStringLiteral("outbox")));
     NotificationActions notificationActions;
     view->rootContext()->setContextProperty(QStringLiteral("rpc"), &rpc);
+    view->rootContext()->setContextProperty(QStringLiteral("appLanguage"), &language);
     view->rootContext()->setContextProperty(QStringLiteral("conversations"), &conversations);
     view->rootContext()->setContextProperty(QStringLiteral("passwordStore"), &passwordStore);
     view->rootContext()->setContextProperty(QStringLiteral("media"), &media);

@@ -11,10 +11,10 @@ isEmpty(VERSION): VERSION = 0.0.0
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 PKGCONFIG += sailfishsecrets
 
-SOURCES += src/main.cpp src/backendprocess.cpp src/conversationmodel.cpp src/mediafetcher.cpp src/mediapreparer.cpp \
+SOURCES += src/main.cpp src/backendprocess.cpp src/conversationmodel.cpp src/language.cpp src/mediafetcher.cpp src/mediapreparer.cpp \
     src/messagemodel.cpp src/notificationactions.cpp src/passwordstore.cpp \
     src/rpcclient.cpp
-HEADERS += src/backendprocess.h src/conversationmodel.h src/mediafetcher.h src/mediapreparer.h src/messagemodel.h src/notificationactions.h src/passwordstore.h src/rpcclient.h
+HEADERS += src/backendprocess.h src/conversationmodel.h src/language.h src/mediafetcher.h src/mediapreparer.h src/messagemodel.h src/notificationactions.h src/passwordstore.h src/rpcclient.h
 
 DISTFILES += \
     harbour-trident.desktop \
@@ -51,7 +51,7 @@ DISTFILES += \
 
 # Translations (#71). Not sailfishapp_i18n: that runs lupdate into the source tree at `make install`, and the build
 # mounts app/ read-only. scripts/update-translations.sh runs lupdate; the build only compiles the .ts files.
-TRANSLATIONS += translations/harbour-trident-de.ts
+TRANSLATIONS += translations/harbour-trident-de.ts translations/harbour-trident-gsw.ts
 lrelease.input = TRANSLATIONS
 lrelease.output = translations/${QMAKE_FILE_BASE}.qm
 lrelease.commands = $$[QT_INSTALL_BINS]/lrelease -nounfinished ${QMAKE_FILE_IN} -qm ${QMAKE_FILE_OUT}
