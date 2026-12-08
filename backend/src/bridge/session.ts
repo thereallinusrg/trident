@@ -259,50 +259,38 @@ const MEDIA_PARAMS = v.object({
 const FILE_MESSAGE_TYPES: ReadonlySet<string> = new Set(['file', 'image', 'video', 'audio']);
 
 /** The parts of a file message's view and controller the bridge uses (`type` does not narrow remote stores). */
-interface FileMessageView {
-    readonly fileName?: string;
-    readonly fileSize: number;
-    readonly mediaType: string;
-    readonly thumbnailMediaType?: string;
-    readonly thumbnailBlobId?: unknown;
-    readonly thumbnailFileData?: unknown;
-    readonly state: FileInfo['state'];
-    readonly dimensions?: {readonly width: number; readonly height: number};
-    readonly animated?: boolean;
-    readonly renderingType?: ImageRenderingType;
-    readonly duration?: number;
-}
-interface FileMessageController {
-    readonly blob: () => Promise<FileBytesAndMediaType>;
-    readonly thumbnailBlob: () => Promise<FileBytesAndMediaType | undefined>;
+/**
+ * A message as the endpoint delivers it. Checking `type` and `ctx` narrows it to upstream's own view and controller
+ * types, so a member renamed upstream fails the typecheck instead of the call at runtime (#58).
+ */
+type Message = ReturnType<MessageStore['get']>;
+type FileBasedMessage = Extract<Message, {type: 'file' | 'image' | 'video' | 'audio'}>;
+type FileMessageView = FileBasedMessage['view'];
+/** Reactions and edits: every message has them except deleted ones. */
+type CommonMessageView = Partial<Exclude<Message, {type: 'deleted'}>['view']>;
+
+function isFileBased(message: Message): message is FileBasedMessage {
+    return FILE_MESSAGE_TYPES.has(message.type);
 }
 
-/** The parts of a message view the bridge reads for reactions, quotes and edits (deleted messages lack them). */
-interface CommonMessageView {
-    readonly reactions?: readonly {readonly reaction: string; readonly senderIdentity: string; readonly reactionAt: Date}[];
-    readonly history?: readonly {readonly editedAt: Date; readonly text: string}[];
-    readonly lastEditedAt?: Date;
-    readonly quotedMessageId?: MessageId;
-}
-
-/** Reaction methods of a non-deleted message's controller, as the endpoint delivers them. */
-interface ReactionController {
-    readonly addReaction: {readonly fromLocal: (reaction: string, reactedAt: Date) => Promise<void>};
-    readonly withdrawReaction: {
-        readonly fromLocal: (reaction: string) => Promise<void>;
-        readonly direct: (reaction: string, sender: string) => Promise<void>;
-    };
+function commonView(message: Message): CommonMessageView {
+    return message.type === 'deleted' ? {} : message.view;
 }
 
 function fileInfo(view: FileMessageView): FileInfo {
+    // Only some file types have these.
+    const dimensions = 'dimensions' in view ? view.dimensions : undefined;
+    const animated = 'animated' in view ? view.animated : undefined;
+    const renderingType = 'renderingType' in view ? view.renderingType : undefined;
+    const duration = 'duration' in view ? view.duration : undefined;
     return {
         mediaType: view.mediaType,
         ...(view.fileName !== undefined ? {name: view.fileName} : {}),
         size: view.fileSize,
-        ...(view.dimensions !== undefined ? {width: view.dimensions.width, height: view.dimensions.height} : {}),
-        ...(view.animated !== undefined ? {animated: view.animated} : {}),
-        ...(view.renderingType !== undefined ? {sticker: view.renderingType === ImageRenderingType.STICKER} : {}),
-        ...(view.duration !== undefined ? {duration: view.duration} : {}),
+        ...(dimensions !== undefined ? {width: dimensions.width, height: dimensions.height} : {}),
+        ...(animated !== undefined ? {animated} : {}),
+        ...(renderingType !== undefined ? {sticker: renderingType === ImageRenderingType.STICKER} : {}),
+        ...(duration !== undefined ? {duration} : {}),
         hasThumbnail: view.thumbnailBlobId !== undefined || view.thumbnailFileData !== undefined,
         state: view.state,
     };
@@ -371,13 +359,14 @@ function messageActions(context: ConversationContext, message: EditableMessage):
 
 /** The facts the edit and delete rules need about a message. */
 function editableMessage(store: MessageStore): EditableMessage {
-    const {ctx, type, view} = store.get();
+    const message = store.get();
+    const {ctx, type, view} = message;
     const sentAt = 'sentAt' in view ? view.sentAt : undefined;
     return {
         direction: ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound',
         type,
         ...(sentAt !== undefined ? {sentAt: sentAt.getTime()} : {}),
-        ...(FILE_MESSAGE_TYPES.has(type) ? {fileState: (view as unknown as FileMessageView).state} : {}),
+        ...(isFileBased(message) ? {fileState: message.view.state} : {}),
     };
 }
 
@@ -398,6 +387,8 @@ function isBigEmoji(text: string): boolean {
 }
 
 // Desktop's labels for mentions of everyone and of the user without a nickname (`messaging.label--mention-*`).
+// cast: upstream's `t` is generic over every translation key and its parameters; the bridge only ever uses the
+// fallback text, which a plain function can't express in that type.
 const translate = ((_key: string, fallback: string) => fallback) as unknown as I18nType['t'];
 
 /** At most `max` characters (code points, so emojis aren't cut in half). */
@@ -470,7 +461,7 @@ interface OpenConversation {
 
 export class BridgeSession {
     private _state: BridgeState = 'locked';
-    private _identity: string | undefined;
+    private _identity: IdentityString | undefined;
     private _connection: ConnectionStateName | undefined;
     private _error: string | undefined;
     private _creator: RemoteProxy<BackendCreator> | undefined;
@@ -605,7 +596,7 @@ export class BridgeSession {
         this._creator = endpoint.wrap<BackendCreator>(
             ensureEndpoint(workerEndpoint as never),
             this._logging.logger('com.backend-creator'),
-        ) as unknown as RemoteProxy<BackendCreator>;
+        );
 
         if (await this._creator.hasIdentity()) {
             this._setState('locked');
@@ -1029,7 +1020,7 @@ export class BridgeSession {
     ): Promise<MessageDto> {
         const message = store.get();
         const {view} = message;
-        const common = view as CommonMessageView;
+        const common = commonView(message);
         const text = 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
         const location = message.type === 'text' && text !== undefined ? parseLocation(text) : undefined;
         const display = text !== undefined && location === undefined ? await this._textDisplay(text) : {};
@@ -1053,9 +1044,10 @@ export class BridgeSession {
                         : 'pending';
             directional = {direction: 'outbound', status};
         }
-        const file = FILE_MESSAGE_TYPES.has(message.type) ? fileInfo(view as unknown as FileMessageView) : undefined;
-        const quote =
-            common.quotedMessageId !== undefined ? await this._quoteDto(conversation, common.quotedMessageId) : undefined;
+        const file = isFileBased(message) ? fileInfo(message.view) : undefined;
+        // Only text messages quote (upstream's CommonTextMessageView).
+        const quotedMessageId = message.type === 'text' ? message.view.quotedMessageId : undefined;
+        const quote = quotedMessageId !== undefined ? await this._quoteDto(conversation, quotedMessageId) : undefined;
         return {
             id: String(view.id),
             conversationId,
@@ -1140,11 +1132,7 @@ export class BridgeSession {
         if (message.ctx !== MessageDirection.INBOUND) {
             return {identity: this._identity!};
         }
-        // Only inbound controllers have `sender()`; `ctx` does not narrow the remote controller type.
-        const controller = message.controller as unknown as {
-            sender: () => Promise<{get: () => {view: {identity: string; displayName: string; color: string}}}>;
-        };
-        const {view} = (await controller.sender()).get();
+        const {view} = (await message.controller.sender()).get();
         // Desktop colors sender names with the contact's color (Sender.svelte, getMessageSenderData).
         return {identity: view.identity, name: view.displayName, color: view.color};
     }
@@ -1594,14 +1582,22 @@ export class BridgeSession {
     }): Promise<CachedMedia> {
         const conversation = await this._getConversation(params.conversationId);
         const message = (await this._getMessage(conversation, params.messageId)).get();
-        if (!FILE_MESSAGE_TYPES.has(message.type)) {
+        if (!isFileBased(message)) {
             throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, `Not a file message: ${params.messageId}`);
         }
-        const controller = message.controller as unknown as FileMessageController;
+        // Audio messages have no thumbnail (upstream's audio controller omits thumbnailBlob).
+        if (params.part === 'thumbnail' && message.type === 'audio') {
+            throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, `No thumbnail: ${params.messageId}`);
+        }
+        const controller = message.controller;
         return await this._media.get(`${params.conversationId}-${params.messageId}-${params.part}`, async () => {
             let result: FileBytesAndMediaType | undefined;
             try {
-                result = params.part === 'file' ? await controller.blob() : await controller.thumbnailBlob();
+                if (params.part === 'file') {
+                    result = await controller.blob();
+                } else if ('thumbnailBlob' in controller) {
+                    result = await controller.thumbnailBlob();
+                }
             } catch (error) {
                 throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, `Download failed: ${String(error)}`);
             }
@@ -1747,9 +1743,7 @@ export class BridgeSession {
                 throw new RpcError(ErrorCode.NOT_FOUND, 'The conversation is gone');
             }
             try {
-                await bundle.viewModelController.sendMessage({type: 'files', files} as Parameters<
-                    typeof bundle.viewModelController.sendMessage
-                >[0]);
+                await bundle.viewModelController.sendMessage({type: 'files', files});
             } catch (error) {
                 throw new RpcError(ErrorCode.BACKEND_ERROR, `Sending failed: ${String(error)}`);
             }
@@ -1785,10 +1779,14 @@ export class BridgeSession {
         const direction = message.ctx === MessageDirection.INBOUND ? 'inbound' : 'outbound';
         const mode = reactMode(context.receiver, direction, context.emojiReactions, message.type === 'deleted');
         const action = reactionAction(mode, params.emoji, params.withdraw ?? false);
-        const controller = message.controller as unknown as ReactionController;
+        if (action.type === 'refused' || message.type === 'deleted') {
+            throw new RpcError(
+                ErrorCode.NOT_ALLOWED,
+                action.type === 'refused' ? action.reason : 'This message can not be reacted to',
+            );
+        }
+        const controller = message.controller;
         switch (action.type) {
-            case 'refused':
-                throw new RpcError(ErrorCode.NOT_ALLOWED, action.reason);
             case 'add':
                 await controller.addReaction.fromLocal(ensureEmojiReaction(action.emoji), new Date());
                 break;
@@ -1885,9 +1883,7 @@ export class BridgeSession {
         }
         const conversation = await this._getConversation(params.conversationId);
         const message = (await this._getMessage(conversation, params.messageId)).get();
-        const fileState = FILE_MESSAGE_TYPES.has(message.type)
-            ? (message.view as unknown as FileMessageView).state
-            : undefined;
+        const fileState = isFileBased(message) ? message.view.state : undefined;
         if (!canForward(message.type, fileState)) {
             throw new RpcError(
                 ErrorCode.NOT_ALLOWED,
@@ -1931,11 +1927,11 @@ export class BridgeSession {
         if (problem !== undefined) {
             throw new RpcError(ErrorCode.INVALID_PARAMS, problem);
         }
-        // Only outbound controllers can edit; `ctx` does not narrow the remote controller type.
-        const controller = message.controller as unknown as {
-            editMessage: {fromLocal: (edit: {newText: string; lastEditedAt: Date}) => Promise<void>};
-        };
-        await controller.editMessage.fromLocal({newText: params.text, lastEditedAt: new Date()});
+        // canEdit allows only the user's own messages, which are never deleted ones; this narrows the controller.
+        if (message.ctx !== MessageDirection.OUTBOUND || message.type === 'deleted') {
+            throw new RpcError(ErrorCode.NOT_ALLOWED, 'This message can not be edited');
+        }
+        await message.controller.editMessage.fromLocal({newText: params.text, lastEditedAt: new Date()});
         return {};
     }
 
@@ -1980,7 +1976,7 @@ export class BridgeSession {
             readonly deliveredAt?: Date;
             readonly deletedAt?: Date;
         };
-        const common = view as CommonMessageView;
+        const common = commonView(message);
         const text = 'text' in view ? view.text : 'caption' in view ? view.caption : undefined;
         const iso = (key: string, date: Date | undefined): Record<string, string> =>
             date !== undefined ? {[key]: date.toISOString()} : {};
@@ -2018,7 +2014,7 @@ export class BridgeSession {
             ...(text !== undefined ? {text} : {}),
             history: (common.history ?? []).map((entry) => ({editedAt: entry.editedAt.toISOString(), text: entry.text})),
             reactions,
-            ...(FILE_MESSAGE_TYPES.has(message.type) ? {file: fileInfo(view as unknown as FileMessageView)} : {}),
+            ...(isFileBased(message) ? {file: fileInfo(message.view)} : {}),
         };
     }
 }

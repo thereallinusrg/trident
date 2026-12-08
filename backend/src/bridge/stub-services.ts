@@ -44,5 +44,6 @@ export function createStubServices(log: Logger): StubbedServices {
         media: stubService('media', log),
         notification: stubService('notification', log),
         webRtc: stubService('webRtc', log),
+        // cast: each stub is a Proxy that answers every method name, which TypeScript can't type as the service.
     } as unknown as StubbedServices;
 }
