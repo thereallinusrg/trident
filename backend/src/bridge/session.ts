@@ -513,6 +513,9 @@ export class BridgeSession {
     /** Upstream's system dialogs, kept across backend restarts so an app that connects later gets them (#53). */
     private readonly _dialogs: SystemDialogs;
 
+    /** Set before the bridge ends the worker itself (unlink), so its exit isn't a crash. */
+    private _workerStopping = false;
+
     private get _log(): Logger {
         return this._logging.logger('session');
     }
@@ -576,6 +579,16 @@ export class BridgeSession {
         worker.on('error', (error) => {
             this._log.error('Unhandled exception in worker:', error);
             this._setState('error', `Backend worker crashed: ${error.message}`);
+        });
+        // Nothing works without the worker: exit non-zero and let the app start the backend again (#63). Shortly
+        // after, so connected clients get the state first.
+        worker.on('exit', (code) => {
+            if (this._workerStopping) {
+                return;
+            }
+            this._log.error(`Backend worker exited with ${code}`);
+            this._setState('error', `Backend worker exited with ${code}`);
+            setTimeout(() => process.exit(1), 200);
         });
         this._worker = worker;
         const workerEndpoint = new WorkerEndpoint(worker);
@@ -1434,6 +1447,7 @@ export class BridgeSession {
             }
         }
         this._log.info('Unlinked; deleting the profile');
+        this._workerStopping = true;
         await this._worker?.terminate();
         // Everything upstream keeps (data/, temp/); the socket stays until we exit.
         for (const entry of fs.readdirSync(this._appPath, {withFileTypes: true})) {

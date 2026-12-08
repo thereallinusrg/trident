@@ -201,3 +201,26 @@ test('device.unlink with force deletes the profile in any state, and the bridge 
         fs.rmSync(dir, {recursive: true, force: true});
     }
 });
+
+test('closing stdin ends the backend with 0 and an empty cache (#63)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trident-test-'));
+    const socket = path.join(dir, 's');
+    const cache = path.join(dir, 'cache');
+    const child = spawn(process.execPath, [DIST, path.join(dir, 'profile'), socket, cache], {stdio: 'pipe'});
+    const exited = new Promise((resolve) => child.on('exit', resolve));
+    try {
+        for (let attempt = 0; !fs.existsSync(socket); attempt++) {
+            assert.ok(attempt < 120, 'bridge did not start');
+            await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        fs.mkdirSync(path.join(cache, 'media'), {recursive: true});
+        fs.writeFileSync(path.join(cache, 'media', 'x.jpg'), 'x');
+        child.stdin.end();
+        assert.equal(await exited, 0);
+        assert.equal(fs.existsSync(path.join(cache, 'media')), false);
+        assert.equal(fs.existsSync(path.join(cache, 'outbox')), false);
+    } finally {
+        child.kill();
+        fs.rmSync(dir, {recursive: true, force: true});
+    }
+});

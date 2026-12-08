@@ -5,6 +5,8 @@ import Sailfish.Silica 1.0
 
 Page {
     readonly property string backendState: rpc.state.state || "connecting"
+    // The backend keeps failing to start or run (#63); `backend` is null with TRIDENT_SOCKET.
+    readonly property bool backendFailed: backendState === "connecting" && backend !== null && backend.failed
     property string callError
 
     SilicaFlickable {
@@ -21,7 +23,7 @@ Page {
             BusyIndicator {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: BusyIndicatorSize.Large
-                running: backendState === "connecting" || backendState === "unlocking"
+                running: (backendState === "connecting" && !backendFailed) || backendState === "unlocking"
                 visible: running
             }
 
@@ -35,7 +37,9 @@ Page {
                 text: {
                     switch (backendState) {
                     case "connecting":
-                        return qsTr("Connecting to the backend…")
+                        return backendFailed ? qsTr("The backend keeps stopping. Trident tries again by itself; "
+                                                    + "the last error was:\n%1").arg(backend.lastError)
+                                             : qsTr("Connecting to the backend…")
                     case "unlocking":
                         return qsTr("Unlocking…")
                     case "unlinked":
@@ -46,6 +50,13 @@ Page {
                         return backendState
                     }
                 }
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: backendFailed
+                text: qsTr("Try again")
+                onClicked: backend.retry()
             }
 
             Button {

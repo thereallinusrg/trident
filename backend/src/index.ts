@@ -19,15 +19,20 @@ import {installMainThreadGlobals} from './host/worker-endpoint';
 installMainThreadGlobals();
 
 // Exit with the app. If the app is killed (crash, OOM, RPM upgrade) it can't stop us, and an orphaned backend
-// keeps the app's sandbox alive, so the launcher won't start the app again. Reparenting changes our ppid.
-const parentPid = process.ppid;
-setInterval(() => {
-    if (process.ppid !== parentPid) {
-        process.exit(0);
-    }
-}, 2000).unref();
+// keeps the app's sandbox alive, so the launcher won't start the app again. The app keeps our stdin a pipe, which
+// closes when it is gone, however it ends (#63). Started by hand (a terminal, /dev/null) there is no such signal.
+const stdin = fs.fstatSync(0);
+if (stdin.isFIFO() || stdin.isSocket()) {
+    process.stdin.on('end', () => process.exit(0));
+    process.stdin.resume();
+}
 // The app stops us with SIGTERM; exit normally so the 'exit' handlers (media cache) run.
 process.on('SIGTERM', () => process.exit(0));
+// Anything unhandled leaves the bridge in an unknown state: exit non-zero, and the app starts us again.
+process.on('unhandledRejection', (reason: unknown) => {
+    CONSOLE_LOGGER.error('trident-backend: unhandled rejection:', reason);
+    process.exit(1);
+});
 
 async function main(): Promise<void> {
     const [profileDir, socketPath, cacheDir] = process.argv.slice(2);
