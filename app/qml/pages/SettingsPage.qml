@@ -46,6 +46,23 @@ Page {
 
             PageHeader { title: qsTr("Settings") }
 
+            SectionHeader { text: qsTr("Language") }
+
+            // The languages' own names, untranslated, as in the phone's language settings.
+            ComboBox {
+                label: qsTr("Language")
+                description: appLanguage.restartNeeded ? qsTr("Applies after restarting Trident") : ""
+                readonly property var values: ["", "en", "de", "gsw"]
+                currentIndex: Math.max(0, values.indexOf(appLanguage.language))
+                menu: ContextMenu {
+                    MenuItem { text: qsTr("Phone language") }
+                    MenuItem { text: "English" }
+                    MenuItem { text: "Deutsch" }
+                    MenuItem { text: "Schwiizerdütsch" }
+                }
+                onCurrentIndexChanged: appLanguage.language = values[currentIndex]
+            }
+
             SectionHeader { text: qsTr("Media") }
 
             // Desktop: "Never download", "Download if smaller than 10 MB", "Always download".

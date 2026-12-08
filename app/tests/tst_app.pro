@@ -5,6 +5,6 @@ TARGET = tst_app
 QT = core qml network testlib
 CONFIG += testcase c++11
 INCLUDEPATH += ../src
-SOURCES += tst_main.cpp tst_models.cpp tst_rpcclient.cpp \
-    ../src/conversationmodel.cpp ../src/messagemodel.cpp ../src/rpcclient.cpp
-HEADERS += ../src/conversationmodel.h ../src/messagemodel.h ../src/rpcclient.h
+SOURCES += tst_main.cpp tst_models.cpp tst_rpcclient.cpp tst_language.cpp \
+    ../src/conversationmodel.cpp ../src/language.cpp ../src/messagemodel.cpp ../src/rpcclient.cpp
+HEADERS += ../src/conversationmodel.h ../src/language.h ../src/messagemodel.h ../src/rpcclient.h
