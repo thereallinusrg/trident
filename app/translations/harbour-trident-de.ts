@@ -357,6 +357,14 @@
         <source>Private</source>
         <translation>Privat</translation>
     </message>
+    <message>
+        <source>Offline</source>
+        <translation>Offline</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Verbinde</translation>
+    </message>
 </context>
 <context>
     <name>ConversationPage</name>

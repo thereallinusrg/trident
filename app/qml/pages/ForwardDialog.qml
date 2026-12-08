@@ -77,6 +77,9 @@ Dialog {
 
     SilicaListView {
         id: list
+        // Otherwise the list gives focus to its current item whenever the search changes the rows, which takes it
+        // from the SearchField in the header and closes the keyboard after every letter (#100).
+        currentIndex: -1
         anchors.fill: parent
         model: shown
 

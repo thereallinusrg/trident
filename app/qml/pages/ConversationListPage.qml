@@ -42,6 +42,9 @@ Page {
 
     SilicaListView {
         id: list
+        // Otherwise the list gives focus to its current item whenever the search changes the rows, which takes it
+        // from the SearchField in the header and closes the keyboard after every letter (#100).
+        currentIndex: -1
         anchors.fill: parent
         model: shown
 
@@ -82,7 +85,9 @@ Page {
 
             PageHeader {
                 title: page.showArchived ? qsTr("Archived chats") : qsTr("Chats")
-                description: rpc.state.connection && rpc.state.connection !== "connected" ? rpc.state.connection : ""
+                description: rpc.state.connection === "disconnected" ? qsTr("Offline")
+                           : rpc.state.connection && rpc.state.connection !== "connected" ? qsTr("Connecting")
+                           : ""
             }
             SearchField {
                 id: search
