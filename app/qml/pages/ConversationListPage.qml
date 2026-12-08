@@ -284,6 +284,7 @@ Page {
                     verticalCenter: parent.verticalCenter
                 }
                 Label {
+                    textFormat: Text.PlainText
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     color: delegate.highlighted || model.unreadCount > 0 ? Theme.highlightColor : Theme.primaryColor
@@ -312,6 +313,7 @@ Page {
                     verticalCenter: parent.verticalCenter
                 }
                 Label {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: delegate.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
@@ -322,6 +324,7 @@ Page {
                           : ""
                 }
                 Label {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     visible: model.unreadCount > 0
                     color: Theme.highlightColor

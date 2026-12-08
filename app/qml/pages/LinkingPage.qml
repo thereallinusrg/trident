@@ -20,6 +20,7 @@ Page {
             PageHeader { title: qsTr("Link device") }
 
             Label {
+                textFormat: Text.PlainText
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 wrapMode: Text.Wrap
@@ -54,6 +55,7 @@ Page {
             }
 
             Label {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: step === "nominated"
                 font.pixelSize: Theme.fontSizeHuge * 1.5
@@ -103,6 +105,7 @@ Page {
             }
 
             Label {
+                textFormat: Text.PlainText
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 visible: window.unlockError !== ""

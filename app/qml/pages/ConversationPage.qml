@@ -456,6 +456,7 @@ Page {
         section {
             property: "day"
             delegate: Label {
+                textFormat: Text.PlainText
                 x: Theme.horizontalPageMargin
                 width: list.width - 2 * Theme.horizontalPageMargin
                 height: implicitHeight + Theme.paddingLarge
@@ -531,6 +532,7 @@ Page {
                                 }
 
                                 Label {
+                                    textFormat: Text.PlainText
                                     anchors.centerIn: parent
                                     font.pixelSize: Theme.fontSizeLarge
                                     text: modelData
@@ -627,6 +629,7 @@ Page {
                 // Group chats: who sent it, in their color (Desktop: Sender.svelte).
                 Label {
                     id: senderLabel
+                    textFormat: Text.PlainText
                     visible: page.isGroup && !model.outbound
                     width: parent.width
                     truncationMode: TruncationMode.Fade
@@ -650,6 +653,7 @@ Page {
                     // See bodyWidth.
                     Text {
                         id: quoteTextWidth
+                        textFormat: Text.PlainText
                         visible: false
                         font: quoteTextLabel.font
                         text: quoteTextLabel.text
@@ -667,6 +671,7 @@ Page {
 
                         Label {
                             id: quoteSenderLabel
+                            textFormat: Text.PlainText
                             width: parent.width
                             visible: text !== ""
                             truncationMode: TruncationMode.Fade
@@ -677,6 +682,7 @@ Page {
                         }
                         Label {
                             id: quoteTextLabel
+                            textFormat: Text.PlainText
                             width: parent.width
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
@@ -753,6 +759,7 @@ Page {
 
                             Label {
                                 id: chipLabel
+                                textFormat: Text.PlainText
                                 anchors.centerIn: parent
                                 font.pixelSize: Theme.fontSizeSmall
                                 text: modelData.emoji + (modelData.count > 1 ? " " + modelData.count : "")
@@ -827,6 +834,7 @@ Page {
                         source: "image://theme/icon-l-play"
                     }
                     Label {
+                        textFormat: Text.PlainText
                         anchors {
                             right: parent.right
                             bottom: parent.bottom
@@ -895,11 +903,13 @@ Page {
                         width: parent.width - playButton.width - parent.spacing
 
                         Label {
+                            textFormat: Text.PlainText
                             width: parent.width
                             truncationMode: TruncationMode.Fade
                             text: model.fileName !== "" ? model.fileName : qsTr("Audio")
                         }
                         Label {
+                            textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryColor
                             text: player.duration > 0
@@ -930,11 +940,13 @@ Page {
                         width: parent.width - Theme.iconSizeMedium - parent.spacing
 
                         Label {
+                            textFormat: Text.PlainText
                             width: parent.width
                             truncationMode: TruncationMode.Fade
                             text: item.saveName
                         }
                         Label {
+                            textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryColor
                             text: Format.formatFileSize(model.fileSize)
@@ -962,12 +974,14 @@ Page {
                         width: parent.width - Theme.iconSizeMedium - parent.spacing
 
                         Label {
+                            textFormat: Text.PlainText
                             width: parent.width
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
                             text: model.locationLabel !== "" ? model.locationLabel : qsTr("Location")
                         }
                         Label {
+                            textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryColor
                             text: model.lat.toFixed(5) + ", " + model.lon.toFixed(5)
@@ -1002,6 +1016,7 @@ Page {
             width: parent.width - x - cancelQuote.width
 
             Label {
+                textFormat: Text.PlainText
                 width: parent.width
                 truncationMode: TruncationMode.Fade
                 font.pixelSize: Theme.fontSizeExtraSmall
@@ -1010,6 +1025,7 @@ Page {
                 text: quoteBar.editing ? qsTr("Edit message") : page.quoteSender
             }
             Label {
+                textFormat: Text.PlainText
                 width: parent.width
                 wrapMode: Text.Wrap
                 maximumLineCount: 2

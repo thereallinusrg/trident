@@ -26,6 +26,7 @@ Item {
         color: Qt.rgba(avatar.shade.r, avatar.shade.g, avatar.shade.b, 0.15)
 
         Label {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             color: avatar.shade
             font.pixelSize: avatar.height * 0.4

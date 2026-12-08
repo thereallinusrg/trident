@@ -159,6 +159,7 @@ Dialog {
                 visible: running
             }
             Label {
+                textFormat: Text.PlainText
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 visible: text !== ""
@@ -184,6 +185,7 @@ Dialog {
             }
 
             Label {
+                textFormat: Text.PlainText
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 visible: dialog.contacts.length === 0
