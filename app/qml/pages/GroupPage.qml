@@ -5,6 +5,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import harbour.trident 1.0
+import "../components"
 
 Page {
     id: page
@@ -44,7 +45,7 @@ Page {
                 var member = result.members[i]
                 rows.push({name: member.name || member.identity, identity: member.identity, role: "", contact: member})
             }
-            setItems(rows)
+            members.items = rows
         }
     }
 
@@ -163,9 +164,9 @@ Page {
             Column {
                 anchors {
                     left: parent.left
-                    right: parent.right
+                    right: dots.visible ? dots.left : parent.right
                     leftMargin: Theme.horizontalPageMargin
-                    rightMargin: Theme.horizontalPageMargin
+                    rightMargin: dots.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
                     verticalCenter: parent.verticalCenter
                 }
                 Label {
@@ -183,6 +184,18 @@ Page {
                     color: highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
                     text: row.role !== "" ? row.role + " · " + row.identity : row.identity
                 }
+            }
+
+            // The member's verification level, as in the chat header; none for you.
+            VerificationDots {
+                id: dots
+                anchors {
+                    right: parent.right
+                    rightMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+                visible: !!row.contact
+                level: row.contact ? row.contact.verification : ""
             }
         }
 
