@@ -4,13 +4,17 @@ import {test} from 'node:test';
 import * as assert from 'node:assert/strict';
 
 import {createSystemDialogs} from '../src/bridge/system-dialogs.ts';
+import {checkRecorded, expectNotification, expectResult} from './schema.mjs';
 
 function setup() {
     const events = [];
     const logged = [];
     const marked = new Set();
     const dialogs = createSystemDialogs(
-        (method, params) => events.push([method, params]),
+        (method, params) => {
+            expectNotification(method, params);
+            events.push([method, params]);
+        },
         {info: (...args) => logged.push(args.join(' ')), warn: () => {}},
         (object) => {
             marked.add(object);
@@ -42,6 +46,7 @@ test('each shown dialog type becomes a dialogs.events with its context, and wait
         handle.setProgress(0.5);
     }
     // Kept for a client that connects later, oldest first.
+    expectResult('dialogs.list', dialogs.list());
     assert.deepEqual(dialogs.list(), events.map(([, params]) => params));
 
     const {id} = dialogs.list()[1];
@@ -81,4 +86,8 @@ test('openOnce returns the open dialog of the same type; closeAll hides them all
         events.filter(([method]) => method === 'dialogs.closed').length,
         2,
     );
+});
+
+test('every dialogs.events, dialogs.closed and dialogs.list matches rpc-schema/v1.ts (#72)', () => {
+    assert.deepEqual(checkRecorded(), []);
 });

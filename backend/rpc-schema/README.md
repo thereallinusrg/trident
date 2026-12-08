@@ -22,3 +22,6 @@ Breaking, bump `RPC_VERSION` in `v1.ts` and `RpcVersion` in `app/src/rpcclient.h
 
 CI (`scripts/check-qml-rpc-fields.py`) fails when QML reads a field that `v1.ts` doesn't declare, or when the two
 version numbers differ. It checks names only, not which type a field belongs to.
+
+The bridge tests check every result and notification they see against `v1.ts` (`backend/test/schema.mjs`): unknown,
+missing or mistyped fields fail the test.
