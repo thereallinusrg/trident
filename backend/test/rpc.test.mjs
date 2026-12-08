@@ -11,6 +11,8 @@ import * as path from 'node:path';
 import {after, before, test} from 'node:test';
 import * as assert from 'node:assert/strict';
 
+import {checkRecorded, expectNotification, expectResult} from './schema.mjs';
+
 const DIST = path.join(import.meta.dirname, '..', 'dist', 'index.cjs');
 
 let tmp;
@@ -32,6 +34,8 @@ async function exchange(lines, count = lines.length) {
                 buffer = buffer.slice(end + 1);
                 if (message.method === undefined) {
                     responses.push(message);
+                } else {
+                    expectNotification(message.method, message.params);
                 }
                 if (responses.length === count) {
                     socket.end();
@@ -46,6 +50,9 @@ async function exchange(lines, count = lines.length) {
 async function call(method, params) {
     const request = {jsonrpc: '2.0', id: 1, method, ...(params !== undefined ? {params} : {})};
     const [response] = await exchange([JSON.stringify(request)]);
+    if (response.result !== undefined) {
+        expectResult(method, response.result);
+    }
     return response;
 }
 
@@ -233,4 +240,8 @@ test('closing stdin ends the backend with 0 and an empty cache (#63)', async () 
         child.kill();
         fs.rmSync(dir, {recursive: true, force: true});
     }
+});
+
+test('every result and notification seen matches rpc-schema/v1.ts (#72)', () => {
+    assert.deepEqual(checkRecorded(), []);
 });
