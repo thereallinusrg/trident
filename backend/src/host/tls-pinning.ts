@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Shim 4: TLS SPKI pinning. Upstream does this in Electron main (electron/tls-cert-verifier.ts) for all
 // of the worker's traffic; Node only does CA validation. Node's global `fetch` and `WebSocket` both
-// use undici's global dispatcher, so pinning there covers both.
+// use undici's global dispatcher, so pinning there covers both. tls-pinning-setup.ts installs it in the worker.
+// No runtime imports but Node's and undici: test/tls-pinning.test.mjs loads this file directly (#54).
 import {createHash, X509Certificate} from 'node:crypto';
 import * as tls from 'node:tls';
 
 import {Agent, setGlobalDispatcher} from 'undici';
 
-import {CONSOLE_LOGGER, type Logger, TagLogger} from '~/common/logging';
+import type {Logger} from '~/common/logging';
 
-type Pins = NonNullable<ImportMetaEnv['TLS_CERTIFICATE_PINS']>;
+export interface Pin {
+    readonly fqdn: string;
+    readonly matchMode: 'exact' | 'include-subdomains';
+    readonly spkis: readonly {readonly algorithm: string; readonly value: string}[];
+}
+type Pins = readonly Pin[];
+
+/** Where Node's built-in undici (fetch, WebSocket) looks up the global dispatcher; the npm undici sets it. */
+const GLOBAL_DISPATCHER = Symbol.for('undici.globalDispatcher.1');
 
 /** Same matching as upstream: `exact`, or a leading `*` for one subdomain level. */
-function domainRegex(pin: Pins[number]): RegExp {
+export function domainRegex(pin: Pin): RegExp {
     const escapedFqdn = pin.fqdn.replaceAll('.', '\\.');
     return pin.matchMode === 'exact'
         ? new RegExp(`^${escapedFqdn}$`, 'u')
@@ -48,21 +57,18 @@ export function checkPinnedServerIdentity(
     return undefined;
 }
 
-function installTlsPinning(pins: Pins | undefined, log: Logger): void {
+export function installTlsPinning(pins: Pins | undefined, log: Logger): void {
     if (pins === undefined) {
         throw new Error('No TLS certificate pins configured; this is illegal in non-OnPrem builds');
     }
-    setGlobalDispatcher(
-        new Agent({
-            connect: {
-                checkServerIdentity: (hostname, certificate) =>
-                    checkPinnedServerIdentity(pins, hostname, certificate, log),
-            },
-        }),
-    );
+    const agent = new Agent({
+        connect: {
+            checkServerIdentity: (hostname, certificate) => checkPinnedServerIdentity(pins, hostname, certificate, log),
+        },
+    });
+    setGlobalDispatcher(agent);
+    // If a Node or undici update moved the global dispatcher, pinning would be off without a sound. Refuse to run.
+    if ((globalThis as Record<symbol, unknown>)[GLOBAL_DISPATCHER] !== agent) {
+        throw new Error("TLS pinning is not active: Node's fetch would not use the pinning dispatcher");
+    }
 }
-
-installTlsPinning(
-    import.meta.env.TLS_CERTIFICATE_PINS,
-    TagLogger.styled(CONSOLE_LOGGER, 'host', '').logger('tls-pinning'),
-);
