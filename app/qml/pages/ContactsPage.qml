@@ -2,14 +2,16 @@
 // contacts.list with a search field. Tap opens the chat (every contact has a conversation); the menu shows details.
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import harbour.trident 1.0
 
 Page {
     id: page
 
-    property var all: []
-    property string query
-
-    ListModel { id: contacts }
+    RpcListModel {
+        id: contacts
+        client: rpc
+        method: "contacts.list"
+    }
 
     function activityText(contact) {
         return contact.activity === "invalid" ? qsTr("Invalid ID")
@@ -17,33 +19,8 @@ Page {
              : ""
     }
 
-    function filter() {
-        var query = page.query.toLowerCase()
-        contacts.clear()
-        for (var i = 0; i < all.length; i++) {
-            var contact = all[i]
-            if (query === "" || contact.name.toLowerCase().indexOf(query) !== -1
-                    || contact.identity.toLowerCase().indexOf(query) !== -1) {
-                contacts.append({
-                    identity: contact.identity,
-                    name: contact.name || contact.identity,
-                    conversationId: contact.conversationId,
-                    description: activityText(contact) || contact.identity,
-                    at: i   // index into `all`: a ListModel turns nested objects into models
-                })
-            }
-        }
-    }
-
     function reload() {
-        rpc.call("contacts.list", {}, function (error, result) {
-            if (error) {
-                console.warn("contacts.list failed:", error.message)
-                return
-            }
-            all = result
-            filter()
-        })
+        contacts.reload()
     }
 
     function chats() {
@@ -67,10 +44,7 @@ Page {
                 width: parent.width
                 placeholderText: qsTr("Search contacts")
                 inputMethodHints: Qt.ImhNoPredictiveText
-                onTextChanged: {
-                    page.query = text
-                    page.filter()
-                }
+                onTextChanged: contacts.query = text
                 EnterKey.iconSource: "image://theme/icon-m-enter-close"
                 EnterKey.onClicked: focus = false
             }
@@ -85,21 +59,23 @@ Page {
         }
 
         ViewPlaceholder {
-            enabled: contacts.count === 0 && page.all.length === 0
-            text: qsTr("No contacts")
-            hintText: qsTr("Pull down to add one")
+            enabled: contacts.count === 0 && !contacts.loading
+            text: contacts.error || (contacts.query !== "" ? qsTr("No contacts found") : qsTr("No contacts"))
+            hintText: contacts.error || contacts.query !== "" ? "" : qsTr("Pull down to add one")
         }
 
         delegate: ListItem {
+            readonly property var contact: model.item
+            readonly property string name: contact.name || contact.identity
             contentHeight: Theme.itemSizeMedium
             // Directly above the chat list, so Back from the chat goes there.
             onClicked: pageStack.replaceAbove(page.chats(), Qt.resolvedUrl("ConversationPage.qml"),
-                                              {conversationId: model.conversationId, name: model.name})
+                                              {conversationId: contact.conversationId, name: name})
 
             menu: ContextMenu {
                 MenuItem {
                     text: qsTr("Details")
-                    onClicked: pageStack.push(Qt.resolvedUrl("ContactPage.qml"), {contact: page.all[model.at]})
+                    onClicked: pageStack.push(Qt.resolvedUrl("ContactPage.qml"), {contact: contact})
                 }
             }
 
@@ -116,7 +92,7 @@ Page {
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     color: highlighted ? Theme.highlightColor : Theme.primaryColor
-                    text: model.name
+                    text: name
                 }
                 Label {
                     textFormat: Text.PlainText
@@ -124,7 +100,7 @@ Page {
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeSmall
                     color: highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    text: model.description
+                    text: page.activityText(contact) || contact.identity
                 }
             }
         }

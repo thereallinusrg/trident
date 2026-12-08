@@ -19,6 +19,7 @@
 #include "notificationactions.h"
 #include "passwordstore.h"
 #include "rpcclient.h"
+#include "rpclistmodel.h"
 
 int main(int argc, char *argv[])
 {
@@ -50,6 +51,7 @@ int main(int argc, char *argv[])
 
     qmlRegisterType<ConversationFilter>("harbour.trident", 1, 0, "ConversationFilter");
     qmlRegisterType<MessageModel>("harbour.trident", 1, 0, "MessageModel");
+    qmlRegisterType<RpcListModel>("harbour.trident", 1, 0, "RpcListModel");
 
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     RpcClient rpc(socketPath, view->engine());

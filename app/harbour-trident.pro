@@ -13,8 +13,8 @@ PKGCONFIG += sailfishsecrets
 
 SOURCES += src/main.cpp src/backendprocess.cpp src/conversationmodel.cpp src/language.cpp src/mediafetcher.cpp src/mediapreparer.cpp \
     src/messagemodel.cpp src/notificationactions.cpp src/passwordstore.cpp \
-    src/rpcclient.cpp
-HEADERS += src/backendprocess.h src/conversationmodel.h src/language.h src/mediafetcher.h src/mediapreparer.h src/messagemodel.h src/notificationactions.h src/passwordstore.h src/rpcclient.h
+    src/rpcclient.cpp src/rpclistmodel.cpp
+HEADERS += src/backendprocess.h src/conversationmodel.h src/language.h src/mediafetcher.h src/mediapreparer.h src/messagemodel.h src/notificationactions.h src/passwordstore.h src/rpcclient.h src/rpclistmodel.h
 
 DISTFILES += \
     harbour-trident.desktop \

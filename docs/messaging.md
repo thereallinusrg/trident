@@ -156,7 +156,7 @@ exports `/ch/linusrg/trident`, interface `ch.linusrg.trident`, for the actions l
 Any unsandboxed process on the session bus can call these (as with Whisperfish). So `markRead` and `reply` act only
 on a conversation whose notification the app currently shows, once per notification; `reply` ignores empty text and
 text over 6000 bytes; anything else is logged and dropped. Not yet done: accepting calls only from lipstick's bus name
-(needs checking on the device that it is stable).
+(needs checking on the device that it is stable; the app logs each action's caller, bus name and pid, for that).
 
 ## Risks
 

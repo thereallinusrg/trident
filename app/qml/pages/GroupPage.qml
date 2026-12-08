@@ -4,6 +4,7 @@
 // qml/pages/GroupProfilePage.qml; destructive actions behind a remorse timer.
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import harbour.trident 1.0
 
 Page {
     id: page
@@ -17,43 +18,42 @@ Page {
     readonly property bool isCreator: !!group && !group.creator
     readonly property bool isLeft: !!group && group.isLeft
 
-    ListModel { id: members }
+    // groups.get; the rows are the creator, you and the members, each {name, identity, role, contact}, where
+    // `contact` is what ContactPage shows (none for you).
+    RpcListModel {
+        id: members
+        client: rpc
+        method: "groups.get"
+        params: ({conversationId: page.conversationId})
+        onResult: {
+            page.group = result
+            page.name = result.name
+            var you = {name: qsTr("You"), identity: rpc.state.identity || "", role: "", contact: null}
+            var rows = []
+            if (result.creator) {
+                rows.push({name: result.creator.name || result.creator.identity, identity: result.creator.identity,
+                           role: qsTr("Creator"), contact: result.creator})
+                if (!result.isLeft) {
+                    rows.push(you)
+                }
+            } else {
+                you.role = qsTr("Creator")
+                rows.push(you)
+            }
+            for (var i = 0; i < result.members.length; i++) {
+                var member = result.members[i]
+                rows.push({name: member.name || member.identity, identity: member.identity, role: "", contact: member})
+            }
+            setItems(rows)
+        }
+    }
 
     function chats() {
         return pageStack.find(function (p) { return p.objectName === "chats" })
     }
 
     function reload() {
-        rpc.call("groups.get", {conversationId: conversationId}, function (error, result) {
-            if (error) {
-                console.warn("groups.get failed:", error.message)
-                return
-            }
-            group = result
-            name = result.name
-            members.clear()
-            var you = {name: qsTr("You"), identity: rpc.state.identity || "", contact: -1}
-            if (result.creator) {
-                members.append({name: result.creator.name || result.creator.identity, identity: result.creator.identity,
-                                role: qsTr("Creator"), contact: -2})
-                if (!result.isLeft) {
-                    you.role = ""
-                    members.append(you)
-                }
-            } else {
-                you.role = qsTr("Creator")
-                members.append(you)
-            }
-            for (var i = 0; i < result.members.length; i++) {
-                var member = result.members[i]
-                // `contact` indexes into group.members: a ListModel turns nested objects into models.
-                members.append({name: member.name || member.identity, identity: member.identity, role: "", contact: i})
-            }
-        })
-    }
-
-    function contactAt(index) {
-        return index === -2 ? group.creator : index >= 0 ? group.members[index] : undefined
+        members.reload()
     }
 
     function run(method, params, failure, done) {
@@ -155,9 +155,10 @@ Page {
         }
 
         delegate: ListItem {
+            readonly property var row: model.item
             contentHeight: Theme.itemSizeMedium
-            enabled: model.contact !== -1
-            onClicked: pageStack.push(Qt.resolvedUrl("ContactPage.qml"), {contact: page.contactAt(model.contact)})
+            enabled: !!row.contact
+            onClicked: pageStack.push(Qt.resolvedUrl("ContactPage.qml"), {contact: row.contact})
 
             Column {
                 anchors {
@@ -172,7 +173,7 @@ Page {
                     width: parent.width
                     truncationMode: TruncationMode.Fade
                     color: highlighted ? Theme.highlightColor : Theme.primaryColor
-                    text: model.name
+                    text: row.name
                 }
                 Label {
                     textFormat: Text.PlainText
@@ -180,7 +181,7 @@ Page {
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeSmall
                     color: highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    text: model.role !== "" ? model.role + " · " + model.identity : model.identity
+                    text: row.role !== "" ? row.role + " · " + row.identity : row.identity
                 }
             }
         }
