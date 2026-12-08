@@ -180,6 +180,12 @@ ApplicationWindow {
         onOpenRequested: window.openConversation(conversationId)
     }
 
+    // Pin, archive: the chat list's and the chat details' menus.
+    Connections {
+        target: conversations
+        onFailed: Notices.show(message, Notice.Short)
+    }
+
     // Here, not in a page: a save can finish after its page is gone.
     Connections {
         target: media

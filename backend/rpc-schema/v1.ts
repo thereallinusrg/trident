@@ -265,6 +265,7 @@ export interface Methods {
     };
     readonly 'conversations.forwardTargets': {params: undefined; result: readonly ForwardTarget[]};
     readonly 'contacts.list': {params: undefined; result: readonly Contact[]};
+    readonly 'contacts.get': {params: {readonly identity: string}; result: Contact | null};
     readonly 'contacts.add': {
         params: {readonly identity: string; readonly firstName?: string; readonly lastName?: string};
         result: AddContactResult;

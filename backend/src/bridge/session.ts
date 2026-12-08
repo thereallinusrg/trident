@@ -187,6 +187,7 @@ const MAX_NAME_BYTES = 256;
 const boundedName = v.string().assert((name) => Buffer.byteLength(name) <= MAX_NAME_BYTES, 'name too long');
 const contactName = boundedName.optional();
 const ADD_CONTACT_PARAMS = v.object({identity: v.string(), firstName: contactName, lastName: contactName});
+const GET_CONTACT_PARAMS = v.object({identity: v.string()});
 const CREATE_GROUP_PARAMS = v.object({name: boundedName, members: v.array(v.string())});
 const RENAME_GROUP_PARAMS = v.object({conversationId: v.string(), name: boundedName});
 const GROUP_MEMBERS_PARAMS = v.object({conversationId: v.string(), members: v.array(v.string())});
@@ -546,6 +547,7 @@ export class BridgeSession {
                 await this._setVisibility(parseParams(VISIBILITY_PARAMS, params)),
             'conversations.forwardTargets': async () => await this._forwardTargets(),
             'contacts.list': async () => await this._listContacts(),
+            'contacts.get': async (params) => await this._getContact(parseParams(GET_CONTACT_PARAMS, params).identity),
             'contacts.add': async (params) => await this._addContact(parseParams(ADD_CONTACT_PARAMS, params)),
             'groups.get': async (params) =>
                 await this._getGroup(parseParams(CONVERSATION_PARAMS, params).conversationId),
@@ -1216,6 +1218,17 @@ export class BridgeSession {
         );
         const dtos = await Promise.all(contacts.map(async (contact) => await this._contactDto(contact)));
         return dtos.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    /** One contact of `contacts.list`, or null if the ID isn't one the user added. */
+    private async _getContact(identity: string): Promise<ContactDto | null> {
+        const contact = isIdentityString(identity)
+            ? await this._readyBackend().model.contacts.getByIdentity(identity)
+            : undefined;
+        if (contact === undefined || contact.get().view.acquaintanceLevel !== AcquaintanceLevel.DIRECT) {
+            return null;
+        }
+        return await this._contactDto(contact);
     }
 
     private async _contactDto(contact: ContactStore): Promise<ContactDto> {

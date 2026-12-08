@@ -6,12 +6,15 @@
 #include <QQmlEngine>
 #include <QQuickView>
 #include <QStandardPaths>
+#include <QtQml>
 #include <QtGlobal>
 #include <sailfishapp.h>
 
 #include "backendprocess.h"
+#include "conversationmodel.h"
 #include "mediafetcher.h"
 #include "mediapreparer.h"
+#include "messagemodel.h"
 #include "notificationactions.h"
 #include "passwordstore.h"
 #include "rpcclient.h"
@@ -38,13 +41,18 @@ int main(int argc, char *argv[])
         backend->start();
     }
 
+    qmlRegisterType<ConversationFilter>("harbour.trident", 1, 0, "ConversationFilter");
+    qmlRegisterType<MessageModel>("harbour.trident", 1, 0, "MessageModel");
+
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     RpcClient rpc(socketPath, view->engine());
+    ConversationModel conversations(&rpc);
     PasswordStore passwordStore;
     MediaFetcher media(&rpc);
     MediaPreparer mediaPreparer(QDir(cacheDir).filePath(QStringLiteral("outbox")));
     NotificationActions notificationActions;
     view->rootContext()->setContextProperty(QStringLiteral("rpc"), &rpc);
+    view->rootContext()->setContextProperty(QStringLiteral("conversations"), &conversations);
     view->rootContext()->setContextProperty(QStringLiteral("passwordStore"), &passwordStore);
     view->rootContext()->setContextProperty(QStringLiteral("media"), &media);
     view->rootContext()->setContextProperty(QStringLiteral("mediaPreparer"), &mediaPreparer);
@@ -55,6 +63,6 @@ int main(int argc, char *argv[])
     view->show();
     rpc.start();
     const int result = app->exec();
-    view.reset(); // before `rpc`, `passwordStore`, `media` and `notificationActions`, which its QML refers to
+    view.reset(); // before `rpc`, `conversations`, `passwordStore`, `media` and `notificationActions`, which its QML refers to
     return result;
 }

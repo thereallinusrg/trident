@@ -75,10 +75,11 @@ Page {
             params.delete = true
         }
         var list = chats()
+        var id = conversationId
         run(method, params, qsTr("Could not delete the group"), function () {
-            // The conversation is gone; conversations.list has no event for that.
+            // The conversation is gone; there is no event for that.
+            conversations.remove(id)
             pageStack.pop(list)
-            list.reload()
         })
     }
 
