@@ -5,7 +5,8 @@ import * as path from 'node:path';
 
 import * as v from '@badrap/valita';
 
-import {isDeviceName} from '~/common/network/types';
+import type {BackendController} from '~/common/dom/backend/controller';
+import {ensureDeviceName, isDeviceName} from '~/common/network/types';
 
 import {ErrorCode, type Profile} from '../../../rpc-schema/v1';
 import {
@@ -25,17 +26,38 @@ async function getProfile(ctx: SessionContext): Promise<Profile> {
 }
 
 /** Like Desktop's DevicesSettings.svelte: reconnect, so the mediator gets the new name. */
+async function setDeviceName(backend: BackendController, name: string): Promise<void> {
+    // eslint-disable-next-line @typescript-eslint/await-thenable
+    const settings = await backend.model.user.devicesSettings;
+    await settings.get().controller.update({deviceName: ensureDeviceName(name)});
+    await backend.connectionManager.disconnect();
+}
+
 async function renameDevice(ctx: SessionContext, name: string): Promise<object> {
     const backend = ctx.backend();
     const trimmed = name.trim();
     if (!isDeviceName(trimmed)) {
         throw new RpcError(ErrorCode.INVALID_PARAMS, 'Empty device name');
     }
+    await setDeviceName(backend, trimmed);
+    return {};
+}
+
+/** Upstream's DEFAULT_DEVICE_NAME (`ud/common/model/settings/devices.ts`), e.g. "Threema Beta for Desktop". */
+const UPSTREAM_DEFAULT_DEVICE_NAME = `${import.meta.env.APP_NAME} for Desktop`;
+
+/**
+ * The phone lists linked devices by the name the mediator gets on connecting, which upstream defaults to
+ * "<app> for Desktop". A device still called that is renamed "Trident" once ready (#102); a name the user chose stays.
+ */
+export async function replaceDefaultDeviceName(backend: BackendController): Promise<boolean> {
     // eslint-disable-next-line @typescript-eslint/await-thenable
     const settings = await backend.model.user.devicesSettings;
-    await settings.get().controller.update({deviceName: trimmed});
-    await backend.connectionManager.disconnect();
-    return {};
+    if (settings.get().view.deviceName !== UPSTREAM_DEFAULT_DEVICE_NAME) {
+        return false;
+    }
+    await setDeviceName(backend, 'Trident');
+    return true;
 }
 
 /**

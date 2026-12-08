@@ -45,7 +45,7 @@ import {type Notify, parseParams, type SessionContext} from './context';
 import type {MediaCache} from './media-cache';
 import {contactHandlers} from './methods/contacts';
 import {conversationHandlers} from './methods/conversations';
-import {deviceHandlers} from './methods/device';
+import {deviceHandlers, replaceDefaultDeviceName} from './methods/device';
 import {groupHandlers} from './methods/groups';
 import {mediaHandlers} from './methods/media';
 import {messageHandlers} from './methods/messages';
@@ -393,6 +393,13 @@ export class BridgeSession {
                 this._notify('state.events', this._getState());
             }
         });
+        try {
+            if (await replaceDefaultDeviceName(backend)) {
+                this._log.info('Renamed the device from upstream\'s default to Trident');
+            }
+        } catch (error) {
+            this._log.warn('Could not rename the device:', error);
+        }
         await this._watcher.watchConversations(backend);
         this._setState('ready');
         this._unlockResult?.resolve();
