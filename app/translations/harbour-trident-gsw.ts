@@ -125,6 +125,22 @@
         <source>Last name (optional)</source>
         <translation>Nachname (freiwillig)</translation>
     </message>
+    <message>
+        <source>The scanned code doesn&apos;t match this ID&apos;s key. Nothing was added.</source>
+        <translation>De gscannt Code passt nöd zum Schlüssel vo dere ID. Es isch nüt hinzuegfüegt worde.</translation>
+    </message>
+    <message>
+        <source>Could not add the contact</source>
+        <translation>De Kontakt hät nöd chöne hinzuegfüegt werde</translation>
+    </message>
+    <message>
+        <source>Scan QR code</source>
+        <translation>QR-Code scanne</translation>
+    </message>
+    <message>
+        <source>Verified with the QR code</source>
+        <translation>Mit em QR-Code verifiziert</translation>
+    </message>
 </context>
 <context>
     <name>BackendProcess</name>
@@ -1067,6 +1083,25 @@
     <message>
         <source>Failed to load</source>
         <translation>Lade fehlgschlage</translation>
+    </message>
+</context>
+<context>
+    <name>QrScanPage</name>
+    <message>
+        <source>Scan contact code</source>
+        <translation>Kontakt-Code scanne</translation>
+    </message>
+    <message>
+        <source>The camera is not available.</source>
+        <translation>D Kamera isch nöd verfüegbar.</translation>
+    </message>
+    <message>
+        <source>This is not a Threema contact code.</source>
+        <translation>Das isch kein Threema-Kontakt-Code.</translation>
+    </message>
+    <message>
+        <source>On the other phone, open the QR code of the Threema ID and hold it in front of the camera.</source>
+        <translation>Mach uf em andere Handy de QR-Code vo de Threema-ID uf und heb en vor d Kamera.</translation>
     </message>
 </context>
 <context>

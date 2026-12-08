@@ -209,7 +209,8 @@ export interface Contact {
 /** `contacts.add`: `added` and `already-added` come with the contact, so the app can open its chat. */
 export type AddContactResult =
     | {readonly status: 'added' | 'already-added'; readonly contact: Contact}
-    | {readonly status: 'own-id' | 'invalid'};
+    /** `key-mismatch`: a scanned `publicKey` that isn't the ID's; nothing was added or verified. */
+    | {readonly status: 'own-id' | 'invalid' | 'key-mismatch'};
 
 /** This device's settings (`settings.get`). Desktop's media settings; local to this device. */
 export interface Settings {
@@ -267,7 +268,13 @@ export interface Methods {
     readonly 'contacts.list': {params: undefined; result: readonly Contact[]};
     readonly 'contacts.get': {params: {readonly identity: string}; result: Contact | null};
     readonly 'contacts.add': {
-        params: {readonly identity: string; readonly firstName?: string; readonly lastName?: string};
+        params: {
+            readonly identity: string;
+            readonly firstName?: string;
+            readonly lastName?: string;
+            /** From a scanned QR code: the contact becomes fully verified if it matches. 64 hex digits. */
+            readonly publicKey?: string;
+        };
         result: AddContactResult;
     };
     readonly 'groups.get': {params: {readonly conversationId: string}; result: Group};

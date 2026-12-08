@@ -2,7 +2,7 @@
 // The `contacts.*` methods.
 import * as v from '@badrap/valita';
 
-import {AcquaintanceLevel} from '~/common/enum';
+import {AcquaintanceLevel, VerificationLevel} from '~/common/enum';
 import {isIdentityString} from '~/common/network/types';
 
 import {type AddContactResult, type Contact as ContactDto, ErrorCode} from '../../../rpc-schema/v1';
@@ -17,7 +17,16 @@ import {RpcError, type RpcHandlers} from '../rpc-server';
 const MAX_NAME_BYTES = 256;
 export const boundedName = v.string().assert((name) => Buffer.byteLength(name) <= MAX_NAME_BYTES, 'name too long');
 const contactName = boundedName.optional();
-const ADD_CONTACT_PARAMS = v.object({identity: v.string(), firstName: contactName, lastName: contactName});
+const ADD_CONTACT_PARAMS = v.object({
+    identity: v.string(),
+    firstName: contactName,
+    lastName: contactName,
+    // From a scanned contact QR code (`3mid:<ID>,<public key>`): 32 bytes as hex.
+    publicKey: v
+        .string()
+        .assert((key) => /^[\da-f]{64}$/iu.test(key), 'publicKey must be 64 hex digits')
+        .optional(),
+});
 const GET_CONTACT_PARAMS = v.object({identity: v.string()});
 
 /** The contacts Desktop's contact list shows (`receiver-nav/helpers.ts`): added by the user, by name. */
@@ -45,6 +54,7 @@ async function addContact(ctx: SessionContext, params: {
     identity: string;
     firstName?: string;
     lastName?: string;
+    publicKey?: string;
 }): Promise<AddContactResult> {
     const backend = ctx.backend();
     const identity = params.identity.trim().toUpperCase();
@@ -62,16 +72,33 @@ async function addContact(ctx: SessionContext, params: {
         case 'exists-in-group':
             await viewModelController.updateAcquaintanceLevelAndName(lookup.uid, names);
             break;
-        case 'new':
+        case 'new': {
+            // A scanned key that matches the directory's verifies the contact in person, as on the phone (#39).
+            const scanned = params.publicKey?.toLowerCase();
+            if (scanned !== undefined && scanned !== Buffer.from(lookup.contactInit.publicKey).toString('hex')) {
+                return {status: 'key-mismatch'};
+            }
+            const verificationLevel: VerificationLevel =
+                scanned !== undefined ? VerificationLevel.FULLY_VERIFIED : lookup.contactInit.verificationLevel;
             // 'race': another device added it meanwhile; it exists now either way.
-            await viewModelController.createContact({...lookup.contactInit, ...names});
+            await viewModelController.createContact({...lookup.contactInit, ...names, verificationLevel});
             break;
+        }
         default:
             break;
     }
     const contact = await backend.model.contacts.getByIdentity(identity);
     if (contact === undefined) {
         throw new RpcError(ErrorCode.BACKEND_ERROR, `Contact not found after adding: ${identity}`);
+    }
+    if (params.publicKey !== undefined && lookup?.type !== 'new') {
+        // Known already: the scanned key must be the one we have; then the contact is verified in person.
+        if (params.publicKey.toLowerCase() !== Buffer.from(contact.get().view.publicKey).toString('hex')) {
+            return {status: 'key-mismatch'};
+        }
+        if (contact.get().view.verificationLevel !== VerificationLevel.FULLY_VERIFIED) {
+            await contact.get().controller.update.fromLocal({verificationLevel: VerificationLevel.FULLY_VERIFIED});
+        }
     }
     return {status: lookup?.type === 'exists-direct' ? 'already-added' : 'added', contact: await contactDto(contact)};
 }

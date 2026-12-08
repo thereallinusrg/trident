@@ -5,6 +5,7 @@
 // pageStack.find misbehaves inside a Dialog since SFOS 4.0.1 (harbour-fernschreiber ChatSelectionPage.qml).
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "../components"
 
 Dialog {
     id: dialog
@@ -12,6 +13,9 @@ Dialog {
     property bool busy
     property string error
     property Item chats
+    // From a scanned QR code (#39), for `scannedId` only: the contact is then added as fully verified.
+    property string publicKey
+    property string scannedId
 
     readonly property bool idValid: /^[A-Z0-9*][A-Z0-9]{7}$/.test(idField.text)
 
@@ -25,8 +29,11 @@ Dialog {
         }
         busy = true
         error = ""
-        rpc.call("contacts.add", {identity: idField.text, firstName: firstName.text, lastName: lastName.text},
-                 function (rpcError, result) {
+        var params = {identity: idField.text, firstName: firstName.text, lastName: lastName.text}
+        if (publicKey !== "" && scannedId === idField.text) {
+            params.publicKey = publicKey
+        }
+        rpc.call("contacts.add", params, function (rpcError, result) {
             busy = false
             if (rpcError) {
                 error = qsTr("Could not reach the directory. Check the connection.")
@@ -35,6 +42,11 @@ Dialog {
                 error = qsTr("This is your own ID.")
             } else if (result.status === "invalid") {
                 error = qsTr("This ID doesn't exist or was revoked.")
+            } else if (result.status === "key-mismatch") {
+                error = qsTr("The scanned code doesn't match this ID's key. Nothing was added.")
+            } else if (!result.contact) {
+                error = qsTr("Could not add the contact")
+                console.warn("contacts.add: unknown status", result.status)
             } else {
                 pageStack.replaceAbove(chats, Qt.resolvedUrl("ConversationPage.qml"),
                                        {conversationId: result.contact.conversationId,
@@ -93,6 +105,40 @@ Dialog {
                 EnterKey.enabled: dialog.idValid
                 EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                 EnterKey.onClicked: dialog.add()
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                enabled: !dialog.busy
+                text: qsTr("Scan QR code")
+                onClicked: {
+                    var scanner = pageStack.push(Qt.resolvedUrl("QrScanPage.qml"))
+                    scanner.scanned.connect(function (identity, key) {
+                        dialog.scannedId = identity
+                        dialog.publicKey = key
+                        idField.text = identity
+                        pageStack.pop(dialog)
+                    })
+                }
+            }
+            Item {
+                width: 1
+                height: Theme.paddingLarge
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Theme.paddingMedium
+                visible: dialog.publicKey !== "" && dialog.scannedId === idField.text
+                VerificationDots {
+                    anchors.verticalCenter: parent.verticalCenter
+                    level: "fully-verified"
+                }
+                Label {
+                    textFormat: Text.PlainText
+                    color: Theme.highlightColor
+                    font.pixelSize: Theme.fontSizeSmall
+                    text: qsTr("Verified with the QR code")
+                }
             }
 
             BusyIndicator {

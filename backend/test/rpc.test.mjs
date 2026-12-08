@@ -151,6 +151,7 @@ test('protocol errors', async () => {
     assert.equal((await call('unlock', {password: 42})).error?.code, -32602);
     assert.equal((await call('messages.page', {conversationId: 'abc'})).error?.code, -32602);
     assert.equal((await call('contacts.add', {identity: 'X', firstName: 'x'.repeat(257)})).error?.code, -32602);
+    assert.equal((await call('contacts.add', {identity: 'ECHOECHO', publicKey: 'nothex'})).error?.code, -32602);
     assert.equal((await call('contacts.get', {identity: 42})).error?.code, -32602);
     assert.equal((await call('groups.create', {name: 'x'.repeat(257), members: []})).error?.code, -32602);
     assert.equal((await call('groups.setMembers', {conversationId: '1', members: 'ECHOECHO'})).error?.code, -32602);

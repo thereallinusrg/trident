@@ -16,7 +16,7 @@ X-Nemo-Application-Type=silica-qt5
 #   Secrets         the saved key-storage password (PasswordStore, Sailfish Secrets)
 #   Audio           playing audio and video messages (MediaPlayer)
 #   Location        sending the current position (#36)
-# No Camera: nothing uses it yet; QR scanning for linking (#39) adds it with the scanner.
-Permissions=Internet;Pictures;Videos;Music;MediaIndexing;Downloads;Documents;Secrets;Audio;Location
+#   Camera          scanning a contact's QR code (#39)
+Permissions=Internet;Pictures;Videos;Music;MediaIndexing;Downloads;Documents;Secrets;Audio;Location;Camera
 OrganizationName=ch.linusrg
 ApplicationName=trident

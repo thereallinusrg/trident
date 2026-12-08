@@ -125,6 +125,22 @@
         <source>Last name (optional)</source>
         <translation>Nachname (optional)</translation>
     </message>
+    <message>
+        <source>The scanned code doesn&apos;t match this ID&apos;s key. Nothing was added.</source>
+        <translation>Der gescannte Code passt nicht zum Schlüssel dieser ID. Es wurde nichts hinzugefügt.</translation>
+    </message>
+    <message>
+        <source>Could not add the contact</source>
+        <translation>Kontakt konnte nicht hinzugefügt werden</translation>
+    </message>
+    <message>
+        <source>Scan QR code</source>
+        <translation>QR-Code scannen</translation>
+    </message>
+    <message>
+        <source>Verified with the QR code</source>
+        <translation>Mit dem QR-Code verifiziert</translation>
+    </message>
 </context>
 <context>
     <name>BackendProcess</name>
@@ -1067,6 +1083,25 @@
     <message>
         <source>Failed to load</source>
         <translation>Laden fehlgeschlagen</translation>
+    </message>
+</context>
+<context>
+    <name>QrScanPage</name>
+    <message>
+        <source>Scan contact code</source>
+        <translation>Kontakt-Code scannen</translation>
+    </message>
+    <message>
+        <source>The camera is not available.</source>
+        <translation>Die Kamera ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>This is not a Threema contact code.</source>
+        <translation>Das ist kein Threema-Kontakt-Code.</translation>
+    </message>
+    <message>
+        <source>On the other phone, open the QR code of the Threema ID and hold it in front of the camera.</source>
+        <translation>Öffne auf dem anderen Telefon den QR-Code der Threema-ID und halte ihn vor die Kamera.</translation>
     </message>
 </context>
 <context>
