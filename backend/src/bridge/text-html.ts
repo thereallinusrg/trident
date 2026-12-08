@@ -16,8 +16,18 @@ const SPAN_TAGS: Readonly<Record<string, string | undefined>> = {
 /**
  * Desktop's HTML → Qt StyledText: known spans become `<b>`, `<i>`, `<s>`; other spans are dropped (their text stays);
  * links keep only `href`; line breaks become `<br>`. The input is already escaped by upstream.
+ *
+ * Upstream escapes `'` as `&#039;`, but Qt 5.6's StyledText knows only `&lt; &gt; &amp; &quot; &nbsp;` and would show
+ * the entity (#62). In text it becomes `'` again; inside a tag (an `href`) it becomes `%27`, which keeps the URL the
+ * same and the attribute's quotes intact.
  */
 export function desktopHtmlToStyledText(html: string): string {
+    return convertTags(html).replace(/<[^>]*>|&#0*39;/gu, (match) =>
+        match.startsWith('<') ? match.replace(/&#0*39;/gu, '%27') : "'",
+    );
+}
+
+function convertTags(html: string): string {
     const closing: string[] = [];
     return html
         .replace(/<span(?:\s+class="([^"]*)")?[^>]*>|<\/span>|<a\s[^>]*?href="([^"]*)"[^>]*>|\n/gu, (match, cls, href) => {

@@ -26,6 +26,18 @@ test('links keep only href; newlines become <br>', () => {
     );
 });
 
+test("apostrophes show as ' in StyledText; inside a link they stay a valid URL (#62)", () => {
+    assert.equal(
+        desktopHtmlToStyledText('don&#039;t <span class="md-bold">do</span> that'),
+        "don't <b>do</b> that",
+    );
+    assert.equal(
+        desktopHtmlToStyledText('<a href="https://example.org/it&#039;s" target="_blank">it&#039;s</a>'),
+        '<a href="https://example.org/it%27s">it\'s</a>',
+    );
+    assert.equal(desktopHtmlToStyledText('a &amp; b &lt;img&gt; &#039;'), "a &amp; b &lt;img&gt; '");
+});
+
 test('hasFormatting', () => {
     assert.equal(hasFormatting('plain text'), false);
     assert.equal(hasFormatting('a &amp; b'), false);
