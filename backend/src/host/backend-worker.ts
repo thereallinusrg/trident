@@ -4,4 +4,5 @@
 import './log-level';
 import './worker-scope';
 import './tls-pinning-setup';
+import './aac-encoder';
 import '~/worker/backend/electron/backend-worker';

@@ -1041,6 +1041,45 @@ Page {
     property int pending
     // Picked files waiting for this page to be on top again, to open SendFilesDialog.
     property var picked: null
+    // Recording a voice message (#37; Whisperfish: ChatTextInput.qml): the input shows the time, the attach button
+    // cancels, the send button sends. voiceRecorder is shared by all chats; this is whether this one records.
+    property bool recording: false
+
+    function startRecording() {
+        recording = true
+        recording = voiceRecorder.start()
+    }
+
+    function cancelRecording() {
+        recording = false
+        voiceRecorder.cancel()
+    }
+
+    function sendRecording() {
+        recording = false
+        var path = voiceRecorder.stop()
+        if (path === "") {
+            Notices.show(qsTr("Too short to send"), Notice.Short)
+            return
+        }
+        sendFiles([{path: path, fileName: path.split("/").pop(), caption: "", sendAsFile: false}])
+    }
+
+    Component.onDestruction: {
+        if (recording) {
+            voiceRecorder.cancel()
+        }
+    }
+
+    Connections {
+        target: voiceRecorder
+        onFailed: {
+            if (page.recording) {
+                page.recording = false
+                Notices.show(message, Notice.Long)
+            }
+        }
+    }
 
     // The only onStatusChanged: Qt 5.6 refuses a second handler for the same signal ("Property value set multiple
     // times"), Qt 5.15 accepts it.
@@ -1185,7 +1224,7 @@ Page {
                                                + input.textVerticalCenterOffset - input.textTopMargin
                                                - input.textTopPadding
 
-        // Files and the current position; later the microphone (#37).
+        // A voice message, the current position and files.
         Item {
             id: attachMenu
             property bool open: false
@@ -1215,6 +1254,14 @@ Page {
 
                 IconButton {
                     anchors.horizontalCenter: parent.horizontalCenter
+                    icon.source: "image://theme/icon-m-mic"
+                    onClicked: {
+                        attachMenu.open = false
+                        page.startRecording()
+                    }
+                }
+                IconButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
                     icon.source: "image://theme/icon-m-location"
                     onClicked: {
                         attachMenu.open = false
@@ -1241,11 +1288,18 @@ Page {
                 verticalCenterOffset: -composer.lastLineCenter
             }
             enabled: page.editId === "" && !page.sending
-            // Opens the attachment buttons above it (Whisperfish: ChatTextInput.qml's moreButton).
-            icon.source: "image://theme/icon-m-add"
+            // Opens the attachment buttons above it (Whisperfish: ChatTextInput.qml's moreButton); while recording,
+            // cancels the recording.
+            icon.source: page.recording ? "image://theme/icon-m-cancel" : "image://theme/icon-m-add"
             icon.opacity: page.sending ? 0 : 1
             icon.rotation: attachMenu.open ? 45 : 0
-            onClicked: attachMenu.open = !attachMenu.open
+            onClicked: {
+                if (page.recording) {
+                    page.cancelRecording()
+                } else {
+                    attachMenu.open = !attachMenu.open
+                }
+            }
 
             BusyIndicator {
                 anchors.centerIn: parent
@@ -1269,8 +1323,32 @@ Page {
             labelVisible: false
             textRightMargin: 0
             focusOutBehavior: FocusBehavior.KeepFocus
+            visible: !page.recording
             Component.onCompleted: text = draft.value
             onTextChanged: draftTimer.restart()
+        }
+
+        Row {
+            anchors {
+                left: attachButton.right
+                leftMargin: Theme.paddingMedium
+                verticalCenter: attachButton.verticalCenter
+            }
+            spacing: Theme.paddingMedium
+            visible: page.recording
+
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-m-mic"
+                color: Theme.errorColor
+            }
+            Label {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                readonly property int seconds: Math.floor(voiceRecorder.duration / 1000)
+                text: Math.floor(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60
+                color: Theme.highlightColor
+            }
         }
 
         IconButton {
@@ -1281,9 +1359,9 @@ Page {
                 verticalCenter: parent.bottom
                 verticalCenterOffset: -composer.lastLineCenter
             }
-            enabled: page.canSend
+            enabled: page.canSend || page.recording
             icon.source: page.editId !== "" ? "image://theme/icon-m-accept" : "image://theme/icon-m-send"
-            onClicked: page.send()
+            onClicked: page.recording ? page.sendRecording() : page.send()
         }
     }
 }

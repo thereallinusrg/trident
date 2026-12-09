@@ -38,6 +38,14 @@ copy_package() { # <package> <resolve-from-dir>
     tar -C "$source" --exclude=./node_modules --exclude=./build --exclude=./deps --exclude=./src \
         --exclude=./argon2 --exclude='./*.cpp' -cf - . | tar -C "$STAGE/backend/node_modules/$1" -xf -
 }
+# The AAC encoder bundled into backend-worker.cjs (#37): its license, and where the FFmpeg code in it comes from.
+{
+    echo "@mediabunny/aac-encoder (https://github.com/Vanilagy/mediabunny/tree/main/packages/aac-encoder), MPL-2.0."
+    echo "It contains a WebAssembly build of FFmpeg's AAC encoder (libavcodec, libavutil; https://ffmpeg.org/),"
+    echo "LGPL-2.1-or-later: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
+    echo
+    cat "$BACKEND/node_modules/@mediabunny/aac-encoder/LICENSE" # its exports hide package.json from package_dir
+} > "$STAGE/licenses/LICENSE-aac-encoder.txt"
 copy_package undici "$BACKEND"
 copy_package better-sqlcipher "$BACKEND"
 copy_package argon2 "$BACKEND"

@@ -37,6 +37,8 @@ export default function defineConfig(env: ConfigEnv): UserConfig {
         resolve: {
             // Upstream's tsconfig-paths plugin only covers its own sources, not ours.
             alias: [{find: /^~\/(app|common|worker)\//u, replacement: `${DESKTOP_SRC}/$1/`}],
+            // One mediabunny: @mediabunny/aac-encoder registers itself with the copy upstream converts with.
+            dedupe: ['mediabunny'],
         },
     };
 }

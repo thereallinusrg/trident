@@ -499,6 +499,10 @@
         <source>Message</source>
         <translation>Nachricht</translation>
     </message>
+    <message>
+        <source>Too short to send</source>
+        <translation>Zu kurz zum Senden</translation>
+    </message>
 </context>
 <context>
     <name>CoverPage</name>
@@ -1221,10 +1225,6 @@
         <translation>Originalqualität, wird nicht als Bild angezeigt</translation>
     </message>
     <message>
-        <source>Sent as a file</source>
-        <translation>Als Datei gesendet</translation>
-    </message>
-    <message>
         <source>Not played in the chat</source>
         <translation>Wird nicht im Chat abgespielt</translation>
     </message>
@@ -1481,6 +1481,29 @@
     <message>
         <source>Open in another app</source>
         <translation>In einer anderen App öffnen</translation>
+    </message>
+</context>
+<context>
+    <name>VoiceRecorder</name>
+    <message>
+        <source>No microphone found</source>
+        <translation>Kein Mikrofon gefunden</translation>
+    </message>
+    <message>
+        <source>The microphone can&apos;t record in a usable format</source>
+        <translation>Das Mikrofon kann in keinem brauchbaren Format aufnehmen</translation>
+    </message>
+    <message>
+        <source>Can&apos;t create %1</source>
+        <translation>%1 kann nicht erstellt werden</translation>
+    </message>
+    <message>
+        <source>Can&apos;t write the recording</source>
+        <translation>Die Aufnahme kann nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>Recording failed</source>
+        <translation>Aufnahme fehlgeschlagen</translation>
     </message>
 </context>
 <context>

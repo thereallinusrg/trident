@@ -4,7 +4,7 @@
 TARGET = harbour-trident
 CONFIG += sailfishapp
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
-QT += network dbus
+QT += network dbus multimedia
 
 # The RPM passes its version (packaging/rpm/harbour-trident.spec); About shows it.
 isEmpty(VERSION): VERSION = 0.0.0
@@ -13,8 +13,8 @@ PKGCONFIG += sailfishsecrets
 
 SOURCES += src/main.cpp src/backendprocess.cpp src/conversationmodel.cpp src/language.cpp src/mediafetcher.cpp src/mediapreparer.cpp \
     src/messagemodel.cpp src/notificationactions.cpp src/passwordstore.cpp \
-    src/rpcclient.cpp src/rpclistmodel.cpp
-HEADERS += src/backendprocess.h src/conversationmodel.h src/language.h src/mediafetcher.h src/mediapreparer.h src/messagemodel.h src/notificationactions.h src/passwordstore.h src/rpcclient.h src/rpclistmodel.h
+    src/rpcclient.cpp src/rpclistmodel.cpp src/voicerecorder.cpp
+HEADERS += src/backendprocess.h src/conversationmodel.h src/language.h src/mediafetcher.h src/mediapreparer.h src/messagemodel.h src/notificationactions.h src/passwordstore.h src/rpcclient.h src/rpclistmodel.h src/voicerecorder.h
 
 DISTFILES += \
     harbour-trident.desktop \
