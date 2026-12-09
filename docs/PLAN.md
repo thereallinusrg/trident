@@ -459,6 +459,8 @@ Findings come from the wayfinder map (GitHub issue #2); the findings files are i
   URL when `Worker` is defined, which the backend worker's shim must support (`host/blob-worker.ts`). Decoding other
   audio (MP3, Opus, …) still needs WebCodecs; those go as files. The Jolla has no AAC encoder (checked by the user,
   #37), so the app records WAV with QAudioInput.
+  **Confirmed on the Jolla (alpha.11, 2026-12-09):** a recording from Trident arrives on Android Threema as a voice
+  message.
 - Notifications (task 37), not yet checked on the Jolla:
   - sailjail lets the app own the D-Bus name `ch.linusrg.trident` (its `OrganizationName.ApplicationName`), so
     lipstick can call the notification actions. Whisperfish owns its name the same way.
