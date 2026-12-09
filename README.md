@@ -1,3 +1,5 @@
+<img src="app/icons/harbour-trident.svg" alt="" width="96" align="right">
+
 # Trident
 
 Trident is a native Sailfish OS app for the Threema multi-device protocol. It runs **only as a linked
