@@ -3,6 +3,7 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
 import "components"
+import "cover"
 import "pages"
 
 ApplicationWindow {
@@ -108,7 +109,12 @@ ApplicationWindow {
     onDialogsChanged: showDialog()
 
     initialPage: Component { StatusPage {} }
-    cover: Qt.resolvedUrl("cover/CoverPage.qml")
+    cover: Component {
+        CoverPage {
+            dialogWaiting: window.dialogs.length > 0
+            onOpenRequested: window.activate()
+        }
+    }
     allowedOrientations: defaultAllowedOrientations
 
     onStatePageChanged: showStatePage()

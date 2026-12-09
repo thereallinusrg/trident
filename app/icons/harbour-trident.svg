@@ -1,17 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- Trident launcher icon. Source for icons/<size>/harbour-trident.png (scripts/render-icons.sh). -->
   <defs>
-    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2fa6c9"/>
-      <stop offset="1" stop-color="#0d4f7a"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2fc78e"/>
+      <stop offset="1" stop-color="#0a6b62"/>
     </linearGradient>
   </defs>
-  <circle cx="128" cy="128" r="124" fill="url(#sea)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M128 52 V212"/>
-    <path d="M76 64 V104 Q76 132 128 132 Q180 132 180 104 V64"/>
-    <path d="M64 78 L76 58 L88 78"/>
-    <path d="M116 66 L128 46 L140 66"/>
-    <path d="M168 78 L180 58 L192 78"/>
+  <!-- Sailfish OS base shape: three round corners, near-square bottom-left (speech-bubble tail) -->
+  <path fill="url(#bg)" d="M128.00 0.89H128.00A127.11 127.11 0 0 1 255.11 128.00V128.00A127.11 127.11 0 0 1 128.00 255.11H5.13A4.24 4.24 0 0 1 0.89 250.87V128.00A127.11 127.11 0 0 1 128.00 0.89Z"/>
+  <!-- Trident -->
+  <g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M78 98V114Q78 140 104 140H152Q178 140 178 114V98"/>
+    <path d="M128 86V178"/>
+  </g>
+  <g fill="#fff">
+    <path d="M61 104L78 64L95 104Z"/>
+    <path d="M111 92L128 46L145 92Z"/>
+    <path d="M161 104L178 64L195 104Z"/>
+  </g>
+  <!-- Three dots -->
+  <g fill="#b6f5d2">
+    <circle cx="94" cy="210" r="13"/>
+    <circle cx="128" cy="210" r="13"/>
+    <circle cx="162" cy="210" r="13"/>
   </g>
 </svg>
