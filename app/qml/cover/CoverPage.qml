@@ -2,6 +2,8 @@
 // Like Whisperfish's cover: the unread count, then the latest chats (name, last message; never a private chat's),
 // fading out at the bottom.
 // Before the account is ready, or while offline, the state instead.
+// The cover action shows the connection as the app icon in a colour, like Whisperfish's connected/disconnected
+// action. Colours agreed with the maintainer on 2026-12-09; the icons are app/icons/status/ (scripts/render-icons.sh).
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import harbour.trident 1.0
@@ -11,6 +13,46 @@ CoverBackground {
 
     readonly property bool ready: rpc.state.state === "ready"
     readonly property int unread: conversations.unreadCount
+    // A system dialog (device removed, update required, …) waits for an answer (harbour-trident.qml).
+    property bool dialogWaiting
+    signal openRequested()
+
+    // green: connected. yellow: on its way (starting, unlocking, connecting). red: not receiving and something needs
+    // attention (offline, error, backend failed, a dialog). grey: not linked or locked.
+    readonly property string level: {
+        if ((backend && backend.failed) || rpc.state.state === "error" || dialogWaiting) {
+            return "red"
+        }
+        switch (rpc.state.state) {
+        case "unlinked":
+        case "linking":
+        case "locked":
+            return "grey"
+        case "ready":
+            return rpc.state.connection === "connected" ? "green"
+                 : rpc.state.connection === "disconnected" ? "red" : "yellow"
+        default:
+            return "yellow"
+        }
+    }
+    // What the icon shows: green and grey at once; yellow and red only once they have lasted 10 s, so a reconnect
+    // (Wi-Fi to mobile data) doesn't flash.
+    property string shownLevel: level
+
+    onLevelChanged: {
+        if (level === "green" || level === "grey" || level === shownLevel) {
+            levelDelay.stop()
+            shownLevel = level
+        } else if (!levelDelay.running) {
+            levelDelay.start()
+        }
+    }
+
+    Timer {
+        id: levelDelay
+        interval: 10000
+        onTriggered: cover.shownLevel = cover.level
+    }
 
     // Like the chat list: not archived chats; here newest first, pinned or not. The Repeater shows the first four.
     ConversationFilter {
@@ -116,5 +158,12 @@ CoverBackground {
         offset: 0.6
         slope: 2.5
         enabled: chats.count > 2
+    }
+
+    CoverActionList {
+        CoverAction {
+            iconSource: Qt.resolvedUrl("icons/" + cover.shownLevel + ".png")
+            onTriggered: cover.openRequested()
+        }
     }
 }
