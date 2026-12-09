@@ -24,12 +24,12 @@
         <translation>Merci</translation>
     </message>
     <message>
-        <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL).</source>
-        <translation>Vill a de Oberflächi isch vo &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt; abgluegt, em Signal-Client für Sailfish OS; de zoombar Bildbetrachter isch sin Code (AGPL).</translation>
-    </message>
-    <message>
         <source>An unofficial linked device for your Threema account, built on the AGPL-licensed backend of Threema Desktop.</source>
         <translation>Es inoffiziells verchnüpfts Grät für dis Threema-Konto, baut uf em AGPL-lizenzierte Backend vo Threema Desktop.</translation>
+    </message>
+    <message>
+        <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL), and background mode works the way Whisperfish&apos;s does.</source>
+        <translation>Vill a de Oberflächi isch vo &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt; abgluegt, em Signal-Client für Sailfish OS; de zoombar Bildbetrachter isch sin Code (AGPL), und de Hintergrundmodus funktioniert wie dä vo Whisperfish.</translation>
     </message>
 </context>
 <context>
@@ -1294,6 +1294,22 @@
     <message>
         <source>Forget saved password</source>
         <translation>Gspeichertes Passwort vergässe</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Hintergrund</translation>
+    </message>
+    <message>
+        <source>Keep running when closed</source>
+        <translation>Nach em Schliesse wiiterlaufe</translation>
+    </message>
+    <message>
+        <source>Messages still arrive and show notifications after you close Trident. Uses more battery.</source>
+        <translation>Nachrichte chömed au nach em Schliesse vo Trident aa und werded gmeldet. Bruucht meh Akku.</translation>
+    </message>
+    <message>
+        <source>Quit Trident</source>
+        <translation>Trident beände</translation>
     </message>
 </context>
 <context>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import Nemo.Configuration 1.0
 import "components"
 import "pages"
 
@@ -178,6 +179,23 @@ ApplicationWindow {
 
     MessageNotifications {
         onOpenRequested: window.openConversation(conversationId)
+    }
+
+    // Background mode (#30, Settings; Whisperfish's "Background mode"): closing the window keeps the app and its backend
+    // running, so messages still arrive and notify. Opt-in. A second launch or a notification shows the window again.
+    ConfigurationValue {
+        id: backgroundMode
+        key: "/apps/harbour-trident/backgroundMode"
+        defaultValue: false
+    }
+    Binding {
+        target: guiApp
+        property: "quitOnLastWindowClosed"
+        value: backgroundMode.value !== true
+    }
+    Connections {
+        target: notificationActions
+        onShowRequested: window.activate()
     }
 
     // Pin, archive: the chat list's and the chat details' menus.
