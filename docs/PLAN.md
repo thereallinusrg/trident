@@ -379,8 +379,11 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
    periodic-connect mode. Check how long the mediator keeps messages for an offline linked device.
 7. **Sailjail vs systemd service:** **decided (task 11):** the app starts the backend as a child process inside
    its own sandbox; the backend owns the DB, socket and profile in `~/.local/share/ch.linusrg/trident/`. A
-   sandboxed service is not possible (§6), so messages arrive only while the app runs. A background mode
-   (unsandboxed unit, or a second `.desktop` whose `Exec` is the backend) is a later decision, together with risk 6 (#30).
+   sandboxed service is not possible (§6), so messages arrive only while the app runs. **Background mode (#30,
+   decided 2026-12-09):** Whisperfish's model, all sandboxed: an opt-in setting keeps the app (and so the backend)
+   running when its window is closed; a second launch calls `show()` on the running one. Start at boot (a user unit
+   with `invoker … -prestart`, which Whisperfish says sailjail accepts) is not done yet: the Secrets prompt would
+   appear right after boot. Idle drain: `scripts/measure-battery.sh` (risk 6).
 8. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
    clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
 

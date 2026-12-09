@@ -1,0 +1,45 @@
+#!/bin/sh
+# Battery measurement for background mode (#30). Runs ON THE PHONE (busybox sh), detached, so no SSH session keeps
+# the phone awake during the run:
+#   scp scripts/measure-battery.sh defaultuser@jolla:/tmp/
+#   ssh defaultuser@jolla 'nohup sh /tmp/measure-battery.sh A 120 >/dev/null 2>&1 &'
+# Then unplug the charger and turn the screen off. Afterwards: ssh defaultuser@jolla cat /tmp/battery-A.csv
+#
+# Arguments: a run label (A: Trident quit, B: background mode idle, C: background mode, a message every 15 min) and
+# the run length in minutes (default 120). Logs one CSV line per minute to /tmp/battery-<label>.csv:
+#   time, battery level (%), charge (µAh, if the driver has it), status, and the CPU time (clock ticks, utime+stime)
+#   of harbour-trident and of its Node backend (empty when not running).
+set -eu
+
+label="${1:?usage: measure-battery.sh <label> [minutes]}"
+minutes="${2:-120}"
+out="/tmp/battery-$label.csv"
+
+battery=""
+for dir in /sys/class/power_supply/*; do
+    if [ "$(cat "$dir/type" 2>/dev/null)" = Battery ]; then
+        battery="$dir"
+        break
+    fi
+done
+[ -n "$battery" ] || { echo "no battery in /sys/class/power_supply" >&2; exit 1; }
+
+# utime+stime of the first process whose command line starts with $1 (not sailjail's or firejail's, whose arguments
+# contain it too), from /proc/<pid>/stat (fields 14 and 15; field 2, the name, has no spaces for these processes).
+cpu_ticks() {
+    for stat in /proc/[0-9]*/stat; do
+        dir="${stat%/stat}"
+        if { tr '\0' ' ' <"$dir/cmdline"; } 2>/dev/null | grep -q -- "^$1"; then
+            awk '{ print $14 + $15 }' "$stat" 2>/dev/null && return
+        fi
+    done
+    echo ""
+}
+
+echo "time,level,charge_uah,status,app_ticks,backend_ticks" >"$out"
+i=0
+while [ "$i" -le "$minutes" ]; do
+    echo "$(date +%s),$(cat "$battery/capacity"),$(cat "$battery/charge_now" 2>/dev/null || true),$(cat "$battery/status"),$(cpu_ticks /usr/bin/harbour-trident),$(cpu_ticks /usr/share/harbour-trident/node/bin/node)" >>"$out"
+    i=$((i + 1))
+    sleep 60
+done
