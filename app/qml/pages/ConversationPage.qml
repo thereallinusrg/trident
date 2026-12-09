@@ -274,7 +274,13 @@ Page {
     }
 
     Component.onCompleted: loadConversation()
-    Component.onDestruction: saveDraft()
+    // The only Component.onDestruction (see onStatusChanged below): Qt 5.6 refuses a second one and the page doesn't load.
+    Component.onDestruction: {
+        saveDraft()
+        if (recording) {
+            voiceRecorder.cancel()
+        }
+    }
 
     Connections {
         target: conversations
@@ -1063,12 +1069,6 @@ Page {
             return
         }
         sendFiles([{path: path, fileName: path.split("/").pop(), caption: "", sendAsFile: false}])
-    }
-
-    Component.onDestruction: {
-        if (recording) {
-            voiceRecorder.cancel()
-        }
     }
 
     Connections {
