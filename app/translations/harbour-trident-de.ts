@@ -24,12 +24,12 @@
         <translation>Dank</translation>
     </message>
     <message>
-        <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL).</source>
-        <translation>Vieles an der Oberfläche folgt &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, dem Signal-Client für Sailfish OS; der zoombare Bildbetrachter ist dessen Code (AGPL).</translation>
-    </message>
-    <message>
         <source>An unofficial linked device for your Threema account, built on the AGPL-licensed backend of Threema Desktop.</source>
         <translation>Ein inoffizielles verknüpftes Gerät für dein Threema-Konto, gebaut auf dem AGPL-lizenzierten Backend von Threema Desktop.</translation>
+    </message>
+    <message>
+        <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL), and background mode works the way Whisperfish&apos;s does.</source>
+        <translation>Vieles an der Oberfläche folgt &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, dem Signal-Client für Sailfish OS; der zoombare Bildbetrachter ist dessen Code (AGPL), und der Hintergrundmodus funktioniert wie der von Whisperfish.</translation>
     </message>
 </context>
 <context>
@@ -1294,6 +1294,22 @@
     <message>
         <source>Phone language</source>
         <translation>Sprache des Telefons</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Hintergrund</translation>
+    </message>
+    <message>
+        <source>Keep running when closed</source>
+        <translation>Nach dem Schliessen weiterlaufen</translation>
+    </message>
+    <message>
+        <source>Messages still arrive and show notifications after you close Trident. Uses more battery.</source>
+        <translation>Nachrichten kommen auch nach dem Schliessen von Trident an und werden gemeldet. Braucht mehr Akku.</translation>
+    </message>
+    <message>
+        <source>Quit Trident</source>
+        <translation>Trident beenden</translation>
     </message>
 </context>
 <context>

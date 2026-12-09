@@ -31,6 +31,12 @@ int main(int argc, char *argv[])
     app->setApplicationName(QStringLiteral("trident"));
     app->setApplicationVersion(QStringLiteral(APP_VERSION));
 
+    // A second launch, e.g. from the launcher while background mode (#30) keeps this app running without a window:
+    // show that one instead of starting a second backend on the same profile.
+    if (NotificationActions::showRunningInstance()) {
+        return 0;
+    }
+
     // The language chosen in Settings, else the phone's. In ~/.config/ch.linusrg/trident/, which Sailjail allows
     // (QSettings' default, ~/.config/ch.linusrg/trident.conf, is outside it).
     Language language(QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation))
@@ -70,6 +76,8 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("mediaPreparer"), &mediaPreparer);
     view->rootContext()->setContextProperty(QStringLiteral("notificationActions"), &notificationActions);
     view->rootContext()->setContextProperty(QStringLiteral("voiceRecorder"), &voiceRecorder);
+    // For background mode (#30): QML sets quitOnLastWindowClosed from the setting.
+    view->rootContext()->setContextProperty(QStringLiteral("guiApp"), app.data());
     // null with TRIDENT_SOCKET (a backend started elsewhere).
     view->rootContext()->setContextProperty(QStringLiteral("backend"), backend.data());
     view->setSource(SailfishApp::pathToMainQml());

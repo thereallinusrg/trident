@@ -72,7 +72,7 @@ Page {
                 linkColor: Theme.highlightColor
                 text: qsTr("Much of the interface follows <a href=\"https://github.com/whisperfish/whisperfish\">"
                            + "Whisperfish</a>, the Signal client for Sailfish OS; the zoomable image viewer is its "
-                           + "code (AGPL).")
+                           + "code (AGPL), and background mode works the way Whisperfish's does.")
                 onLinkActivated: Qt.openUrlExternally(link)
             }
         }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // This device's settings (settings.get / settings.update), laid out like Whisperfish's Settings.qml: Desktop's
-// media setting, the saved password, and the account and About pages in the pull-down menu.
+// media setting, background mode, the saved password, and the account and About pages in the pull-down menu.
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import Nemo.Configuration 1.0
 
 Page {
     id: page
@@ -85,6 +86,35 @@ Page {
                         page.apply({autoDownload: values[currentIndex]})
                     }
                 }
+            }
+
+            // Whisperfish's Settings.qml, "Autostart and Background": the switch and a Quit button (#30). The setting
+            // is this phone's only, so it lives in dconf, not in settings.update; harbour-trident.qml applies it.
+            SectionHeader { text: qsTr("Background") }
+
+            ConfigurationValue {
+                id: backgroundMode
+                key: "/apps/harbour-trident/backgroundMode"
+                defaultValue: false
+            }
+            TextSwitch {
+                automaticCheck: false
+                checked: backgroundMode.value === true
+                text: qsTr("Keep running when closed")
+                description: qsTr("Messages still arrive and show notifications after you close Trident. Uses more "
+                                  + "battery.")
+                onClicked: backgroundMode.value = !checked
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: backgroundMode.value === true
+                text: qsTr("Quit Trident")
+                onClicked: Qt.quit()
+            }
+            Item {
+                width: 1
+                height: Theme.paddingLarge
+                visible: backgroundMode.value === true
             }
 
             SectionHeader { text: qsTr("Security") }

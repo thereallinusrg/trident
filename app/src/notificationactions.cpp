@@ -4,6 +4,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusError>
+#include <QDBusMessage>
 #include <QDebug>
 
 const char *const NotificationActions::Service = "ch.linusrg.trident";
@@ -28,6 +29,30 @@ NotificationActions::NotificationActions(QObject *parent)
 bool NotificationActions::isRegistered() const
 {
     return m_registered;
+}
+
+bool NotificationActions::showRunningInstance()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    QDBusConnectionInterface *names = bus.interface();
+    if (!names || !names->isServiceRegistered(QString::fromLatin1(Service)).value()) {
+        return false;
+    }
+    const QDBusMessage call = QDBusMessage::createMethodCall(QString::fromLatin1(Service), QString::fromLatin1(Path),
+                                                             QString::fromLatin1(Service), QStringLiteral("show"));
+    const QDBusMessage reply = bus.call(call, QDBus::Block, 5000);
+    if (reply.type() == QDBusMessage::ErrorMessage) {
+        // Start normally: the other instance may be exiting.
+        qWarning() << "NotificationActions: the running instance didn't answer show():" << reply.errorMessage();
+        return false;
+    }
+    return true;
+}
+
+void NotificationActions::show()
+{
+    qInfo() << "NotificationActions: show from" << caller();
+    emit showRequested();
 }
 
 QString NotificationActions::caller() const
