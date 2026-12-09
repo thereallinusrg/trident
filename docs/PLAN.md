@@ -453,6 +453,12 @@ Findings come from the wayfinder map (GitHub issue #2); the findings files are i
   Node, upstream's `Conversion` (avc/aac, trimmed to the first timestamp) copies the tracks of an H.264/AAC MP4
   without re-encoding; the rotation (display matrix) is kept. HEVC is dropped (`undecodable_source_codec`), so
   upstream sends a file. Still open: a real Jolla camera video, and the video thumbnail (upstream uses a canvas).
+- ~~Audio: AAC without WebCodecs.~~ **Confirmed on the host (#37):** `@mediabunny/aac-encoder` 1.35.1 (FFmpeg's AAC
+  encoder as WebAssembly, MPL-2.0) works with upstream's mediabunny 1.34.4 in plain Node: a 16-bit PCM WAV becomes
+  AAC in MP4, so upstream's `transcodeAudioToMp4Aac` sends a voice message. It starts its own worker from a `blob:`
+  URL when `Worker` is defined, which the backend worker's shim must support (`host/blob-worker.ts`). Decoding other
+  audio (MP3, Opus, …) still needs WebCodecs; those go as files. The Jolla has no AAC encoder (checked by the user,
+  #37), so the app records WAV with QAudioInput.
 - Notifications (task 37), not yet checked on the Jolla:
   - sailjail lets the app own the D-Bus name `ch.linusrg.trident` (its `OrganizationName.ApplicationName`), so
     lipstick can call the notification actions. Whisperfish owns its name the same way.
