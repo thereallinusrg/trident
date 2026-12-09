@@ -6,6 +6,8 @@
    StyledText.
 2. No private (`_`-prefixed) Silica property (#70): they can change with an OS update. Our own `_` properties, declared
    in the same file, are fine; ALLOWED lists the exceptions.
+3. No signal handler twice in one object: Qt 5.6 (Sailfish) refuses the file ("Property value set multiple times"),
+   so the page doesn't load, while Qt 5.15's qmllint accepts it (#37: ConversationPage's Component.onDestruction).
 
 Usage: scripts/check-qml.py [--fix]
 --fix adds `textFormat: Text.PlainText` (after the `id:` line, if any) to each item that lacks one.
@@ -60,6 +62,27 @@ def private_uses(text):
     return found
 
 
+HANDLER = re.compile(r"^\s*((?:[\w]+\.)?on[A-Z]\w*)\s*:")
+
+
+def duplicate_handlers(text):
+    """(line, name) of each handler set a second time in the same object."""
+    found, stack = [], [set()]
+    for number, line in enumerate(text.splitlines(), 1):
+        code = strip(line)
+        match = HANDLER.match(code)
+        if match:
+            if match.group(1) in stack[-1]:
+                found.append((number, match.group(1)))
+            stack[-1].add(match.group(1))
+        for char in code:
+            if char == "{":
+                stack.append(set())
+            elif char == "}" and len(stack) > 1:
+                stack.pop()
+    return found
+
+
 def main():
     fix = "--fix" in sys.argv[1:]
     bad = 0
@@ -71,6 +94,9 @@ def main():
         bad += len(idx)
         for number, name in private_uses("".join(lines)):
             print(f"{path.relative_to(ROOT)}:{number}: {name} is a private Silica property")
+            bad += 1
+        for number, name in duplicate_handlers("".join(lines)):
+            print(f"{path.relative_to(ROOT)}:{number}: second {name} in the same object; Qt 5.6 won't load the file")
             bad += 1
         if fix and idx:
             for i in reversed(idx):
