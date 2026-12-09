@@ -2,6 +2,7 @@
 // Shims 1 + 2: a DedicatedWorkerGlobalScope look-alike as `self` inside the worker thread.
 import {parentPort} from 'node:worker_threads';
 
+import {BlobWorker} from './blob-worker';
 import {installEndpointGlobals, WorkerGlobalScope} from './globals';
 
 const port = parentPort;
@@ -61,7 +62,7 @@ function withGlobalFallback(scope: DedicatedWorkerScope): DedicatedWorkerScope {
     });
 }
 
-installEndpointGlobals();
+installEndpointGlobals(BlobWorker);
 Object.defineProperty(globalThis, 'self', {
     value: withGlobalFallback(new DedicatedWorkerScope()),
     configurable: true,

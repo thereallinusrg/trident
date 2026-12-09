@@ -18,6 +18,7 @@ BuildRequires: pkgconfig(Qt5Qml)
 BuildRequires: pkgconfig(Qt5Quick)
 BuildRequires: pkgconfig(Qt5Network)
 BuildRequires: pkgconfig(Qt5DBus)
+BuildRequires: pkgconfig(Qt5Multimedia)
 BuildRequires: pkgconfig(sailfishsecrets)
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   sailjail
@@ -29,6 +30,8 @@ Requires:   sailfish-components-pickers-qt5
 Requires:   qt5-qtdeclarative-import-multimedia
 Requires:   qt5-qtdeclarative-import-positioning
 Requires:   qr-filter-qml-plugin
+# QAudioInput records voice messages through PulseAudio (#37).
+Requires:   qt5-qtmultimedia-plugin-audio-pulseaudio
 
 %description
 Trident runs a messenger account as a linked secondary device. The app starts a
@@ -40,16 +43,17 @@ backend, which runs the AGPL-licensed upstream backend under a bundled Node.
 %build
 %qmake5 %{trident_src}/app/harbour-trident.pro VERSION=%{version}
 %make_build
-# For %%license: ours, and the notices of upstream's dependencies, which the backend bundle contains. Node's LICENSE
-# and the external packages' own stay next to them in %%{_datadir}/%%{name}.
-cp %{trident_src}/LICENSE %{trident_stage}/licenses/LICENSE-3RD-PARTY-upstream.txt .
+# For %%license: ours, and the notices of upstream's dependencies and of the AAC encoder, which the backend bundle
+# contains. Node's LICENSE and the external packages' own stay next to them in %%{_datadir}/%%{name}.
+cp %{trident_src}/LICENSE %{trident_stage}/licenses/LICENSE-3RD-PARTY-upstream.txt \
+    %{trident_stage}/licenses/LICENSE-aac-encoder.txt .
 
 %install
 %qmake5_install
 cp -a %{trident_stage}/backend %{trident_stage}/node %{buildroot}%{_datadir}/%{name}/
 
 %files
-%license LICENSE LICENSE-3RD-PARTY-upstream.txt
+%license LICENSE LICENSE-3RD-PARTY-upstream.txt LICENSE-aac-encoder.txt
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop

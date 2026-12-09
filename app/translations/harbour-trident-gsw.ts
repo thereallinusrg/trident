@@ -499,6 +499,10 @@
         <source>Message</source>
         <translation>Nachricht</translation>
     </message>
+    <message>
+        <source>Too short to send</source>
+        <translation>Z churz zum Schicke</translation>
+    </message>
 </context>
 <context>
     <name>CoverPage</name>
@@ -1221,10 +1225,6 @@
         <translation>Originalqualität, wird nöd als Bild aazeigt</translation>
     </message>
     <message>
-        <source>Sent as a file</source>
-        <translation>Als Datei gschickt</translation>
-    </message>
-    <message>
         <source>Not played in the chat</source>
         <translation>Wird nöd im Chat abgspielt</translation>
     </message>
@@ -1481,6 +1481,29 @@
     <message>
         <source>Open in another app</source>
         <translation>I ere andere App öffne</translation>
+    </message>
+</context>
+<context>
+    <name>VoiceRecorder</name>
+    <message>
+        <source>No microphone found</source>
+        <translation>Kei Mikrofon gfunde</translation>
+    </message>
+    <message>
+        <source>The microphone can&apos;t record in a usable format</source>
+        <translation>S Mikrofon cha i keim bruuchbare Format ufneh</translation>
+    </message>
+    <message>
+        <source>Can&apos;t create %1</source>
+        <translation>%1 cha nöd erstellt werde</translation>
+    </message>
+    <message>
+        <source>Can&apos;t write the recording</source>
+        <translation>D Ufnahm cha nöd gspeicheret werde</translation>
+    </message>
+    <message>
+        <source>Recording failed</source>
+        <translation>Ufnahm fählgschlage</translation>
     </message>
 </context>
 <context>

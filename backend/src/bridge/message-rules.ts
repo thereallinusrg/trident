@@ -272,13 +272,3 @@ export function sendFileProblem(size: number, captionBytes: number): Problem | u
     }
     return undefined;
 }
-
-/**
- * Upstream converts videos and audio with mediabunny before sending. Without WebCodecs (plain Node) it can still
- * repackage H.264/AAC videos, what the Jolla camera records, so videos go upstream's way (#38); for any other format
- * mediabunny drops the track and upstream sends a file. Audio needs an AAC or Opus encoder, which Node lacks, so it
- * goes as a file at once.
- */
-export function mustSendAsFile(mediaType: string): boolean {
-    return mediaType.startsWith('audio/');
-}

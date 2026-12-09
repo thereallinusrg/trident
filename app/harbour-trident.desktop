@@ -17,6 +17,7 @@ X-Nemo-Application-Type=silica-qt5
 #   Audio           playing audio and video messages (MediaPlayer)
 #   Location        sending the current position (#36)
 #   Camera          scanning a contact's QR code (#39)
-Permissions=Internet;Pictures;Videos;Music;MediaIndexing;Downloads;Documents;Secrets;Audio;Location;Camera
+#   Microphone      recording voice messages (#37)
+Permissions=Internet;Pictures;Videos;Music;MediaIndexing;Downloads;Documents;Secrets;Audio;Location;Camera;Microphone
 OrganizationName=ch.linusrg
 ApplicationName=trident

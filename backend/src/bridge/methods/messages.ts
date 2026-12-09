@@ -31,7 +31,6 @@ import {
     canEdit,
     canQuote,
     editTextProblem,
-    mustSendAsFile,
     reactionAction,
     reactMode,
     sendFileProblem,
@@ -251,7 +250,7 @@ async function sendFiles(ctx: SessionContext, params: SendFilesParams): Promise<
                 fileName: file.fileName,
                 fileSize: bytes.byteLength,
                 mediaType: file.mediaType,
-                sendAsFile: file.sendAsFile === true || mustSendAsFile(file.mediaType),
+                sendAsFile: file.sendAsFile === true,
                 ...(caption !== '' ? {caption} : {}),
                 ...(thumbnailBytes !== undefined
                     ? {thumbnailBytes, thumbnailMediaType: file.thumbnailMediaType ?? 'image/jpeg'}

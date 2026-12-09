@@ -20,6 +20,7 @@
 #include "passwordstore.h"
 #include "rpcclient.h"
 #include "rpclistmodel.h"
+#include "voicerecorder.h"
 
 int main(int argc, char *argv[])
 {
@@ -59,6 +60,7 @@ int main(int argc, char *argv[])
     PasswordStore passwordStore;
     MediaFetcher media(&rpc);
     MediaPreparer mediaPreparer(QDir(cacheDir).filePath(QStringLiteral("outbox")));
+    VoiceRecorder voiceRecorder(QDir(cacheDir).filePath(QStringLiteral("outbox")));
     NotificationActions notificationActions;
     view->rootContext()->setContextProperty(QStringLiteral("rpc"), &rpc);
     view->rootContext()->setContextProperty(QStringLiteral("appLanguage"), &language);
@@ -67,12 +69,13 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("media"), &media);
     view->rootContext()->setContextProperty(QStringLiteral("mediaPreparer"), &mediaPreparer);
     view->rootContext()->setContextProperty(QStringLiteral("notificationActions"), &notificationActions);
+    view->rootContext()->setContextProperty(QStringLiteral("voiceRecorder"), &voiceRecorder);
     // null with TRIDENT_SOCKET (a backend started elsewhere).
     view->rootContext()->setContextProperty(QStringLiteral("backend"), backend.data());
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
     rpc.start();
     const int result = app->exec();
-    view.reset(); // before `rpc`, `conversations`, `passwordStore`, `media` and `notificationActions`, which its QML refers to
+    view.reset(); // before `rpc`, `conversations`, `passwordStore`, `media`, `notificationActions` and `voiceRecorder`, which its QML refers to
     return result;
 }

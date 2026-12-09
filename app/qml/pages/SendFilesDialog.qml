@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The picked files before sending, like Desktop's media message dialog (ud/app/ui/modal/media-message/): a caption
-// per file, and "send as file" for images (sent unscaled, as a file message; upstream's `sendAsFile`). One message
-// per file. Videos and audio always go as files for now (rpc-schema/v1.md, SendFile).
+// per file, and "send as file" for images (sent unscaled, as a file message; upstream's `sendAsFile`), videos and
+// audio. One message per file. Without the switch, videos and audio go as video and voice messages when the backend can
+// convert them, else as files (rpc-schema/v1.md, SendFile).
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 
@@ -45,8 +46,8 @@ Dialog {
             id: row
             contentHeight: column.height + Theme.paddingMedium
             readonly property bool isImage: model.mediaType.indexOf("image/") === 0
-            readonly property bool isVideo: model.mediaType.indexOf("video/") === 0
-            readonly property bool alwaysFile: model.mediaType.indexOf("audio/") === 0
+            readonly property bool isPlayable: model.mediaType.indexOf("video/") === 0
+                                               || model.mediaType.indexOf("audio/") === 0
 
             menu: ContextMenu {
                 MenuItem {
@@ -97,22 +98,12 @@ Dialog {
                     EnterKey.onClicked: focus = false
                 }
                 TextSwitch {
-                    visible: row.isImage || row.isVideo
+                    visible: row.isImage || row.isPlayable
                     text: qsTr("Send as file")
-                    description: row.isVideo ? qsTr("Not played in the chat")
+                    description: row.isPlayable ? qsTr("Not played in the chat")
                                              : qsTr("Original quality, not shown as a picture")
                     checked: model.sendAsFile
                     onCheckedChanged: model.sendAsFile = checked
-                }
-                Label {
-                    textFormat: Text.PlainText
-                    visible: row.alwaysFile
-                    x: Theme.paddingMedium
-                    width: parent.width - 2 * Theme.paddingMedium
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryHighlightColor
-                    text: qsTr("Sent as a file")
                 }
             }
         }

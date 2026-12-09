@@ -12,7 +12,6 @@ import {
     editTextProblem,
     splitText,
     isForwardTarget,
-    mustSendAsFile,
     reactionAction,
     reactMode,
     sendFileProblem,
@@ -145,13 +144,6 @@ test('sendFileProblem', () => {
     assert.notEqual(sendFileProblem(0, 0), undefined);
     assert.notEqual(sendFileProblem(100 * 1024 * 1024 + 1, 0), undefined);
     assert.notEqual(sendFileProblem(1, 6001), undefined);
-});
-
-test('mustSendAsFile', () => {
-    assert.equal(mustSendAsFile('video/mp4'), false); // upstream sends a file if it can't repackage it (#38)
-    assert.equal(mustSendAsFile('audio/mp4'), true);
-    assert.equal(mustSendAsFile('image/jpeg'), false);
-    assert.equal(mustSendAsFile('application/pdf'), false);
 });
 
 test('splitText: like Desktop, the longest run of whole characters per message (#56)', () => {

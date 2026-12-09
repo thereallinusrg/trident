@@ -141,7 +141,7 @@ export interface SendFile {
     readonly fileName: string;
     /** At most 6000 bytes. */
     readonly caption?: string;
-    /** Send an image as a file (original quality). */
+    /** Send as a file message: images in original quality, videos and audio unconverted. */
     readonly sendAsFile?: boolean;
     readonly thumbnailPath?: string;
     readonly thumbnailMediaType?: string;
