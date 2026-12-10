@@ -373,11 +373,20 @@ an unofficial standalone client for Sailfish, also AGPL-3.0. Its ADRs are quoted
     *Accept:* ⏸ with the setting on, after a reboot and the device lock code in the system's prompt, a message from
     the phone notifies without Trident having been opened; with it off, nothing starts. The launcher, a notification
     tap and a second launch still show the window.
-45. **QML without a phone**: a fake backend (Node, on the RPC socket, `backend/rpc-schema/v1.md`) serving made-up
+45. **QML without a phone** (#121): a fake backend (Node, on the RPC socket, `backend/rpc-schema/v1.md`) serving made-up
     fixture data, so that CI can open every page in the SDK image and fail on any QML warning (Threesea's `pageload`
     and `lockstate` tests, which run Silica's QML without a window system), and so README screenshots show no real
     data. Goes with #72 and #73. *Accept:* CI opens every page against the fake backend; a QML error in a page fails
     it.
+
+Also from the comparison, as issues (not ordered; each says what to measure or check first):
+
+- Node made cheaper rather than replaced: cache compiled JavaScript (#122); cap V8's memory after measuring it (#123);
+  encode voice messages with the phone's `droidaenc` if the Jolla has it (#124); one V8 instance instead of two, only
+  if memory needs it (#125).
+- Ask Threema whether Trident may send its own client name, as Threesea does (#126, follows #4).
+- Release file names Harpoon recognises (#127); restart a running Trident after a package update (#128).
+- Decision records instead of PLAN §5 and §6 (#129, low priority).
 
 ---
 
