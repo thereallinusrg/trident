@@ -9,6 +9,7 @@
 #include <QImageWriter>
 #include <QMetaObject>
 #include <QMimeDatabase>
+#include <QProcess>
 #include <QPointer>
 #include <QRunnable>
 #include <QThreadPool>
@@ -21,6 +22,11 @@ const int ImageMaxSize = 2000;
 const int ImageQuality = 85;
 const int ThumbnailMaxSize = 512;   // CSP_THUMBNAIL_MAX_SIZE
 const int ThumbnailQuality = 80;    // CSP_THUMBNAIL_QUALITY
+// Sailfish's video thumbnailer (what Nemo.Thumbnailer runs for videos). It scales the frame to fit the box, up or down,
+// so a 1080p phone video comes out at its own size and any other at its aspect ratio.
+const char VideoThumbnailer[] = "/usr/bin/thumbnaild-video";
+const int VideoFrameBox = 1920;
+const int VideoThumbnailerTimeout = 15000;
 
 QImage fit(const QImage &image, int maxSize)
 {
@@ -81,6 +87,27 @@ private:
     bool m_sendAsFile;
 };
 
+// A frame of the video, as Desktop takes one for the thumbnail (common/utils/video.ts), or a null image.
+QImage videoFrame(const QString &dir, const QString &path)
+{
+    const QString framePath = QDir(dir).filePath(QUuid::createUuid().toString().mid(1, 36) + ".jpg");
+    QProcess thumbnailer;
+    thumbnailer.setProcessChannelMode(QProcess::ForwardedChannels);
+    thumbnailer.start(QString::fromLatin1(VideoThumbnailer),
+                      QStringList() << path << "-w" << QString::number(VideoFrameBox) << "-h"
+                                    << QString::number(VideoFrameBox) << "-o" << framePath);
+    QImage frame;
+    if (thumbnailer.waitForFinished(VideoThumbnailerTimeout) && thumbnailer.exitStatus() == QProcess::NormalExit
+        && thumbnailer.exitCode() == 0) {
+        frame.load(framePath);
+    } else {
+        thumbnailer.kill();
+        thumbnailer.waitForFinished();
+    }
+    QFile::remove(framePath);
+    return frame;
+}
+
 } // namespace
 
 MediaPreparer::MediaPreparer(const QString &outboxDir, QObject *parent)
@@ -110,7 +137,8 @@ QVariantMap MediaPreparer::prepareFile(const QString &outboxDir, const QString &
 
     const bool resizable = mediaType == QLatin1String("image/jpeg") || mediaType == QLatin1String("image/png");
     const bool keptAsIs = mediaType == QLatin1String("image/gif") || mediaType == QLatin1String("image/webp");
-    if (sendAsFile || (!resizable && !keptAsIs)) {
+    const bool video = mediaType.startsWith(QLatin1String("video/"));
+    if (sendAsFile || (!resizable && !keptAsIs && !video)) {
         return file;
     }
     if (!QDir().mkpath(outboxDir)
@@ -118,6 +146,25 @@ QVariantMap MediaPreparer::prepareFile(const QString &outboxDir, const QString &
                                                  | QFileDevice::ExeOwner)) {
         *error = QStringLiteral("Can't create %1").arg(outboxDir);
         return QVariantMap();
+    }
+
+    if (video) {
+        // Like Desktop (MediaMessage.svelte): the frame's size as the video's, a JPEG thumbnail of it (#131). Without
+        // a frame the video still goes, without a thumbnail, as before; the backend decides whether it can be a video
+        // message.
+        const QImage frame = videoFrame(outboxDir, info.absoluteFilePath());
+        if (frame.isNull()) {
+            return file;
+        }
+        const QString thumbnailPath = write(outboxDir, fit(frame, ThumbnailMaxSize), "JPG", ThumbnailQuality, error);
+        if (thumbnailPath.isEmpty()) {
+            return QVariantMap();
+        }
+        file.insert(QStringLiteral("width"), frame.width());
+        file.insert(QStringLiteral("height"), frame.height());
+        file.insert(QStringLiteral("thumbnailPath"), thumbnailPath);
+        file.insert(QStringLiteral("thumbnailMediaType"), QStringLiteral("image/jpeg"));
+        return file;
     }
 
     QImageReader reader(path);

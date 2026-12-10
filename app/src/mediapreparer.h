@@ -2,6 +2,7 @@
 // Prepares picked files for messages.sendFiles the way Desktop's media dialog does
 // (ud/app/ui/modal/media-message/index.ts): JPEG and PNG images upright and at most 2000 px at quality 0.85, GIF and
 // WebP untouched, a thumbnail of at most 512 px (JPEG at 0.8, PNG for PNGs). Re-encoding also drops EXIF (location).
+// Videos get a JPEG thumbnail of a frame from Sailfish's video thumbnailer.
 // Work runs on the global thread pool; results go to <cache>/outbox/, which the backend empties.
 #pragma once
 
