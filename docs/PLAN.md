@@ -126,7 +126,8 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
 
 ### Toolchain pins (from upstream; re-read on every bump)
 
-- Node `22.17.0` (`upstream/.nvmrc`), pnpm via corepack, `engineStrict: true`.
+- Node `24.22.1` since v2.0-beta68 (`upstream/.nvmrc`; read it, don't trust this line), pnpm via corepack,
+  `engineStrict: true`.
 - Rust `1.94` + `wasm32-unknown-unknown`, `wasm-bindgen` (version must match libthreema's `Cargo.lock`), `wasm-opt` (binaryen).
 - binaryen `124` (only in upstream `.devcontainer/start.sh`), protoc `35.1` (`packages/protocol/package.json` `pins.protoc`;
   libthreema's build needs it).
@@ -170,7 +171,7 @@ git subtree pull --prefix upstream/threema-desktop https://github.com/threema-ch
 - Install layout:
   - `/usr/bin/harbour-trident`: the Qt app.
   - `/usr/share/harbour-trident/`: QML, the backend bundle, `.wasm`, `.node` addons and a bundled Node runtime.
-  - No systemd unit: the app starts the backend (see risk 7).
+  - No unit runs the backend: the app starts it (`docs/decisions/0003`).
 - **Node runtime: bundle a pinned Node matching upstream `.nvmrc`.** Do not depend on the OpenRepos
   nodejs package. The official linux-arm64 tarball runs on Sailfish 5.2 (#7).
 - `.desktop` declares `[X-Sailjail]` permissions: Internet, Pictures, Videos, Music, MediaIndexing, Downloads,
@@ -227,7 +228,7 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
 10. **Silica app skeleton.**
     - `app/` with `main.cpp`, `RpcClient` (QLocalSocket, reconnect logic) and pages: Linking (shows QR), ConversationList, Conversation.
     - *Accept:* builds in the SDK container.
-11. **Packaging + release.yml.** spec file, `.desktop`, icons, `release.yml`. (The systemd user unit was dropped; see risk 7.)
+11. **Packaging + release.yml.** spec file, `.desktop`, icons, `release.yml`. (The systemd user unit was dropped; `docs/decisions/0003`.)
     *Accept:* tagged build produces an installable aarch64 RPM; ⏸ human installs on Jolla Phone and links.
 12. **upstream-bump.yml.**
     *Accept:* manual dispatch against current tag yields a no-op PR or "already up to date".
@@ -286,7 +287,7 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     `messages.sendFiles` → upstream's `sendMessage({type: 'files'})`. Then (gaps): Desktop's media dialog as
     `SendFilesDialog` (a caption per file, "send as file" for images); "Uploading…" / "Upload failed" from the file
     state (upstream has no progress and no upload resumption, DESK-961). Videos and audio go as files until task 26.
-26. **Send video and audio**: does mediabunny repackage Jolla MP4/m4a? Record in §6; files are the accepted fallback
+26. **Send video and audio**: does mediabunny repackage Jolla MP4/m4a? Record it (`docs/decisions/0007`); files are the accepted fallback
     (#38). *Accept:* ⏸ a camera video arrives as a video message, or the fallback is documented.
 
 **E. Polls**
@@ -394,121 +395,34 @@ Also from the comparison, as issues (not ordered; each says what to measure or c
 - Ask Threema whether Trident may send its own client name, as Threesea does (#126, follows #4).
 - Release file names Harpoon recognises (#127); restart a running Trident after a package update (#128;
   in alpha.16's test a hidden alpha.15 process outlived the update and answered the launcher's call).
-- Decision records instead of PLAN §5 and §6 (#129, low priority).
+- Decision records instead of PLAN §5 and §6 (#129): done, `docs/decisions/`.
 
 ---
 
 ## 5. Known risks / blockers (ordered by expected pain)
+
+Settled risks became decision records (`docs/decisions/`, #129): the backend under Node (0001), toolchain and native
+addons (0002), the sandbox and process model (0003, 0004), unlock (0005), media in Qt (0007), voice messages (0008),
+calls out of scope (0009).
 
 1. **App↔backend boundary is internal, not an API.** Modified Comlink with custom transfer handlers;
    viewmodels shaped for Svelte. ~1,100 files changed between beta61 and beta66. Mitigation: tiny,
    versioned RPC surface; typecheck bridge on every upstream bump.
 2. **Electron worker emulation.** Upstream has a TODO (DESK-79) to disable `nodeIntegrationInWorker`.
    If they do, Node-side code likely moves behind IPC and the host shim must follow.
-3. **Logic living in upstream's frontend must be reimplemented:**
-   - unlock/password, key-storage migration and the linking wizard. Unlock (#13): the app keeps the password
-     in Sailfish Secrets behind the device lock ("Remember password", on by default) and calls `unlock` itself; after
-     a boot, Sailfish asks for the device lock code once (§6).
-   - notifications and i18n
-   - **media preprocessing** (thumbnails, image scaling, video frames use DOM APIs in
-     `common/dom/ui/media.ts`, `app/ui/modal/media-message/`). Plan to do this in Qt.
-4. **Native addons:** must be rebuilt per Node version, against Sailfish glibc. Mismatches show only on device.
-   **Done for Node 22.17.0 (task 9):** `scripts/build-addons.sh` builds both in the 5.2.0.15 aarch64 target;
-   they load on the Jolla Phone (5.2.0.22) and need at most GLIBC_2.38 / GLIBCXX_3.4.31. Rebuild on every
-   Node bump.
-5. **Out of scope:**
-   - 1:1 and group calls (need Chromium WebRTC).
-   - Voice message sending (upstream doesn't support it on Linux either).
-6. **Battery/background:** a persistent Node + mediator connection. Measure idle drain early; consider a
-   periodic-connect mode. Check how long the mediator keeps messages for an offline linked device.
-7. **Sailjail vs systemd service:** **decided (task 11):** the app starts the backend as a child process inside
-   its own sandbox; the backend owns the DB, socket and profile in `~/.local/share/ch.linusrg/trident/`. A
-   sandboxed service is not possible (§6), so messages arrive only while the app runs. **Background mode (#30,
-   decided 2026-12-09):** Whisperfish's model, all sandboxed: an opt-in setting keeps the app (and so the backend)
-   running when its window is closed; a second launch calls `show()` on the running one. **Start at login (task 44,
-   2026-12-10):** Threesea's model instead of `invoker -prestart`: a user unit only makes a D-Bus call, and D-Bus
-   activation (`ExecDBus`) starts the app in its sandbox. Opt-in; the Secrets prompt after boot is announced by a
-   notification. Idle drain: `scripts/measure-battery.sh` (risk 6).
-8. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
+3. **Battery/background:** a persistent Node + mediator connection (0004). Measure idle drain
+   (`scripts/measure-battery.sh`, #132); consider a periodic-connect mode. Check how long the mediator keeps messages
+   for an offline linked device. Memory: the backend held 1.07 GB resident after ~5 h (#123).
+4. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
    clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
 
 ## 6. Unverified assumptions (verify, don't trust)
 
-Findings come from the wayfinder map (GitHub issue #2); the findings files are in `docs/research/`.
+Findings come from the wayfinder map (GitHub issue #2); the findings files are in `docs/research/`. Once one is
+confirmed or disproven, it moves into a decision record (`docs/decisions/`).
 
-- ~~The exact Node 22 global `WebSocket` behaviour vs what `common/dom/network/transport/websocket.ts` expects
-  (`binaryType`, protocols, close codes).~~ **Confirmed compatible (#8, Node 22.17 probes):**
-  `binaryType='arraybuffer'`, `bufferedAmount`, the protocols array and close-code rules behave as in browsers.
-  ~~Still open: whether the mediator accepts Node's handshake (no `Origin` header, non-browser user agent).~~
-  **Confirmed (#15):** rendezvous and mediator both accept it; a real phone linked and the connection reached
-  `CONNECTED`.
-- ~~Whether a Sailfish SDK target for 5.2 is publicly available, or only older ones.~~ **Answered (#6):** no
-  official 5.2 target yet (newest official is 5.1.0.11). Community image
-  `coderus/sailfishos-platform-sdk-aarch64:5.2.0.15` has a working 5.2 aarch64 target and can be rebuilt for
-  5.2.0.20 from Jolla's public repos. Sailfish 5.2 ships glibc 2.41, GCC/libstdc++ 13.4.0, Qt 5.6.3. Rootless
-  podman needs a subuid range ≥524288; CI runs it with `--privileged`.
-- ~~Glibc compatibility of official Node 22 linux-arm64 binaries with Sailfish 5.2.~~ **Confirmed (#7, Jolla
-  Phone, Sailfish 5.2.0.22, glibc 2.41, kernel 6.12.38):** the official Node 22.17.0 tarball runs unmodified.
-  fs, `worker_threads`, wasm, a Unix socket and a TLS WebSocket all work, with and without the sandbox.
-- ~~How Sailjail treats our processes on 5.2.~~ **Answered (#16, same device):** sailjail 1.2.0, firejail
-  0.9.78. A desktop entry without the sandbox shows a "broad access" warning on launch. Inside the sandbox
-  (`Seccomp:2`, `NoNewPrivs:1`) V8, workers and wasm run; a node binary in `/usr/share/<app>` can be spawned;
-  `/bin/sh` cannot (`--private-bin`); `/run/user/$UID/*` is hidden, so the socket goes in
-  `~/.local/share/<Org>/<App>`, where it works. A systemd user unit is sandboxed when started through
-  `sailjail -p <app>.desktop` **or** plain `invoker --type=generic`; a bare `ExecStart` is not. Both sandboxed
-  units ran the probe to the end but never exited (stuck `activating` as `Type=oneshot`); cause unknown, so the
-  backend unit must not be `oneshot`. The user journal is volatile and showed no unit output; use
-  `StandardOutput=file:` when debugging. Not checked: `invoker -prestart` with a Qt booster.
-  **Corrected (task 11, Jolla Phone):** `sailjail -p <app>.desktop` only launches the `.desktop` file's exact
-  `Exec` line ("Command line does not match template"), with no extra arguments and an absolute path; the #16
-  units passed only because their command was the `Exec` line. So a unit cannot run the backend in the app's
-  sandbox. The app spawning Node from `/usr/share/harbour-trident` works: the backend runs with `Seccomp:2`,
-  `NoNewPrivs:1` as the app's child, and linking and chatting work. `systemctl-user` exists on 5.2. Use
-  `sailjail -v -o stdout` to see its errors; otherwise they go to syslog.
-- ~~Whether the backend touches further Electron APIs beyond those in `worker/backend/electron/index.ts`.~~
-  **Partly disproven (#8):** the worker imports no `electron` module, but (a) it calls the app-side
-  `IFrontendElectronService` proxy (`BackendInit.electronEndpoint`), which the bridge must implement, and
-  (b) TLS certificate pinning is done by Electron main (`session.setCertificateVerifyProc`); under Node the
-  host must add it via an undici global dispatcher. ~~libthreema's wasm `fetch(file:)` also fails under Node.~~
-  Not an issue (#9): vite's library mode inlines the wasm as a `data:` URL.
-- ~~Whether upstream's backend worker runs under plain Node at all.~~ **Confirmed (#9, Node 22.17.0, x86_64,
-  0 patches):** the unchanged Electron worker entry runs in a `worker_threads` worker behind 5 small shims
-  (`backend/src/host/README.md`) and creates a fresh profile: argon2 key storage plus the SQLCipher database
-  with all migrations. `argon2` and `better-sqlcipher` load inside the worker thread; `mediabunny` imports
-  without DOM globals. TLS pinning (shim 4) is done via an undici global dispatcher (#15). Still open: the
-  argon2 key-storage cost on the phone (the benchmark picked `m=512M t=5` on the laptop).
-- ~~Whether a minimal bridge can link a real primary device and receive messages.~~ **Confirmed (#15, laptop,
-  0 patches):** upstream's `BackendController` with a terminal linking wizard linked a real phone; a text sent
-  from the phone was received. wasm-bindgen looks globals up on `self` before `globalThis`, so the worker's
-  `self` shim must fall back to `globalThis`. The updater asks for a `manual-app-update` dialog on start; the
-  bridge must drop it.
-- ~~Whether a sandboxed app can keep the key-storage password in Sailfish Secrets (#13).~~ **Confirmed (Jolla
-  Phone, 5.2.0.22):** with the sailjail permission `Secrets`, the app stores and reads a standalone DeviceLock secret
-  (`OwnerOnlyMode`); `libsailfishsecrets-devel` installs into the 5.2.0.15 SDK target. **But** unlocking the phone
-  does not unlock Secrets: after each boot a read fails with "Collection is locked and requires device lock
-  authentication" until the device lock code is entered once in the system's prompt (`SystemInteraction`), which
-  sends the app to the background meanwhile. So the app reads with `SystemInteraction` (one prompt per boot) and
-  saves/deletes with `PreventInteraction`. A missing secret is `InvalidSecretError`; a standalone secret can't be
-  overwritten (delete first). In Qt 5.6, a C++ or RPC callback into a page that was destroyed meanwhile can quit the
-  app: the unlock flow lives in the window.
-- ~~Whether Qt 5.6 in the sandbox can prepare images for sending (task 24, image half).~~ **Confirmed (Jolla Phone,
-  5.2.0.22, #46):** `QImageReader::setAutoTransform` turns camera photos upright; re-encoding with `QImageWriter`
-  (≤2000 px q85, thumbnail ≤512 px q80) drops EXIF; the device has Qt image plugins for GIF, JPEG, WebP, TIFF, SVG
-  and ICO, but none for AVIF or HEIC (those go as files). `Sailfish.Pickers` `MultiContentPickerDialog` lists files in
-  the sandbox with `MediaIndexing` (plus `Pictures`, `Videos`, `Music`, `Documents`, `Downloads`). Still open: video
-  frames for thumbnails (task 24's video half, with task 26).
-- ~~Whether mediabunny repackages Jolla MP4s without WebCodecs (task 26).~~ **Confirmed on the host (#38):** in plain
-  Node, upstream's `Conversion` (avc/aac, trimmed to the first timestamp) copies the tracks of an H.264/AAC MP4
-  without re-encoding; the rotation (display matrix) is kept. HEVC is dropped (`undecodable_source_codec`), so
-  upstream sends a file. Still open: a real Jolla camera video, and the video thumbnail (upstream uses a canvas).
-- ~~Audio: AAC without WebCodecs.~~ **Confirmed on the host (#37):** `@mediabunny/aac-encoder` 1.35.1 (FFmpeg's AAC
-  encoder as WebAssembly, MPL-2.0) works with upstream's mediabunny 1.34.4 in plain Node: a 16-bit PCM WAV becomes
-  AAC in MP4, so upstream's `transcodeAudioToMp4Aac` sends a voice message. It starts its own worker from a `blob:`
-  URL when `Worker` is defined, which the backend worker's shim must support (`host/blob-worker.ts`). Decoding other
-  audio (MP3, Opus, …) still needs WebCodecs; those go as files. The Jolla has no AAC encoder (checked by the user,
-  #37), so the app records WAV with QAudioInput.
-  **Confirmed on the Jolla (alpha.11, 2026-12-09):** a recording from Trident arrives on Android Threema as a voice
-  message.
+- The argon2 key-storage cost on the phone (the benchmark picked `m=512M t=5` on the laptop; 0001).
+- A real Jolla camera video repackaged by mediabunny, and the video thumbnail (0007, #131).
 - Notifications (task 37), not yet checked on the Jolla:
   - sailjail lets the app own the D-Bus name `ch.linusrg.trident` (its `OrganizationName.ApplicationName`), so
     lipstick can call the notification actions. Whisperfish owns its name the same way.
@@ -517,25 +431,10 @@ Findings come from the wayfinder map (GitHub issue #2); the findings files are i
   - The notification categories in `/usr/share/lipstick/notificationcategories/` give sound, LED and a banner.
   - Upstream's NotificationService calls the creator for every inbound message that should notify, including while
     another device has already read it (DESK-255); unread count 0 closes it on Trident.
-- Start at login (task 44), not yet checked on the Jolla. Threesea relies on these on 5.1+ phones; for Trident each
-  is still to be seen on 5.2:
-  - With `ExecDBus=` in `[X-Sailjail]`, sailjail provides the D-Bus activation of `ch.linusrg.trident`, and the app
-    started that way runs in the same sandbox as from the launcher (Threesea ADR 0004).
-  - With `X-Maemo-Service/Object-Path/Method` in the `.desktop`, the launcher calls the method (starting the app if
-    needed) instead of running `Exec`, also when the running app has no window. **Disproven in part (alpha.15, on the
-    Jolla):** it calls `show` with one `as` argument (libcontentaction's dbus.cpp always appends the URI list, empty
-    for an icon tap), so a `show()` without arguments never matched and the icon started nothing, while
-    `gdbus call … show` and a shell start worked. Fixed in alpha.16 with `show(as)`, confirmed on the Jolla: the icon and
-    `dbus-send … show array:string:` start Trident. The activation itself (the
-    service file sailjail writes, `invoker --type=silica-qt5 --id=harbour-trident`) is confirmed.
-  - A systemd user unit can call `gdbus` and `dconf read` (the CLI reads `~/.config/dconf/user` without the sandbox);
-    `post-user-session.target` and `lipstick.service` exist as Threesea's unit expects.
-  - Reading a standalone DeviceLock secret with `PreventInteraction` while Secrets is locked after a boot answers
-    `CollectionIsLockedError` or `OperationRequiresUserInteraction` (Threesea's codes for its collection), and a
-    prompt taken away answers `InteractionViewUserCanceledError`.
+- Start at login (task 44): reading a standalone DeviceLock secret with `PreventInteraction` while Secrets is locked
+  after a boot answers `CollectionIsLockedError` or `OperationRequiresUserInteraction` (Threesea's codes for its
+  collection), and a prompt taken away answers `InteractionViewUserCanceledError`.
 - Drafts (task 38): Nemo.Configuration can write `/apps/harbour-trident/…` in dconf from inside the sandbox.
-- Sending files (task 25): `QImageReader::setAutoTransform` rotates Jolla camera JPEGs upright; Qt on the phone
-  decodes WebP (else it goes as a file); upstream's `sendMessage` runs under Node with only the bytes (no DOM).
 - Groups (#51): a group's model store handed to the bridge's thread kills the worker with `DataCloneError` on the
   next change to the group (found while testing #45), and the group detail view model and
   `model.groups.getProfilePicture` don't. Not yet checked on the Jolla with the merged branch: create, rename and

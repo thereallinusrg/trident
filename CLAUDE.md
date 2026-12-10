@@ -20,8 +20,9 @@ list (§4) and risks. Work through §4 in order and stop at every ⏸ to report 
   to Threema GmbH before publishing. `ClientInfo` keeps upstream's identity (`Threema Desktop`, platform code `Q`)
   for the test build. This is an open question for Threema (issue #4).
 - License is AGPL-3.0. Every release must ship a source tarball including the subtree.
-- Prefer verifying over assuming. When something in `docs/PLAN.md` §6 is confirmed or disproven, update that
-  section.
+- Prefer verifying over assuming. When something in `docs/PLAN.md` §6 is confirmed or disproven, write or update a
+  decision record in `docs/decisions/` and remove it from §6. Don't reopen a recorded decision without a written
+  reason in its record.
 
 ## Commands
 

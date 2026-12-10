@@ -31,7 +31,7 @@ Whisperfish (`github.com/whisperfish/whisperfish`, `main`) is the reference for 
    transcoding. Reach it with `backend.viewModel.conversation(receiverLookup).viewModelController`. Image scaling and
    thumbnails are done by upstream's UI (`ud/app/ui/modal/media-message/index.ts:103-200`): images ≤2000 px at
    quality 0.85, GIF/WebP untouched; thumbnails ≤512 px at 0.8 JPEG (PNG stays PNG); limit 100 MiB. Trident redoes
-   this in Qt (PLAN §5 risk 3).
+   this in Qt (`docs/decisions/0007`).
 4. **Video/audio transcoding uses mediabunny** (`ud/common/utils/video.ts`). Plain Node has no WebCodecs; H.264/AAC MP4
    may repackage, everything else falls back to "file" (task 26 spike, #38).
 5. **Locations arrive as text**: `📍 _Location:_ <label>\nhttps://www.openstreetmap.org/?mlat=…&mlon=…`
