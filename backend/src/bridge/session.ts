@@ -3,6 +3,7 @@
 // (rpc-schema/v1.md) live in methods/, their DTOs in dto/ and the subscriptions in watch/; they share `SessionContext`.
 import * as os from 'node:os';
 import * as path from 'node:path';
+import * as v8 from 'node:v8';
 import {Worker as NodeWorker} from 'node:worker_threads';
 
 import * as v from '@badrap/valita';
@@ -35,7 +36,9 @@ import {
     RPC_VERSION,
     type BridgeState,
     type ConnectionStateName,
+    type HeapUsage,
     type LinkingEvent,
+    type MemoryUsage,
     type Qr,
     type State,
 } from '../../rpc-schema/v1';
@@ -147,6 +150,7 @@ export class BridgeSession {
     public get handlers(): RpcHandlers {
         return {
             getState: () => this._getState(),
+            'debug.memory': async () => await this._memoryUsage(),
             'dialogs.list': () => this._dialogs.list(),
             'dialogs.respond': (params) => {
                 const {id, action} = parseParams(DIALOG_RESPOND_PARAMS, params);
@@ -210,6 +214,19 @@ export class BridgeSession {
 
     private _endpoint: ReturnType<typeof createEndpointService> | undefined;
     private _worker: NodeWorker | undefined;
+
+    private async _memoryUsage(): Promise<MemoryUsage> {
+        const heap = (stats: v8.HeapInfo): HeapUsage => ({
+            used: stats.used_heap_size,
+            total: stats.total_heap_size,
+            limit: stats.heap_size_limit,
+        });
+        const {rss, external} = process.memoryUsage();
+        // Rejects once the worker has stopped (unlink).
+        const workerStats = await this._worker?.getHeapStatistics().catch(() => undefined);
+        const worker = workerStats === undefined ? undefined : heap(workerStats);
+        return {rss, external, bridge: heap(v8.getHeapStatistics()), ...(worker !== undefined ? {worker} : {})};
+    }
 
     private _getState(): State {
         return {

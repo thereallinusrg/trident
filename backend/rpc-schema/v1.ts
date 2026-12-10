@@ -238,6 +238,26 @@ export interface Profile {
     readonly deviceName: string;
 }
 
+/** One V8 heap, in bytes (`v8.getHeapStatistics()`). */
+export interface HeapUsage {
+    readonly used: number;
+    readonly total: number;
+    /** The most this heap may grow to before V8 gives up (out of memory). */
+    readonly limit: number;
+}
+
+/** The backend's memory, in bytes (#123). */
+export interface MemoryUsage {
+    /** Resident set size of the whole Node process. */
+    readonly rss: number;
+    /** Memory outside the heaps (buffers, ArrayBuffers, wasm), of the whole process. */
+    readonly external: number;
+    /** The bridge's heap (main thread). */
+    readonly bridge: HeapUsage;
+    /** Upstream's backend worker; absent while it isn't running. */
+    readonly worker?: HeapUsage;
+}
+
 /** A QR code: `size` × `size` modules, row by row, `'1'` = dark. */
 export interface Qr {
     readonly size: number;
@@ -254,6 +274,7 @@ export type LinkingEvent =
 
 export interface Methods {
     readonly getState: {params: undefined; result: State};
+    readonly 'debug.memory': {params: undefined; result: MemoryUsage};
     readonly 'linking.start': {params: undefined; result: object};
     readonly unlock: {params: {readonly password: string}; result: object};
     readonly 'conversations.list': {params: undefined; result: readonly Conversation[]};
