@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Every conversation's subscriptions: `conversations.events` and the last message's `messages.events`.
 import type {BackendController} from '~/common/dom/backend/controller';
-import {ReceiverType} from '~/common/enum';
+import {
+    ContactNotificationTriggerPolicy,
+    ConversationCategory,
+    MessageDirection,
+    ReceiverType,
+} from '~/common/enum';
 import type {MessageId} from '~/common/network/types';
 
 import {
@@ -17,7 +22,13 @@ import {
 } from '../context';
 import {conversationDto} from '../dto/conversation';
 import {messageDto} from '../dto/message';
+import {mentionsIn} from '../dto/text';
 import type {NotificationTarget} from '../notification-creator';
+import {NotifiedMessages, notifies, type NotificationOverride} from '../reflected-notifications';
+import {mentionsAsText} from '../text-html';
+
+/** How long upstream gets to notify for a new message itself before the bridge treats it as reflected (#133). */
+const REFLECTED_DELAY_MS = 2000;
 
 export class ConversationWatcher {
     /** Conversations with subscriptions. */
@@ -34,6 +45,9 @@ export class ConversationWatcher {
      * conversation is found by the message on its first notification.
      */
     private readonly _notificationTags = new Map<string, ConversationStore>();
+
+    /** Messages upstream notified for (`notifications.events` from its creator), see `_notifyReflected`. */
+    public readonly notified = new NotifiedMessages();
 
     public constructor(private readonly _ctx: SessionContext) {}
 
@@ -74,12 +88,27 @@ export class ConversationWatcher {
         if (receiver.kind !== 'distribution-list' && receiver.picture !== undefined) {
             this._retained.push(receiver.picture, onChange(receiver.picture, notifyConversation));
         }
+        let lastMessageId = lastMessage.get()?.get().view.id;
         this._retained.push(
             lastMessage,
             onChange(conversation, notifyConversation),
             onChange(lastMessage, (message) => {
                 if (message === undefined) {
                     return;
+                }
+                const {ctx: direction, view} = message.get();
+                if (view.id !== lastMessageId) {
+                    lastMessageId = view.id;
+                    if (direction === MessageDirection.INBOUND && view.readAt === undefined) {
+                        const messageId = String(view.id);
+                        setTimeout(
+                            () =>
+                                void this._notifyReflected(conversation, id, messageId).catch((error: unknown) =>
+                                    this._ctx.log.error('Notification for a reflected message failed:', error),
+                                ),
+                            REFLECTED_DELAY_MS,
+                        );
+                    }
                 }
                 void messageDto(this._ctx, message, id, conversation).then(
                     (dto) => this._ctx.notify('messages.events', {message: dto}),
@@ -88,6 +117,74 @@ export class ConversationWatcher {
                 notifyConversation();
             }),
         );
+    }
+
+    /**
+     * A new inbound message upstream didn't notify for: another device (the leader) received it and reflected it here,
+     * which upstream never notifies (#133, `reflected-notifications.ts`). Notify after upstream's rules, marked
+     * `reflected`; the app decides by its setting whether to show it. Read meanwhile (on the other device): nothing.
+     */
+    private async _notifyReflected(conversation: ConversationStore, conversationId: string, messageId: string): Promise<void> {
+        if (this.notified.has(messageId)) {
+            return;
+        }
+        const message = (await getMessage(conversation, messageId)).get();
+        if (message.ctx !== MessageDirection.INBOUND || message.view.readAt !== undefined) {
+            return;
+        }
+        const {view} = conversation.get();
+        const lookup = await receiverLookup(conversation);
+        // Through receivers.ts: never a group's model store (see there).
+        const receiver = await findReceiver(this._ctx, lookup);
+        let name: string;
+        let override: NotificationOverride | undefined;
+        let senderName: string | undefined;
+        if (receiver.kind === 'contact') {
+            const contact = receiver.contact?.get().view;
+            name = contact?.displayName ?? '';
+            const policy = contact?.notificationTriggerPolicyOverride;
+            override =
+                policy?.policy === ContactNotificationTriggerPolicy.NEVER
+                    ? {policy: 'never', ...(policy.expiresAt !== undefined ? {expiresAt: policy.expiresAt} : {})}
+                    : undefined;
+        } else if (receiver.kind === 'group') {
+            // Desktop's group detail view model: upstream's override as `notificationPolicy` (viewmodel/utils/receiver.ts).
+            const group = receiver.group?.receiver;
+            name = group?.name ?? '';
+            const policy = group?.notificationPolicy;
+            override =
+                policy === undefined || policy.type === 'default'
+                    ? undefined
+                    : {policy: policy.type, ...(policy.expiresAt !== undefined ? {expiresAt: policy.expiresAt} : {})};
+            senderName = (await messageDto(this._ctx, await getMessage(conversation, messageId), conversationId, conversation))
+                .senderName;
+        } else {
+            return; // Distribution lists receive nothing.
+        }
+        const text = message.type === 'text' ? message.view.text : undefined;
+        if (!notifies(override, receiver.kind === 'group', text, this._ctx.identity(), Date.now())) {
+            return;
+        }
+        // Upstream: the text of text messages, mentions as names; none in a private chat.
+        let body: string | undefined;
+        if (view.category === ConversationCategory.PROTECTED) {
+            body = '';
+        } else if (text !== undefined) {
+            body = mentionsAsText(text, await mentionsIn(this._ctx, text));
+        }
+        this.notified.add(messageId);
+        this._ctx.notify('notifications.events', {
+            kind: 'new',
+            conversationId,
+            messageId,
+            conversationName: name,
+            ...(senderName !== undefined ? {senderName} : {}),
+            unreadCount: view.unreadMessageCount,
+            ...(body !== undefined ? {body} : {}),
+            messageType: message.type,
+            silent: false,
+            reflected: true,
+        });
     }
 
     public async notificationTarget(tag: string, messageId: string): Promise<NotificationTarget | undefined> {

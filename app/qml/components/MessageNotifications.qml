@@ -5,8 +5,10 @@
 // `notificationActions` over D-Bus). The layout follows Whisperfish (harbour-whisperfish-main.qml).
 // Read on any device (unread count 0): the chat's notification goes. The app closes all of them when it exits, since
 // their actions need it running (src/notificationactions.h).
+// `reflected`: another device received the message (#133); shown unless Settings turned that off.
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import Nemo.Configuration 1.0
 import Nemo.Notifications 1.0
 
 Item {
@@ -17,6 +19,13 @@ Item {
 
     // conversationId → {notification, messageId}
     property var shown: ({})
+
+    // SettingsPage.qml: "Also when your phone got it first".
+    ConfigurationValue {
+        id: notifyReflected
+        key: "/apps/harbour-trident/notifyReflected"
+        defaultValue: true
+    }
 
     function typeText(type) {
         switch (type) {
@@ -61,6 +70,9 @@ Item {
         if (Qt.application.active) {
             return // Desktop: `ignore: 'if-focused'`
         }
+        if (event.reflected && notifyReflected.value !== true) {
+            return
+        }
         var notification = entry ? entry.notification : notificationComponent.createObject(manager)
         var body = bodyText(event)
         notification.category = event.silent || event.kind !== "new" ? "harbour-trident-message-quiet"
@@ -72,9 +84,13 @@ Item {
         notification.itemCount = Math.max(event.unreadCount, 1)
         notification.timestamp = new Date()
         var id = [event.conversationId]
+        // Mark as read has no D-Bus target, so lipstick only signals it to this notification (actionInvoked): an action
+        // whose D-Bus service is the app's own makes lipstick show the app as launching, a tile that waits ~15 s for a
+        // window (#66). Reply needs D-Bus: without a target lipstick drops the typed text (tried on the Jolla).
+        notification.conversationId = event.conversationId
         notification.remoteActions = [
             action("default", qsTr("Open"), "openConversation", id),
-            action("markRead", qsTr("Mark as read"), "markRead", id),
+            {name: "markRead", displayName: qsTr("Mark as read")},
             action("reply", qsTr("Reply"), "reply", id, true)
         ]
         notification.publish()
@@ -82,6 +98,26 @@ Item {
         var next = shown
         next[event.conversationId] = {notification: notification, messageId: event.messageId}
         shown = next
+    }
+
+    function reply(conversationId, text) {
+        if (text.trim() === "") {
+            return
+        }
+        rpc.call("messages.sendText", {conversationId: conversationId, text: text}, function (error) {
+            if (error) {
+                console.warn("Reply failed:", error.message)
+                // The notification is still there: let its Reply work again.
+                if (manager.shown[conversationId]) {
+                    notificationActions.allow(conversationId)
+                }
+                replyFailed.body = qsTr("Your reply was not sent: %1").arg(rpc.errorText(error))
+                replyFailed.publish()
+                return
+            }
+            // Answering means having read it, like replying from Desktop's open chat.
+            rpc.call("conversations.markRead", {conversationId: conversationId})
+        })
     }
 
     function close(conversationId) {
@@ -113,8 +149,15 @@ Item {
     Component {
         id: notificationComponent
         Notification {
+            property string conversationId
             appName: "Trident"
             appIcon: "harbour-trident"
+            onActionInvoked: {
+                console.log("Notification action", name, "for", conversationId)
+                if (name === "markRead") {
+                    rpc.call("conversations.markRead", {conversationId: conversationId})
+                }
+            }
         }
     }
 
@@ -152,21 +195,6 @@ Item {
         onOpenConversationRequested: manager.openRequested(conversationId)
         onMarkReadRequested: rpc.call("conversations.markRead", {conversationId: conversationId})
         // NotificationActions already dropped empty, overlong and unexpected replies.
-        onReplyRequested: {
-            rpc.call("messages.sendText", {conversationId: conversationId, text: text}, function (error) {
-                if (error) {
-                    console.warn("Reply failed:", error.message)
-                    // The notification is still there: let its Reply work again.
-                    if (manager.shown[conversationId]) {
-                        notificationActions.allow(conversationId)
-                    }
-                    replyFailed.body = qsTr("Your reply was not sent: %1").arg(rpc.errorText(error))
-                    replyFailed.publish()
-                    return
-                }
-                // Answering means having read it, like replying from Desktop's open chat.
-                rpc.call("conversations.markRead", {conversationId: conversationId})
-            })
-        }
+        onReplyRequested: manager.reply(conversationId, text)
     }
 }

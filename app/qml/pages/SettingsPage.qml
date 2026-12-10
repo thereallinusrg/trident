@@ -88,6 +88,24 @@ Page {
                 }
             }
 
+            // #133: upstream notifies only for messages this device took from the server; when the phone is online it
+            // usually does, and the bridge notifies for those as `reflected`. This phone's setting, so dconf.
+            SectionHeader { text: qsTr("Notifications") }
+
+            ConfigurationValue {
+                id: notifyReflected
+                key: "/apps/harbour-trident/notifyReflected"
+                defaultValue: true
+            }
+            TextSwitch {
+                automaticCheck: false
+                checked: notifyReflected.value === true
+                text: qsTr("Also when your phone got it first")
+                description: qsTr("While Threema on your phone is online, it usually receives messages first and "
+                                  + "passes them on to Trident. Turn this off if your phone notifies you already.")
+                onClicked: notifyReflected.value = !checked
+            }
+
             // Whisperfish's Settings.qml, "Autostart and Background": the switch and a Quit button (#30). The setting
             // is this phone's only, so it lives in dconf, not in settings.update; harbour-trident.qml applies it.
             SectionHeader { text: qsTr("Background") }
