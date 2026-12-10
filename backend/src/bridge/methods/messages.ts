@@ -216,7 +216,7 @@ async function sendText(ctx: SessionContext, params: {
 /**
  * Like Desktop's media message dialog (`ud/app/ui/modal/media-message/`): one message per file, sent through
  * upstream's conversation view model, which builds the messages and uploads the blobs. The app scales images and
- * makes thumbnails (PLAN §5 risk 3). Files must be below the home directory but not Trident's own (#67); the
+ * makes thumbnails (docs/decisions/0007). Files must be below the home directory but not Trident's own (#67); the
  * outbox's are deleted afterwards.
  */
 async function sendFiles(ctx: SessionContext, params: SendFilesParams): Promise<object> {

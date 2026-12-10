@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Fetches message media (`media.fetch`) for QML. Delegates bind to path() and `revision` instead of passing callbacks,
-// because a callback into a delegate that was destroyed meanwhile can bring the app down (PLAN §6).
+// because a callback into a delegate that was destroyed meanwhile can bring the app down (docs/decisions/0006).
 #pragma once
 
 #include <QHash>
