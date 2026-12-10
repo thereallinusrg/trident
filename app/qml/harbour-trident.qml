@@ -247,6 +247,18 @@ ApplicationWindow {
             }
             window.startedInBackground = true
         }
+        // Restarted by the package after an update (#128): only background mode decides.
+        onUpdatedRequested: {
+            if (appView.visible) {
+                return
+            }
+            if (backgroundMode.value !== true) {
+                console.log("updated(): background mode is off, quitting")
+                Qt.quit()
+                return
+            }
+            window.startedInBackground = true
+        }
     }
     Connections {
         target: appView

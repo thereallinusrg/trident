@@ -50,15 +50,19 @@ public slots:
     Q_SCRIPTABLE void show(const QStringList &arguments);
     // Called by the login unit (task 44): start, or keep running, without a window.
     Q_SCRIPTABLE void background();
+    // Called by the package's %posttrans (#128) after it stopped a running Trident for an update: start again without
+    // a window if background mode is on. Unlike background(), it doesn't need "Start when the phone starts".
+    Q_SCRIPTABLE void updated();
     Q_SCRIPTABLE void markRead(const QString &conversationId);
     Q_SCRIPTABLE void reply(const QString &conversationId, const QString &text);
 
 signals:
-    // show(), openConversation() or background() was called: the caller decided about the window (main.cpp).
+    // show(), openConversation(), background() or updated() was called: the caller decided about the window (main.cpp).
     void windowDecided();
     void openConversationRequested(const QString &conversationId);
     void showRequested();
     void backgroundRequested();
+    void updatedRequested();
     void markReadRequested(const QString &conversationId);
     void replyRequested(const QString &conversationId, const QString &text);
 

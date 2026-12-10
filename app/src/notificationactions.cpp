@@ -70,6 +70,13 @@ void NotificationActions::background()
     emit backgroundRequested();
 }
 
+void NotificationActions::updated()
+{
+    qInfo() << "NotificationActions: updated from" << caller();
+    emit windowDecided();
+    emit updatedRequested();
+}
+
 QString NotificationActions::caller() const
 {
     if (!calledFromDBus()) {
