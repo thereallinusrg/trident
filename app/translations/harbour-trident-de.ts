@@ -31,6 +31,10 @@
         <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL), and background mode works the way Whisperfish&apos;s does.</source>
         <translation>Vieles an der Oberfläche folgt &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, dem Signal-Client für Sailfish OS; der zoombare Bildbetrachter ist dessen Code (AGPL), und der Hintergrundmodus funktioniert wie der von Whisperfish.</translation>
     </message>
+    <message>
+        <source>Starting when the phone starts works the way it does in &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, another messenger for Sailfish OS.</source>
+        <translation>Der Start beim Einschalten des Telefons funktioniert wie bei &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, einem anderen Messenger für Sailfish OS.</translation>
+    </message>
 </context>
 <context>
     <name>AccountPage</name>
@@ -1311,6 +1315,14 @@
         <source>Quit Trident</source>
         <translation>Trident beenden</translation>
     </message>
+    <message>
+        <source>Start when the phone starts</source>
+        <translation>Beim Einschalten des Telefons starten</translation>
+    </message>
+    <message>
+        <source>Messages arrive even if you haven&apos;t opened Trident since. After a restart the phone asks once for its lock code, so Trident can read its saved password.</source>
+        <translation>Nachrichten kommen an, auch wenn Trident seither nicht geöffnet wurde. Nach einem Neustart fragt das Telefon einmal nach seinem Sperrcode, damit Trident das gespeicherte Passwort lesen kann.</translation>
+    </message>
 </context>
 <context>
     <name>StatusPage</name>
@@ -1535,6 +1547,14 @@
     <message>
         <source>Could not save %1</source>
         <translation>%1 konnte nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>Trident is starting</source>
+        <translation>Trident startet</translation>
+    </message>
+    <message>
+        <source>Enter your device lock code when asked, so Trident can unlock with its saved password.</source>
+        <translation>Gib den Sperrcode des Geräts ein, wenn danach gefragt wird, damit Trident mit dem gespeicherten Passwort entsperren kann.</translation>
     </message>
 </context>
 </TS>

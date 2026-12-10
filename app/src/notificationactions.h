@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The D-Bus side of our notifications' actions. Lipstick calls these methods on ch.linusrg.trident (sailjail lets
 // the app own <OrganizationName>.<ApplicationName>); QML handles the signals (harbour-trident.qml).
-// No D-Bus activation file: the backend runs only while the app does, so the app closes its notifications on exit
-// and every action reaches a running app. show() brings back a window that background mode (#30) kept running hidden.
+// The same name starts the app by D-Bus activation (`ExecDBus` in the .desktop's [X-Sailjail], task 44): the launcher
+// calls show(), the login unit (systemd/harbour-trident.service) background(). The app closes its notifications on exit,
+// so their actions normally reach a running app. show() brings back a window that background mode (#30) kept running
+// hidden.
 #pragma once
 
 #include <QDBusContext>
@@ -39,14 +41,19 @@ public:
 public slots:
     // Called by lipstick. `text` is what the user typed into the notification's reply field (appended by lipstick).
     Q_SCRIPTABLE void openConversation(const QString &conversationId);
-    // Called by a second launch of the app.
+    // Called by the launcher (X-Maemo-Method in the .desktop) and by a second launch of the app.
     Q_SCRIPTABLE void show();
+    // Called by the login unit (task 44): start, or keep running, without a window.
+    Q_SCRIPTABLE void background();
     Q_SCRIPTABLE void markRead(const QString &conversationId);
     Q_SCRIPTABLE void reply(const QString &conversationId, const QString &text);
 
 signals:
+    // show(), openConversation() or background() was called: the caller decided about the window (main.cpp).
+    void windowDecided();
     void openConversationRequested(const QString &conversationId);
     void showRequested();
+    void backgroundRequested();
     void markReadRequested(const QString &conversationId);
     void replyRequested(const QString &conversationId, const QString &text);
 

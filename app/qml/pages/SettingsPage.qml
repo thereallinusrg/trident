@@ -103,7 +103,27 @@ Page {
                 text: qsTr("Keep running when closed")
                 description: qsTr("Messages still arrive and show notifications after you close Trident. Uses more "
                                   + "battery.")
-                onClicked: backgroundMode.value = !checked
+                onClicked: {
+                    backgroundMode.value = !checked
+                    if (backgroundMode.value !== true) {
+                        startAtLogin.value = false
+                    }
+                }
+            }
+            // Task 44: the login unit (systemd/harbour-trident.service) reads this before it starts anything.
+            ConfigurationValue {
+                id: startAtLogin
+                key: "/apps/harbour-trident/startAtLogin"
+                defaultValue: false
+            }
+            TextSwitch {
+                automaticCheck: false
+                visible: backgroundMode.value === true
+                checked: startAtLogin.value === true
+                text: qsTr("Start when the phone starts")
+                description: qsTr("Messages arrive even if you haven't opened Trident since. After a restart the phone "
+                                  + "asks once for its lock code, so Trident can read its saved password.")
+                onClicked: startAtLogin.value = !checked
             }
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter

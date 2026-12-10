@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "passwordstore.h"
 
+#include <QTimer>
 #include <QtDebug>
 
 #include <functional>
@@ -52,25 +53,55 @@ bool PasswordStore::isSaved() const
     return m_saved;
 }
 
-void PasswordStore::load()
+void PasswordStore::load(bool askAgainIfDismissed)
+{
+    read(false, askAgainIfDismissed);
+}
+
+void PasswordStore::read(bool interactive, bool askAgainIfDismissed)
 {
     StoredSecretRequest *request = new StoredSecretRequest(this);
     request->setManager(&m_manager);
     request->setIdentifier(passwordId());
-    request->setUserInteractionMode(SecretManager::SystemInteraction);
-    run(request, [this, request](const Result &result) {
-        QString password;
+    request->setUserInteractionMode(interactive ? SecretManager::SystemInteraction : SecretManager::PreventInteraction);
+    run(request, [this, request, interactive, askAgainIfDismissed](const Result &result) {
         if (result.code() == Result::Succeeded) {
-            password = QString::fromUtf8(request->secret().data());
             qInfo() << "Saved password found";
-        } else if (isMissing(result)) {
-            qInfo() << "No saved password";
-        } else {
-            qWarning() << "Loading the saved password failed:" << result.errorMessage();
+            finish(QString::fromUtf8(request->secret().data()));
+            return;
         }
-        setSaved(!password.isEmpty());
-        emit loaded(password);
+        if (isMissing(result)) {
+            qInfo() << "No saved password";
+            finish(QString());
+            return;
+        }
+        if (!interactive) {
+            // Locked after a boot (Threesea's codes for the same state, its ADR 0010): the prompt comes next, so say
+            // what it is for. Any other error: try with the prompt anyway, as before task 44.
+            const bool locked = result.errorCode() == Result::CollectionIsLockedError
+                                || result.errorCode() == Result::OperationRequiresUserInteraction;
+            qInfo() << "Reading the saved password needs the system's prompt:" << result.errorCode()
+                    << result.errorMessage();
+            if (locked) {
+                emit confirmationNeeded();
+            }
+            read(true, askAgainIfDismissed);
+            return;
+        }
+        if (result.errorCode() == Result::InteractionViewUserCanceledError && askAgainIfDismissed) {
+            qWarning() << "The prompt for the saved password went away, asking once more in 10 s";
+            QTimer::singleShot(10000, this, [this]() { read(true, false); });
+            return;
+        }
+        qWarning() << "Loading the saved password failed:" << result.errorCode() << result.errorMessage();
+        finish(QString());
     });
+}
+
+void PasswordStore::finish(const QString &password)
+{
+    setSaved(!password.isEmpty());
+    emit loaded(password);
 }
 
 void PasswordStore::save(const QString &password)

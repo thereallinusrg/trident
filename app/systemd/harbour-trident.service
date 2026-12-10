@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Start when the phone starts (docs/PLAN.md task 44, after Threesea's ADR 0010): at login, start Trident without a
+# window so messages arrive before it is opened. Sailjail runs only the .desktop's exact Exec line, so this unit runs
+# nothing of the app itself: it calls background() over D-Bus, and D-Bus activation (ExecDBus) starts the app in its
+# usual sandbox. Opt-in: nothing happens unless Settings' "Start when the phone starts" is on; the app checks again.
+# Lipstick going away ends the app (Qt's Wayland plugin exits). Staying active after the call is what lets lipstick's
+# restart reach this unit (Requires=) and start the app again.
+[Unit]
+Description=Trident in the background
+Requires=lipstick.service
+After=lipstick.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '[ "$(/usr/bin/dconf read /apps/harbour-trident/startAtLogin)" = true ] || exit 0; exec /usr/bin/gdbus call --session --timeout 120 --dest ch.linusrg.trident --object-path /ch/linusrg/trident --method ch.linusrg.trident.background'
+
+[Install]
+WantedBy=post-user-session.target

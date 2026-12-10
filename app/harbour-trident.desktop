@@ -4,9 +4,13 @@ Name=Trident
 Exec=harbour-trident
 Icon=harbour-trident
 X-Nemo-Application-Type=silica-qt5
-# A second launch shows the running instance itself (main.cpp): with background mode (#30) it may have no window for
-# the launcher to raise. Whisperfish's .desktop does the same.
+# The launcher starts Trident through D-Bus (task 44, as Threesea does): it calls show(), which starts the app by
+# D-Bus activation (ExecDBus below) or reaches the running one, also when background mode (#30) keeps it running
+# without a window. A start from a shell shows the running instance itself (main.cpp).
 X-Nemo-Single-Instance=no
+X-Maemo-Service=ch.linusrg.trident
+X-Maemo-Object-Path=/ch/linusrg/trident
+X-Maemo-Method=ch.linusrg.trident.show
 
 [X-Sailjail]
 # The app starts the backend as a child process, so these permissions cover both. What uses each:
@@ -24,3 +28,6 @@ X-Nemo-Single-Instance=no
 Permissions=Internet;Pictures;Videos;Music;MediaIndexing;Downloads;Documents;Secrets;Audio;Location;Camera;Microphone
 OrganizationName=ch.linusrg
 ApplicationName=trident
+# Sailjail provides the D-Bus activation of ch.linusrg.trident with this, in the same sandbox: for the launcher, the
+# login unit (systemd/harbour-trident.service) and notification actions.
+ExecDBus=harbour-trident

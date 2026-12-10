@@ -75,6 +75,19 @@ Page {
                            + "code (AGPL), and background mode works the way Whisperfish's does.")
                 onLinkActivated: Qt.openUrlExternally(link)
             }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryColor
+                textFormat: Text.StyledText
+                linkColor: Theme.highlightColor
+                text: qsTr("Starting when the phone starts works the way it does in "
+                           + "<a href=\"https://github.com/penttimus/harbour-threesea\">Threesea</a>, another "
+                           + "messenger for Sailfish OS.")
+                onLinkActivated: Qt.openUrlExternally(link)
+            }
         }
 
         VerticalScrollDecorator {}

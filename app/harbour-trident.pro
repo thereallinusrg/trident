@@ -18,6 +18,7 @@ HEADERS += src/backendprocess.h src/conversationmodel.h src/language.h src/media
 
 DISTFILES += \
     harbour-trident.desktop \
+    systemd/harbour-trident.service \
     notificationcategories/harbour-trident-message.conf \
     notificationcategories/harbour-trident-message-quiet.conf \
     qml/harbour-trident.qml \
@@ -72,3 +73,9 @@ notificationcategories.files = notificationcategories/harbour-trident-message.co
     notificationcategories/harbour-trident-message-quiet.conf
 notificationcategories.path = /usr/share/lipstick/notificationcategories
 INSTALLS += notificationcategories
+
+# Start when the phone starts (docs/PLAN.md task 44): the user unit; the RPM enables it for every user's session, and it
+# does nothing unless the setting is on.
+systemduser.files = systemd/harbour-trident.service
+systemduser.path = /usr/lib/systemd/user
+INSTALLS += systemduser

@@ -352,6 +352,33 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     halves so no shader or layer is needed); only the bubble lights up when pressed; stickers and emoji-only messages
     have none.
 
+**H. From the Threesea comparison** (2026-12-10; [harbour-threesea](https://github.com/penttimus/harbour-threesea),
+an unofficial standalone client for Sailfish, also AGPL-3.0. Its ADRs are quoted by number.)
+
+44. **Start at login** (rest of #30), sandboxed, after Threesea's ADR 0004 and 0010:
+    - The launcher starts Trident by D-Bus activation: `X-Maemo-Service/Object-Path/Method` (`show`) in the `.desktop`,
+      and `ExecDBus=harbour-trident` in `[X-Sailjail]`, which makes sailjail activate the app in its usual sandbox.
+      The window is shown by the call that started the app (`show`, `openConversation`); with no call (a shell
+      start) after 2 s; `background()` shows none.
+    - A oneshot systemd user unit, wanted by `post-user-session.target`, calls `background()` with gdbus when the
+      opt-in setting "Start when the phone starts" (dconf `/apps/harbour-trident/startAtLogin`, only offered with
+      background mode on) is set. `RemainAfterExit=yes` with `Requires=`/`After=lipstick.service`: lipstick's
+      restart, which takes the app down (Qt's Wayland plugin exits), starts it again.
+    - Started in the background without anything to do (background mode off, nothing linked, no saved password), the
+      app quits.
+    - The Secrets prompt after boot: the password is read without a prompt first; if Secrets is locked, a
+      notification says what the coming system prompt is for. If the prompt goes away (cancel, or lipstick
+      restarting) while no window is open, the app asks once more after 10 s.
+
+    *Accept:* ⏸ with the setting on, after a reboot and the device lock code in the system's prompt, a message from
+    the phone notifies without Trident having been opened; with it off, nothing starts. The launcher, a notification
+    tap and a second launch still show the window.
+45. **QML without a phone**: a fake backend (Node, on the RPC socket, `backend/rpc-schema/v1.md`) serving made-up
+    fixture data, so that CI can open every page in the SDK image and fail on any QML warning (Threesea's `pageload`
+    and `lockstate` tests, which run Silica's QML without a window system), and so README screenshots show no real
+    data. Goes with #72 and #73. *Accept:* CI opens every page against the fake backend; a QML error in a page fails
+    it.
+
 ---
 
 ## 5. Known risks / blockers (ordered by expected pain)
@@ -381,9 +408,10 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
    its own sandbox; the backend owns the DB, socket and profile in `~/.local/share/ch.linusrg/trident/`. A
    sandboxed service is not possible (§6), so messages arrive only while the app runs. **Background mode (#30,
    decided 2026-12-09):** Whisperfish's model, all sandboxed: an opt-in setting keeps the app (and so the backend)
-   running when its window is closed; a second launch calls `show()` on the running one. Start at boot (a user unit
-   with `invoker … -prestart`, which Whisperfish says sailjail accepts) is not done yet: the Secrets prompt would
-   appear right after boot. Idle drain: `scripts/measure-battery.sh` (risk 6).
+   running when its window is closed; a second launch calls `show()` on the running one. **Start at login (task 44,
+   2026-12-10):** Threesea's model instead of `invoker -prestart`: a user unit only makes a D-Bus call, and D-Bus
+   activation (`ExecDBus`) starts the app in its sandbox. Opt-in; the Secrets prompt after boot is announced by a
+   notification. Idle drain: `scripts/measure-battery.sh` (risk 6).
 8. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
    clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
 
@@ -472,6 +500,17 @@ Findings come from the wayfinder map (GitHub issue #2); the findings files are i
   - The notification categories in `/usr/share/lipstick/notificationcategories/` give sound, LED and a banner.
   - Upstream's NotificationService calls the creator for every inbound message that should notify, including while
     another device has already read it (DESK-255); unread count 0 closes it on Trident.
+- Start at login (task 44), not yet checked on the Jolla. Threesea relies on these on 5.1+ phones; for Trident each
+  is still to be seen on 5.2:
+  - With `ExecDBus=` in `[X-Sailjail]`, sailjail provides the D-Bus activation of `ch.linusrg.trident`, and the app
+    started that way runs in the same sandbox as from the launcher (Threesea ADR 0004).
+  - With `X-Maemo-Service/Object-Path/Method` in the `.desktop`, the launcher calls `show()` (starting the app if
+    needed) instead of running `Exec`, also when the running app has no window.
+  - A systemd user unit can call `gdbus` and `dconf read` (the CLI reads `~/.config/dconf/user` without the sandbox);
+    `post-user-session.target` and `lipstick.service` exist as Threesea's unit expects.
+  - Reading a standalone DeviceLock secret with `PreventInteraction` while Secrets is locked after a boot answers
+    `CollectionIsLockedError` or `OperationRequiresUserInteraction` (Threesea's codes for its collection), and a
+    prompt taken away answers `InteractionViewUserCanceledError`.
 - Drafts (task 38): Nemo.Configuration can write `/apps/harbour-trident/…` in dconf from inside the sandbox.
 - Sending files (task 25): `QImageReader::setAutoTransform` rotates Jolla camera JPEGs upright; Qt on the phone
   decodes WebP (else it goes as a file); upstream's `sendMessage` runs under Node with only the bytes (no DOM).
