@@ -150,13 +150,20 @@ exports `/ch/linusrg/trident`, interface `ch.linusrg.trident`, for the actions l
 | Method | Does |
 |---|---|
 | `openConversation(s conversationId)` | brings the app up with that chat open |
-| `markRead(s conversationId)` | `conversations.markRead` |
+| `markRead(s conversationId)` | `conversations.markRead` (no longer used by the notifications, see below) |
 | `reply(s conversationId, s text)` | `messages.sendText`, then `conversations.markRead` |
 
 Any unsandboxed process on the session bus can call these (as with Whisperfish). So `markRead` and `reply` act only
 on a conversation whose notification the app currently shows, once per notification; `reply` ignores empty text and
-text over 6000 bytes; anything else is logged and dropped. Not yet done: accepting calls only from lipstick's bus name
-(needs checking on the device that it is stable; the app logs each action's caller, bus name and pid, for that).
+text over 6000 bytes; anything else is logged and dropped. Accepting calls only from lipstick's bus name doesn't work:
+on the Jolla each action came from a new, short-lived bus name (`:1.190`, `:1.191`, 2026-12-10).
+
+An action whose D-Bus service is the app's own makes lipstick show the app as launching: a tile in the switcher that
+waits ~15 s for a window (lipstick matches the service to the `.desktop`'s app, `LauncherModel::itemForService`). Open
+brings up the window, so it doesn't matter there. Mark as read has no D-Bus target: lipstick only emits
+`ActionInvoked`, which the notification receives (`Notification.actionInvoked`), so no tile and no D-Bus call. Reply
+needs D-Bus: without a target lipstick drops the typed text (`inputActionInvoked` never came), so it still shows the
+tile. Sailjail lets the app own only `ch.linusrg.trident` and Silica's `org.sailfishos.coveraction.*`.
 
 ## Risks
 

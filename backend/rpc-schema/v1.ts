@@ -371,6 +371,11 @@ export interface MessageNotification {
     readonly messageType?: string;
     /** The conversation is set to notify without sound. */
     readonly silent: boolean;
+    /**
+     * Another device received the message and reflected it here, which upstream never notifies; the bridge does (#133).
+     * The app shows it only if its setting says so.
+     */
+    readonly reflected?: boolean;
 }
 
 /**

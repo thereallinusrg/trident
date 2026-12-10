@@ -346,7 +346,10 @@ export class BridgeSession {
             systemDialog: this._dialogs.service,
             notification: createNotificationCreator(
                 async (tag, messageId) => await this._watcher.notificationTarget(tag, messageId),
-                (event) => this._notify('notifications.events', event),
+                (event) => {
+                    this._watcher.notified.add(event.messageId);
+                    this._notify('notifications.events', event);
+                },
                 this._logging.logger('notification'),
             ),
             endpoint,

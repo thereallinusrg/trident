@@ -1323,6 +1323,18 @@
         <source>Messages arrive even if you haven&apos;t opened Trident since. After a restart the phone asks once for its lock code, so Trident can read its saved password.</source>
         <translation>Nachrichten kommen an, auch wenn Trident seither nicht geöffnet wurde. Nach einem Neustart fragt das Telefon einmal nach seinem Sperrcode, damit Trident das gespeicherte Passwort lesen kann.</translation>
     </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Benachrichtigungen</translation>
+    </message>
+    <message>
+        <source>Also when your phone got it first</source>
+        <translation>Auch wenn dein Telefon sie zuerst erhalten hat</translation>
+    </message>
+    <message>
+        <source>While Threema on your phone is online, it usually receives messages first and passes them on to Trident. Turn this off if your phone notifies you already.</source>
+        <translation>Solange Threema auf deinem Telefon online ist, erhält es Nachrichten meist zuerst und gibt sie an Trident weiter. Schalte dies aus, wenn dich dein Telefon schon benachrichtigt.</translation>
+    </message>
 </context>
 <context>
     <name>StatusPage</name>
