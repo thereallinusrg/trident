@@ -6,6 +6,7 @@
 #include <QQmlEngine>
 #include <QQuickView>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QtQml>
 #include <QtGlobal>
 #include <sailfishapp.h>
@@ -31,8 +32,8 @@ int main(int argc, char *argv[])
     app->setApplicationName(QStringLiteral("trident"));
     app->setApplicationVersion(QStringLiteral(APP_VERSION));
 
-    // A second launch, e.g. from the launcher while background mode (#30) keeps this app running without a window:
-    // show that one instead of starting a second backend on the same profile.
+    // A second launch from a shell while this app runs, e.g. without a window in background mode (#30): show that one
+    // instead of starting a second backend on the same profile. The launcher calls show() over D-Bus itself.
     if (NotificationActions::showRunningInstance()) {
         return 0;
     }
@@ -68,6 +69,17 @@ int main(int argc, char *argv[])
     MediaPreparer mediaPreparer(QDir(cacheDir).filePath(QStringLiteral("outbox")));
     VoiceRecorder voiceRecorder(QDir(cacheDir).filePath(QStringLiteral("outbox")));
     NotificationActions notificationActions;
+    // The window is shown by the D-Bus call that started the app (task 44, Threesea's ADR 0010): the launcher's
+    // show(), a notification's openConversation(); the login unit's background() asks for none. Sailjail runs only the
+    // .desktop's exact Exec line, so a call is the only way to say which. Before QML's handlers, so the window exists
+    // when they run. Started without a call (from a shell, or TRIDENT_SOCKET), it shows after a moment.
+    QTimer showUnlessDecided;
+    showUnlessDecided.setSingleShot(true);
+    QObject::connect(&showUnlessDecided, &QTimer::timeout, view.data(), &QQuickView::show);
+    QObject::connect(&notificationActions, &NotificationActions::windowDecided, &showUnlessDecided, &QTimer::stop);
+    QObject::connect(&notificationActions, &NotificationActions::showRequested, view.data(), &QQuickView::show);
+    QObject::connect(&notificationActions, &NotificationActions::openConversationRequested, view.data(),
+                     &QQuickView::show);
     view->rootContext()->setContextProperty(QStringLiteral("rpc"), &rpc);
     view->rootContext()->setContextProperty(QStringLiteral("appLanguage"), &language);
     view->rootContext()->setContextProperty(QStringLiteral("conversations"), &conversations);
@@ -78,10 +90,12 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("voiceRecorder"), &voiceRecorder);
     // For background mode (#30): QML sets quitOnLastWindowClosed from the setting.
     view->rootContext()->setContextProperty(QStringLiteral("guiApp"), app.data());
+    // Whether the window is up (`appView.visible`): a start in the background quits when it has nothing to do.
+    view->rootContext()->setContextProperty(QStringLiteral("appView"), view.data());
     // null with TRIDENT_SOCKET (a backend started elsewhere).
     view->rootContext()->setContextProperty(QStringLiteral("backend"), backend.data());
     view->setSource(SailfishApp::pathToMainQml());
-    view->show();
+    showUnlessDecided.start(2000);
     rpc.start();
     const int result = app->exec();
     view.reset(); // before `rpc`, `conversations`, `passwordStore`, `media`, `notificationActions` and `voiceRecorder`, which its QML refers to

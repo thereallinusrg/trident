@@ -2,6 +2,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
+import Nemo.Notifications 1.0
 import "components"
 import "cover"
 import "pages"
@@ -18,6 +19,17 @@ ApplicationWindow {
     property var linking: ({})
     // The saved password is tried once per start; after a failure the user types it.
     property bool autoUnlockTried
+    // Started by the login unit (background(), task 44) and no window opened since.
+    property bool startedInBackground
+
+    // A start in the background that can do nothing without the user quits: nothing linked, or locked without a saved
+    // password. Once the window was opened it stays, as any start does.
+    function leaveIfIdle() {
+        if (startedInBackground && !appView.visible) {
+            console.log("Nothing to do in the background, quitting")
+            Qt.quit()
+        }
+    }
 
     // One top-level page per backend state; everything else is pushed on top of it.
     readonly property string statePage: {
@@ -150,11 +162,14 @@ ApplicationWindow {
         onStateChanged: {
             if (rpc.state.state !== "linking") {
                 window.linking = {}
+            } else {
+                window.leaveIfIdle()
             }
             if (rpc.state.state === "locked" && !window.autoUnlockTried) {
                 window.autoUnlockTried = true
                 window.unlocking = true
-                passwordStore.load()
+                // Without a window, nothing else would retry a prompt that went away.
+                passwordStore.load(!appView.visible)
             }
         }
     }
@@ -163,8 +178,18 @@ ApplicationWindow {
         target: passwordStore
         onLoaded: {
             window.unlocking = false
+            secretsNotice.close()
             if (password !== "") {
                 window.unlock(password, false, true)
+            } else {
+                window.leaveIfIdle()
+            }
+        }
+        // After a boot the system asks for the device lock code before Secrets gives out the password. With no window
+        // up, the prompt would come out of nowhere: say what it is for (Threesea's ADR 0010).
+        onConfirmationNeeded: {
+            if (!appView.visible) {
+                secretsNotice.publish()
             }
         }
     }
@@ -199,9 +224,44 @@ ApplicationWindow {
         property: "quitOnLastWindowClosed"
         value: backgroundMode.value !== true
     }
+    // Start when the phone starts (task 44): the login unit only calls background() when this is on
+    // (systemd/harbour-trident.service). Only offered with background mode on.
+    ConfigurationValue {
+        id: startAtLogin
+        key: "/apps/harbour-trident/startAtLogin"
+        defaultValue: false
+    }
     Connections {
         target: notificationActions
         onShowRequested: window.activate()
+        onBackgroundRequested: {
+            if (appView.visible) {
+                return
+            }
+            if (backgroundMode.value !== true || startAtLogin.value !== true) {
+                console.log("background(): background mode or start at login is off, quitting")
+                Qt.quit()
+                return
+            }
+            window.startedInBackground = true
+        }
+    }
+    Connections {
+        target: appView
+        onVisibleChanged: {
+            if (appView.visible) {
+                window.startedInBackground = false
+            }
+        }
+    }
+    Notification {
+        id: secretsNotice
+        appName: "Trident"
+        appIcon: "harbour-trident"
+        summary: qsTr("Trident is starting")
+        body: qsTr("Enter your device lock code when asked, so Trident can unlock with its saved password.")
+        previewSummary: summary
+        previewBody: body
     }
 
     // Pin, archive: the chat list's and the chat details' menus.

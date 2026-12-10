@@ -17,17 +17,25 @@ public:
 
     bool isSaved() const;
 
-    // Emits `loaded` with the saved password, or "" if there is none or Secrets fails.
-    Q_INVOKABLE void load();
+    // Emits `loaded` with the saved password, or "" if there is none or Secrets fails. Reads without a prompt first;
+    // if Secrets is locked (after a boot) emits `confirmationNeeded` and reads again with the system's prompt.
+    // `askAgainIfDismissed`: if that prompt goes away unanswered (cancelled, or lipstick restarting), ask once more
+    // after 10 s instead of giving up (task 44: a start in the background has no window to retry from).
+    Q_INVOKABLE void load(bool askAgainIfDismissed = false);
     Q_INVOKABLE void save(const QString &password);
     Q_INVOKABLE void forget();
 
 signals:
     void savedChanged();
     void loaded(const QString &password);
+    // The system is about to ask for the device lock code; the app may say what for.
+    void confirmationNeeded();
 
 private:
     void setSaved(bool saved);
+    // One read; `interactive`: allow the system's prompt.
+    void read(bool interactive, bool askAgainIfDismissed);
+    void finish(const QString &password);
 
     Sailfish::Secrets::SecretManager m_manager;
     bool m_saved;

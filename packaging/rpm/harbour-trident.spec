@@ -51,6 +51,9 @@ cp %{trident_src}/LICENSE %{trident_stage}/licenses/LICENSE-3RD-PARTY-upstream.t
 %install
 %qmake5_install
 cp -a %{trident_stage}/backend %{trident_stage}/node %{buildroot}%{_datadir}/%{name}/
+# Enabled for every user's session; it starts nothing unless the user turned "Start when the phone starts" on (task 44).
+mkdir -p %{buildroot}/usr/lib/systemd/user/post-user-session.target.wants
+ln -s ../%{name}.service %{buildroot}/usr/lib/systemd/user/post-user-session.target.wants/%{name}.service
 
 %files
 %license LICENSE LICENSE-3RD-PARTY-upstream.txt LICENSE-aac-encoder.txt
@@ -59,3 +62,5 @@ cp -a %{trident_stage}/backend %{trident_stage}/node %{buildroot}%{_datadir}/%{n
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/lipstick/notificationcategories/%{name}-message*.conf
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
+/usr/lib/systemd/user/%{name}.service
+/usr/lib/systemd/user/post-user-session.target.wants/%{name}.service

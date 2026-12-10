@@ -13,6 +13,7 @@ import {
 } from '../context';
 import {isFileBased} from '../dto/message';
 import type {CachedMedia} from '../media-cache';
+import {loadMediaPart} from '../media-parts';
 import {RpcError, type RpcHandlers} from '../rpc-server';
 
 const MEDIA_PARAMS = v.object({
@@ -35,15 +36,10 @@ async function fetchMedia(ctx: SessionContext, params: {
     if (params.part === 'thumbnail' && message.type === 'audio') {
         throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, `No thumbnail: ${params.messageId}`);
     }
-    const controller = message.controller;
     return await ctx.media.get(`${params.conversationId}-${params.messageId}-${params.part}`, async () => {
         let result: FileBytesAndMediaType | undefined;
         try {
-            if (params.part === 'file') {
-                result = await controller.blob();
-            } else if ('thumbnailBlob' in controller) {
-                result = await controller.thumbnailBlob();
-            }
+            result = await loadMediaPart(message, params.part);
         } catch (error) {
             throw new RpcError(ErrorCode.MEDIA_UNAVAILABLE, `Download failed: ${String(error)}`);
         }

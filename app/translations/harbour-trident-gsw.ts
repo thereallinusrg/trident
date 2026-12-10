@@ -31,6 +31,10 @@
         <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL), and background mode works the way Whisperfish&apos;s does.</source>
         <translation>Vill a de Oberflächi isch vo &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt; abgluegt, em Signal-Client für Sailfish OS; de zoombar Bildbetrachter isch sin Code (AGPL), und de Hintergrundmodus funktioniert wie dä vo Whisperfish.</translation>
     </message>
+    <message>
+        <source>Starting when the phone starts works the way it does in &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, another messenger for Sailfish OS.</source>
+        <translation>S Starte bim Iischalte vom Telefon funktioniert wie bi &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, emene andere Messenger für Sailfish OS.</translation>
+    </message>
 </context>
 <context>
     <name>AccountPage</name>
@@ -1311,6 +1315,14 @@
         <source>Quit Trident</source>
         <translation>Trident beände</translation>
     </message>
+    <message>
+        <source>Start when the phone starts</source>
+        <translation>Bim Iischalte vom Telefon starte</translation>
+    </message>
+    <message>
+        <source>Messages arrive even if you haven&apos;t opened Trident since. After a restart the phone asks once for its lock code, so Trident can read its saved password.</source>
+        <translation>Nachrichte chömed aa, au wenn Trident sithär nöd ufgmacht worde isch. Nach emene Neustart fröget s Telefon eimal nach sim Sperrcode, damit Trident s gspeichereti Passwort cha läse.</translation>
+    </message>
 </context>
 <context>
     <name>StatusPage</name>
@@ -1535,6 +1547,14 @@
     <message>
         <source>Could not save %1</source>
         <translation>%1 hät nöd chöne gspeicheret werde</translation>
+    </message>
+    <message>
+        <source>Trident is starting</source>
+        <translation>Trident startet</translation>
+    </message>
+    <message>
+        <source>Enter your device lock code when asked, so Trident can unlock with its saved password.</source>
+        <translation>Gib de Sperrcode vom Grät ii, wenn danach gfröget wird, damit Trident mit em gspeicherete Passwort cha entsperre.</translation>
     </message>
 </context>
 </TS>
