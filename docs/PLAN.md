@@ -386,7 +386,8 @@ Also from the comparison, as issues (not ordered; each says what to measure or c
   encode voice messages with the phone's `droidaenc` if the Jolla has it (#124); one V8 instance instead of two, only
   if memory needs it (#125).
 - Ask Threema whether Trident may send its own client name, as Threesea does (#126, follows #4).
-- Release file names Harpoon recognises (#127); restart a running Trident after a package update (#128).
+- Release file names Harpoon recognises (#127); restart a running Trident after a package update (#128;
+  in alpha.16's test a hidden alpha.15 process outlived the update and answered the launcher's call).
 - Decision records instead of PLAN §5 and §6 (#129, low priority).
 
 ---
@@ -518,7 +519,8 @@ Findings come from the wayfinder map (GitHub issue #2); the findings files are i
     needed) instead of running `Exec`, also when the running app has no window. **Disproven in part (alpha.15, on the
     Jolla):** it calls `show` with one `as` argument (libcontentaction's dbus.cpp always appends the URI list, empty
     for an icon tap), so a `show()` without arguments never matched and the icon started nothing, while
-    `gdbus call … show` and a shell start worked. Fixed in alpha.16 with `show(as)`; the activation itself (the
+    `gdbus call … show` and a shell start worked. Fixed in alpha.16 with `show(as)`, confirmed on the Jolla: the icon and
+    `dbus-send … show array:string:` start Trident. The activation itself (the
     service file sailjail writes, `invoker --type=silica-qt5 --id=harbour-trident`) is confirmed.
   - A systemd user unit can call `gdbus` and `dconf read` (the CLI reads `~/.config/dconf/user` without the sandbox);
     `post-user-session.target` and `lipstick.service` exist as Threesea's unit expects.
