@@ -356,7 +356,8 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
 an unofficial standalone client for Sailfish, also AGPL-3.0. Its ADRs are quoted by number.)
 
 44. **Start at login** (rest of #30), sandboxed, after Threesea's ADR 0004 and 0010:
-    - The launcher starts Trident by D-Bus activation: `X-Maemo-Service/Object-Path/Method` (`show`) in the `.desktop`,
+    - The launcher starts Trident by D-Bus activation: `X-Maemo-Service/Object-Path/Method` (`show`, called with a
+      string list) in the `.desktop`,
       and `ExecDBus=harbour-trident` in `[X-Sailjail]`, which makes sailjail activate the app in its usual sandbox.
       The window is shown by the call that started the app (`show`, `openConversation`); with no call (a shell
       start) after 2 s; `background()` shows none.
@@ -513,8 +514,12 @@ Findings come from the wayfinder map (GitHub issue #2); the findings files are i
   is still to be seen on 5.2:
   - With `ExecDBus=` in `[X-Sailjail]`, sailjail provides the D-Bus activation of `ch.linusrg.trident`, and the app
     started that way runs in the same sandbox as from the launcher (Threesea ADR 0004).
-  - With `X-Maemo-Service/Object-Path/Method` in the `.desktop`, the launcher calls `show()` (starting the app if
-    needed) instead of running `Exec`, also when the running app has no window.
+  - With `X-Maemo-Service/Object-Path/Method` in the `.desktop`, the launcher calls the method (starting the app if
+    needed) instead of running `Exec`, also when the running app has no window. **Disproven in part (alpha.15, on the
+    Jolla):** it calls `show` with one `as` argument (libcontentaction's dbus.cpp always appends the URI list, empty
+    for an icon tap), so a `show()` without arguments never matched and the icon started nothing, while
+    `gdbus call … show` and a shell start worked. Fixed in alpha.16 with `show(as)`; the activation itself (the
+    service file sailjail writes, `invoker --type=silica-qt5 --id=harbour-trident`) is confirmed.
   - A systemd user unit can call `gdbus` and `dconf read` (the CLI reads `~/.config/dconf/user` without the sandbox);
     `post-user-session.target` and `lipstick.service` exist as Threesea's unit expects.
   - Reading a standalone DeviceLock secret with `PreventInteraction` while Secrets is locked after a boot answers

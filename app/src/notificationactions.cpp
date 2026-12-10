@@ -56,6 +56,13 @@ void NotificationActions::show()
     emit showRequested();
 }
 
+void NotificationActions::show(const QStringList &arguments)
+{
+    if (!arguments.isEmpty())
+        qInfo() << "NotificationActions: show ignores its arguments" << arguments;
+    show();
+}
+
 void NotificationActions::background()
 {
     qInfo() << "NotificationActions: background from" << caller();

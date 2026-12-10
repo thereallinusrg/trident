@@ -2,7 +2,7 @@
 // The D-Bus side of our notifications' actions. Lipstick calls these methods on ch.linusrg.trident (sailjail lets
 // the app own <OrganizationName>.<ApplicationName>); QML handles the signals (harbour-trident.qml).
 // The same name starts the app by D-Bus activation (`ExecDBus` in the .desktop's [X-Sailjail], task 44): the launcher
-// calls show(), the login unit (systemd/harbour-trident.service) background(). The app closes its notifications on exit,
+// calls show(as), the login unit (systemd/harbour-trident.service) background(). The app closes its notifications on exit,
 // so their actions normally reach a running app. show() brings back a window that background mode (#30) kept running
 // hidden.
 #pragma once
@@ -11,6 +11,7 @@
 #include <QObject>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 
 class NotificationActions : public QObject, protected QDBusContext
 {
@@ -41,8 +42,12 @@ public:
 public slots:
     // Called by lipstick. `text` is what the user typed into the notification's reply field (appended by lipstick).
     Q_SCRIPTABLE void openConversation(const QString &conversationId);
-    // Called by the launcher (X-Maemo-Method in the .desktop) and by a second launch of the app.
+    // Called by a second launch of the app (showRunningInstance) and by hand with gdbus.
     Q_SCRIPTABLE void show();
+    // Called by the launcher (X-Maemo-Method in the .desktop): libcontentaction always passes one string list (the
+    // files or URIs to open, empty for an icon tap), so a show() without arguments never matched and the icon did
+    // nothing (alpha.15). The arguments are ignored. Threesea's activate(QStringList) has the same shape.
+    Q_SCRIPTABLE void show(const QStringList &arguments);
     // Called by the login unit (task 44): start, or keep running, without a window.
     Q_SCRIPTABLE void background();
     Q_SCRIPTABLE void markRead(const QString &conversationId);
