@@ -46,8 +46,13 @@ jobs:
         run: nix develop -c env CONTAINER=docker VERSION="$RPM_VERSION" scripts/build-rpm.sh
       - name: Source tarball (AGPL; includes the upstream subtree)
         run: git archive --format=tar.gz --prefix="trident-$VERSION/" -o "build/rpm/out/trident-$VERSION-source.tar.gz" HEAD
+      # GitHub renames release assets with a tilde (0.1.0~alpha.1 becomes 0.1.0.alpha.1): use its name, so SHA256SUMS
+      # matches the download. Harpoon (#127) reads the version from the tag; the RPM inside keeps its tilde.
       - name: Checksums
-        run: cd build/rpm/out && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+        run: |
+          cd build/rpm/out
+          for rpm in *~*.rpm; do [ -e "$rpm" ] && mv -- "$rpm" "${rpm//\~/.}"; done
+          sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trident-${{ env.VERSION }}
