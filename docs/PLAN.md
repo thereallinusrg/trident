@@ -374,6 +374,12 @@ an unofficial standalone client for Sailfish, also AGPL-3.0. Its ADRs are quoted
     *Accept:* ⏸ with the setting on, after a reboot and the device lock code in the system's prompt, a message from
     the phone notifies without Trident having been opened; with it off, nothing starts. The launcher, a notification
     tap and a second launch still show the window.
+    **Passed on the Jolla (alpha.16, 2026-12-10):** with the setting on, the unit started Trident without a window
+    ~60 s after boot, the notice and the lock-code prompt came, and a message notified; the launcher, a notification
+    tap and a second launch show the window. With it off, two boots logged the unit's check as `false`, saw no D-Bus
+    call to `ch.linusrg.trident` (dbus-monitor from boot) and nothing ran. One earlier boot with it off still started
+    Trident (activated at ~100 s, together with other apps; Trident had been running in the background before that
+    reboot); not reproduced. The unit runs twice per boot, ~50 s apart (lipstick restarts once).
 45. **QML without a phone** (#121): a fake backend (Node, on the RPC socket, `backend/rpc-schema/v1.md`) serving made-up
     fixture data, so that CI can open every page in the SDK image and fail on any QML warning (Threesea's `pageload`
     and `lockstate` tests, which run Silica's QML without a window system), and so README screenshots show no real
