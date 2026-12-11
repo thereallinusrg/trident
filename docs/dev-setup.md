@@ -82,7 +82,7 @@ the container builds, but deletes the backend bundle):
 scripts/assemble.sh
 nix develop -c sh -c 'cd build && pnpm install --frozen-lockfile'
 nix develop -c scripts/build-backend.sh
-scripts/build-addons.sh                       # CONTAINER=… as in section 3
+nix develop -c scripts/build-addons.sh        # CONTAINER=… as in section 3; needs `file` from the devShell
 nix develop -c env VERSION=0.1.0 scripts/build-rpm.sh   # → build/rpm/out/harbour-trident-0.1.0-1.aarch64.rpm
 ```
 
@@ -96,3 +96,24 @@ scripts/deploy.sh --qml    # QML-only change: copy app/qml/ over the installed a
 `.github/workflows/release.yml` runs the same steps; on a `v*` tag it publishes the RPM and a source tarball as
 a GitHub release. Launcher icons: edit `app/icons/harbour-trident.svg`, then `nix shell nixpkgs#librsvg -c
 scripts/render-icons.sh`.
+
+## 5. App tests without a phone
+
+```sh
+nix develop -c scripts/build-app.sh      # the app and its Qt Tests (app/tests), in the SDK image
+scripts/test-pages.sh                    # every page against the fake backend; any QML warning fails (#121)
+```
+
+`test-pages.sh` runs the app's real window and pages on the real Silica in the aarch64 target, without a window
+system (`app/tests/pages/`: `main.cpp` sets up the app's C++ objects, `Driver.qml` opens each page of `Pages.js` and
+every context menu on it). A new page goes into `Pages.js`; the test fails until it is. Warnings a page is meant to
+cause go in its `expect`.
+
+The fake backend (`backend/test/fake-backend.mjs`) serves RPC v1 with made-up chats, contacts and a group; the backend
+tests check its answers against `rpc-schema/v1.ts`. It also works for screenshots on the phone, so they show no real
+data: copy it to the phone, run it with the bundled Node and, with Trident quit, start the app against it:
+
+```sh
+node fake-backend.mjs /tmp/fake.sock [ready|locked|unlinked|linking|error]
+TRIDENT_SOCKET=/tmp/fake.sock harbour-trident
+```

@@ -55,6 +55,57 @@ cp -a %{trident_stage}/backend %{trident_stage}/node %{buildroot}%{_datadir}/%{n
 mkdir -p %{buildroot}/usr/lib/systemd/user/post-user-session.target.wants
 ln -s ../%{name}.service %{buildroot}/usr/lib/systemd/user/post-user-session.target.wants/%{name}.service
 
+# After an update (#128), from Threesea's spec: with background mode the old version would keep running, and its old
+# backend with it, until the user quits it. Stop every running Trident (SIGTERM, then KILL after 15 s; the backend
+# ends with the app) and call updated() on the session bus of each user who had it running: D-Bus activation starts
+# the new version in its sandbox, without a window, and it quits unless background mode is on. Never fails the
+# installation.
+%posttrans
+pids=""
+uids=""
+for proc in /proc/[0-9]*; do
+    case "$(readlink "$proc/exe" 2>/dev/null)" in
+        %{_bindir}/%{name}|"%{_bindir}/%{name} (deleted)")
+            pids="$pids ${proc#/proc/}"
+            uid=$(stat -c %u "$proc" 2>/dev/null) || continue
+            case " $uids " in *" $uid "*) ;; *) uids="$uids $uid" ;; esac
+            ;;
+    esac
+done
+if [ -n "$pids" ]; then
+    kill -TERM $pids 2>/dev/null || :
+    alive=""
+    for i in $(seq 1 30); do
+        alive=""
+        for pid in $pids; do [ -d "/proc/$pid" ] && alive="$alive $pid"; done
+        [ -z "$alive" ] && break
+        sleep 0.5
+    done
+    [ -n "$alive" ] && kill -KILL $alive 2>/dev/null || :
+    for uid in $uids; do
+        # Not `id -nu`: busybox's id takes a name, not a uid.
+        user=$(stat -c %U "/run/user/$uid" 2>/dev/null) || continue
+        bus=/run/user/$uid/dbus/user_bus_socket
+        [ -n "$user" ] && [ -S "$bus" ] || continue
+        (/usr/sbin/runuser -u "$user" -- env XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=$bus \
+            /usr/bin/gdbus call --session --timeout 60 --dest ch.linusrg.trident --object-path /ch/linusrg/trident \
+            --method ch.linusrg.trident.updated >/dev/null 2>&1 &) || :
+    done
+fi
+exit 0
+
+# Removing the app stops it too.
+%preun
+if [ "$1" = 0 ]; then
+    for proc in /proc/[0-9]*; do
+        case "$(readlink "$proc/exe" 2>/dev/null)" in
+            %{_bindir}/%{name}|"%{_bindir}/%{name} (deleted)")
+                kill -TERM "${proc#/proc/}" 2>/dev/null || : ;;
+        esac
+    done
+fi
+exit 0
+
 %files
 %license LICENSE LICENSE-3RD-PARTY-upstream.txt LICENSE-aac-encoder.txt
 %{_bindir}/%{name}

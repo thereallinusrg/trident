@@ -24,3 +24,5 @@ first).
 
 - The unlock flow lives in the window, not in a page (0006).
 - After boot with start at login, the prompt comes without a window; a notification says what it is for (0004).
+- The app tries the saved password once per connection to the backend, so a backend that restarted (#63) unlocks
+  again; before, it stayed locked until the user typed the password.

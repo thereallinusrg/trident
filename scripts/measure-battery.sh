@@ -6,9 +6,9 @@
 # Then unplug the charger and turn the screen off. Afterwards: ssh defaultuser@jolla cat /tmp/battery-A.csv
 #
 # Arguments: a run label (A: Trident quit, B: background mode idle, C: background mode, a message every 15 min) and
-# the run length in minutes (default 120). Logs one CSV line per minute to /tmp/battery-<label>.csv:
-#   time, battery level (%), charge (µAh, if the driver has it), status, and the CPU time (clock ticks, utime+stime)
-#   of harbour-trident and of its Node backend (empty when not running).
+# the run length in minutes (default 120). Logs one CSV line per minute (fewer while the phone sleeps) to
+# /tmp/battery-<label>.csv: time, battery level (%), charge (µAh, if the driver has it), status, and the CPU time
+# (clock ticks, utime+stime) of harbour-trident and of its Node backend (empty when not running).
 set -eu
 
 label="${1:?usage: measure-battery.sh <label> [minutes]}"
@@ -37,9 +37,10 @@ cpu_ticks() {
 }
 
 echo "time,level,charge_uah,status,app_ticks,backend_ticks" >"$out"
-i=0
-while [ "$i" -le "$minutes" ]; do
+# By the clock: with the screen off the phone suspends, and `sleep` doesn't count that time (a 2-hour run once took 9).
+end=$(($(date +%s) + minutes * 60))
+while :; do
     echo "$(date +%s),$(cat "$battery/capacity"),$(cat "$battery/charge_now" 2>/dev/null || true),$(cat "$battery/status"),$(cpu_ticks /usr/bin/harbour-trident),$(cpu_ticks /usr/share/harbour-trident/node/bin/node)" >>"$out"
-    i=$((i + 1))
+    [ "$(date +%s)" -lt "$end" ] || break
     sleep 60
 done

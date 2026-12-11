@@ -4,7 +4,7 @@
 // pages at the end without moving the view (#61). It owns conversations.open/close, loads messages.page page by page
 // (#57) and follows messages.events and messages.removed; a restarted backend gets the conversation opened again.
 // Actions that can fail are methods here, not JS callbacks in the page: an RPC answer that arrives after the page is
-// gone then finds no page to call into (PLAN §6), and errors still come back as signals.
+// gone then finds no page to call into (docs/decisions/0006), and errors still come back as signals.
 #pragma once
 
 #include <QAbstractListModel>

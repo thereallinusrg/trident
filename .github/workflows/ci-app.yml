@@ -8,6 +8,8 @@ on:
       - 'backend/rpc-schema/**'
       - 'docker/**'
       - 'scripts/build-app.sh'
+      - 'scripts/test-pages.sh'
+      - 'backend/test/fake-backend.mjs'
       - 'scripts/update-translations.sh'
       - 'scripts/check-qml.py'
       - 'scripts/check-qml-rpc-fields.py'
@@ -39,6 +41,8 @@ jobs:
           find app/qml -name '*.qml' -print0 | xargs -0 -n 1 /usr/lib/qt5/bin/qmllint
       - name: Build app/ in the Sailfish SDK image
         run: CONTAINER=docker scripts/build-app.sh
+      - name: 'Every page against the fake backend; any QML warning fails (#121)'
+        run: CONTAINER=docker scripts/test-pages.sh
       - name: 'Translations are up to date with the strings (#71)'
         run: |
           CONTAINER=docker scripts/update-translations.sh

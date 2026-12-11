@@ -88,6 +88,14 @@ test('getState reports version 1 and an unlinked profile', async () => {
     assert.deepEqual((await call('getState')).result, {rpcVersion: 1, state: 'unlinked'});
 });
 
+test('debug.memory reports the process and both heaps (#123)', async () => {
+    const {rss, external, bridge, worker} = (await call('debug.memory')).result;
+    assert.ok(rss > 0 && external >= 0);
+    for (const heap of [bridge, worker]) {
+        assert.ok(heap.used > 0 && heap.used <= heap.total && heap.total <= heap.limit, JSON.stringify(heap));
+    }
+});
+
 test('the socket is private', () => {
     assert.equal(fs.statSync(socketPath).mode & 0o777, 0o600);
 });

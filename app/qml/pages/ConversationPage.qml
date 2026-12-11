@@ -395,7 +395,7 @@ Page {
             }
 
             ListItem {
-                id: item
+                id: message
                 width: parent.width
 
                 readonly property bool isVisual: model.type === "image" || model.type === "video"
@@ -427,9 +427,9 @@ Page {
                                        images: gallery.images, index: gallery.index})
                     } else if (model.type === "video") {
                         pageStack.push(Qt.resolvedUrl("ViewVideoPage.qml"), {conversationId: page.conversationId,
-                                       messageId: model.id, fileName: item.saveName})
+                                       messageId: model.id, fileName: message.saveName})
                     } else if (model.type === "file") {
-                        media.save(page.conversationId, model.id, item.saveName, true)
+                        media.save(page.conversationId, model.id, message.saveName, true)
                     } else if (model.hasLocation) {
                         Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=" + model.lat + "&mlon=" + model.lon
                                              + "&zoom=15")
@@ -452,9 +452,9 @@ Page {
                                 BackgroundItem {
                                     width: Theme.itemSizeMedium
                                     height: parent.height
-                                    highlighted: down || item.ownReactions.indexOf(modelData) >= 0
+                                    highlighted: down || message.ownReactions.indexOf(modelData) >= 0
                                     onClicked: {
-                                        page.react(item.msgId, modelData, item.ownReactions)
+                                        page.react(message.msgId, modelData, message.ownReactions)
                                         contextMenu.close()
                                     }
 
@@ -467,14 +467,14 @@ Page {
                                 }
                             }
                             IconButton {
-                                visible: item.reactMode === "emoji"
+                                visible: message.reactMode === "emoji"
                                 height: parent.height
                                 icon.source: "image://theme/icon-m-add"
                                 onClicked: {
                                     contextMenu.close()
                                     pageStack.push(Qt.resolvedUrl("ReactionPage.qml"), {
-                                        conversationId: page.conversationId, messageId: item.msgId,
-                                        ownReactions: item.ownReactions})
+                                        conversationId: page.conversationId, messageId: message.msgId,
+                                        ownReactions: message.ownReactions})
                                 }
                             }
                         }
@@ -497,9 +497,9 @@ Page {
                             onClicked: Clipboard.text = model.text
                         }
                         MenuItem {
-                            visible: item.canSave
+                            visible: message.canSave
                             text: qsTr("Save to Downloads")
-                            onClicked: media.save(page.conversationId, model.id, item.saveName, false)
+                            onClicked: media.save(page.conversationId, model.id, message.saveName, false)
                         }
                         MenuItem {
                             text: qsTr("Details")
@@ -517,42 +517,42 @@ Page {
                             visible: model.canDeleteForEveryone
                             text: qsTr("Delete for everyone")
                             onClicked: {
-                                var id = item.msgId
-                                item.remorseAction(qsTr("Deleting for everyone"), function () { page.deleteMessage(id, true) })
+                                var id = message.msgId
+                                message.remorseAction(qsTr("Deleting for everyone"), function () { page.deleteMessage(id, true) })
                             }
                         }
                         MenuItem {
                             visible: model.canDeleteForMe
                             text: qsTr("Delete from this device")
                             onClicked: {
-                                var id = item.msgId
-                                item.remorseAction(qsTr("Deleting"), function () { page.deleteMessage(id, false) })
+                                var id = message.msgId
+                                message.remorseAction(qsTr("Deleting"), function () { page.deleteMessage(id, false) })
                             }
                         }
                     }
                 }
 
                 BubbleBackground {
-                    visible: !item.bare
-                    x: bubble.x - item.pad
-                    y: bubble.y - item.pad
-                    width: bubble.width + 2 * item.pad
-                    height: bubble.height + 2 * item.pad
+                    visible: !message.bare
+                    x: bubble.x - message.pad
+                    y: bubble.y - message.pad
+                    width: bubble.width + 2 * message.pad
+                    height: bubble.height + 2 * message.pad
                     outbound: model.outbound
-                    highlighted: item.highlighted
+                    highlighted: message.highlighted
                 }
 
                 Column {
                     id: bubble
-                    x: model.outbound ? parent.width - width - Theme.horizontalPageMargin - item.pad
-                                      : Theme.horizontalPageMargin + item.pad
-                    y: item.pad
+                    x: model.outbound ? parent.width - width - Theme.horizontalPageMargin - message.pad
+                                      : Theme.horizontalPageMargin + message.pad
+                    y: message.pad
                     // The item's own width: the Loader's follows it a moment later, which Qt 5.6 reported as a binding loop.
                     width: attachment.item ? attachment.item.width
                                            : Math.min(Math.max(bodyWidth.implicitWidth, quote.implicitWidth, reactionRow.chipsWidth,
                                                                timeRow.implicitWidth,
                                                                senderLabel.visible ? senderLabel.implicitWidth : 0),
-                                                      page.width * 0.75 - 2 * item.pad)
+                                                      page.width * 0.75 - 2 * message.pad)
 
                     // Group chats: who sent it, in their color (Desktop: Sender.svelte).
                     Label {
@@ -625,7 +625,7 @@ Page {
 
                     Loader {
                         id: attachment
-                        sourceComponent: item.isVisual ? thumbnail
+                        sourceComponent: message.isVisual ? thumbnail
                                        : model.type === "audio" ? audio
                                        : model.type === "file" ? fileRow
                                        : model.hasLocation ? locationCard
@@ -661,7 +661,7 @@ Page {
                     // Reactions grouped by emoji, own ones highlighted; tapping one adds or withdraws your own.
                     Flow {
                         id: reactionRow
-                        visible: item.reactionGroups.length > 0
+                        visible: message.reactionGroups.length > 0
                         width: parent.width
                         layoutDirection: model.outbound ? Qt.RightToLeft : Qt.LeftToRight
                         spacing: Theme.paddingSmall
@@ -677,13 +677,13 @@ Page {
 
                         Repeater {
                             id: reactionRepeater
-                            model: item.reactionGroups
+                            model: message.reactionGroups
                             BackgroundItem {
                                 width: chipLabel.implicitWidth + 2 * Theme.paddingSmall
                                 height: chipLabel.implicitHeight + Theme.paddingSmall
-                                enabled: item.reactMode !== "none"
+                                enabled: message.reactMode !== "none"
                                 highlighted: down || modelData.own
-                                onClicked: page.react(item.msgId, modelData.emoji, item.ownReactions)
+                                onClicked: page.react(message.msgId, modelData.emoji, message.ownReactions)
 
                                 Label {
                                     id: chipLabel
@@ -774,7 +774,7 @@ Page {
                         HighlightImage {
                             anchors.centerIn: parent
                             visible: model.type === "video"
-                            highlighted: item.highlighted
+                            highlighted: message.highlighted
                             source: "image://theme/icon-l-play"
                         }
                         Label {
@@ -798,6 +798,7 @@ Page {
                     id: audio
 
                     Row {
+                        id: audioRow
                         width: Math.min(2 * Theme.itemSizeExtraLarge * 1.5, page.width * 0.75)
                         height: Theme.itemSizeMedium
                         spacing: Theme.paddingMedium
@@ -811,7 +812,8 @@ Page {
 
                         MediaPlayer {
                             id: player
-                            source: parent.path !== "" ? "file://" + parent.path : ""
+                            // Not `parent`: a MediaPlayer has none, so that was the Row's (the Loader).
+                            source: audioRow.path !== "" ? "file://" + audioRow.path : ""
                             autoPlay: true
                         }
 
@@ -876,7 +878,7 @@ Page {
 
                         HighlightImage {
                             anchors.verticalCenter: parent.verticalCenter
-                            highlighted: item.highlighted
+                            highlighted: message.highlighted
                             source: Theme.iconForMimeType(model.mediaType)
                         }
                         Column {
@@ -887,7 +889,7 @@ Page {
                                 textFormat: Text.PlainText
                                 width: parent.width
                                 truncationMode: TruncationMode.Fade
-                                text: item.saveName
+                                text: message.saveName
                             }
                             Label {
                                 textFormat: Text.PlainText
@@ -910,7 +912,7 @@ Page {
 
                         HighlightImage {
                             anchors.verticalCenter: parent.verticalCenter
-                            highlighted: item.highlighted
+                            highlighted: message.highlighted
                             source: "image://theme/icon-m-location"
                         }
                         Column {

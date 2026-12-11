@@ -71,6 +71,7 @@ Dialog {
         }
 
         delegate: ListItem {
+            id: row
             readonly property var target: model.item
             readonly property string identity: target.identity || ""
             readonly property bool checked: !!dialog.selected[target.conversationId]
@@ -117,7 +118,8 @@ Dialog {
                     rightMargin: Theme.horizontalPageMargin
                     verticalCenter: parent.verticalCenter
                 }
-                visible: parent.checked
+                // Not `parent`: ListItem puts its children into its contentItem.
+                visible: row.checked
                 source: "image://theme/icon-m-acknowledge"
                 highlighted: true
             }

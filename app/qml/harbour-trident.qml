@@ -17,7 +17,8 @@ ApplicationWindow {
 
     // The latest linking.events notification, kept here so LinkingPage sees events that arrive before it exists.
     property var linking: ({})
-    // The saved password is tried once per start; after a failure the user types it.
+    // The saved password is tried once per backend start; after a failure the user types it. A backend that was
+    // restarted (crash, #63) starts locked again and gets another try.
     property bool autoUnlockTried
     // Started by the login unit (background(), task 44) and no window opened since.
     property bool startedInBackground
@@ -157,6 +158,7 @@ ApplicationWindow {
                 })
             } else {
                 window.dialogs = []
+                window.autoUnlockTried = false
             }
         }
         onStateChanged: {
@@ -240,6 +242,18 @@ ApplicationWindow {
             }
             if (backgroundMode.value !== true || startAtLogin.value !== true) {
                 console.log("background(): background mode or start at login is off, quitting")
+                Qt.quit()
+                return
+            }
+            window.startedInBackground = true
+        }
+        // Restarted by the package after an update (#128): only background mode decides.
+        onUpdatedRequested: {
+            if (appView.visible) {
+                return
+            }
+            if (backgroundMode.value !== true) {
+                console.log("updated(): background mode is off, quitting")
                 Qt.quit()
                 return
             }

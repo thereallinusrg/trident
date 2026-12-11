@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A list from one RPC call, for the pages that show such a list with a search field: contacts, a group's members, the
-// forward dialog (#60). The call's callback is native and guarded, so it never reaches a page that is gone (PLAN §6).
+// forward dialog (#60). The call's callback is native and guarded, so it never reaches a page that is gone
+// (docs/decisions/0006).
 // Each row's role `item` is the map from the result; `query` keeps the rows whose `searchFields` contain it.
 #pragma once
 

@@ -16,8 +16,8 @@ X-Maemo-Method=ch.linusrg.trident.show
 # The app starts the backend as a child process, so these permissions cover both. What uses each:
 #   Internet        the backend's connection to the mediator, rendezvous and blob servers
 #   Pictures        sending pictures (the file picker), opening sent and received ones
-#   Videos, Music   the same for videos and audio files (PLAN §6: the picker lists them only with these)
-#   MediaIndexing   the picker lists files at all (PLAN §6, confirmed on the Jolla with #46)
+#   Videos, Music   the same for videos and audio files (docs/decisions/0007: the picker lists them only with these)
+#   MediaIndexing   the picker lists files at all (docs/decisions/0007, confirmed on the Jolla with #46)
 #   Downloads       "Save to Downloads" for received media
 #   Documents       sending documents (the file picker)
 #   Secrets         the saved key-storage password (PasswordStore, Sailfish Secrets)
