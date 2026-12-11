@@ -3,8 +3,8 @@
 ## Context
 
 Threema voice messages are AAC in MP4. Upstream encodes them with WebCodecs, which plain Node lacks, and doesn't send
-voice messages on Linux either. The Jolla has no AAC encoder that the app can use (checked by the user, #37; `droidaenc`
-is still to be checked, #124).
+voice messages on Linux either. The Jolla has no AAC encoder that the app can use (checked by the user, #37;
+`droidaenc`, #124, see Evidence).
 
 ## Decision
 
@@ -18,6 +18,9 @@ The app records WAV with `QAudioInput` (`VoiceRecorder`); the backend turns it i
   PCM WAV becomes AAC in MP4. It starts its own worker from a `blob:` URL when `Worker` is defined, which the backend
   worker's shim supports (`host/blob-worker.ts`). Decoding other audio (MP3, Opus, …) still needs WebCodecs; those go
   as files.
+- **`droidaenc` is no alternative (#124, Jolla, 2026-12-11):** gst-droid has it (raw PCM in, AAC out) and `isomp4`
+  is installed, but 3.5 s of a test tone came out as 0.42 s of AAC in MP4, and with a live source the pipeline hung.
+  No `gst-launch-1.0` on the phone; tested with Python GStreamer bindings outside the sandbox.
 - **On the Jolla (alpha.11, 2026-12-09):** a recording from Trident arrives on Android Threema as a voice message.
 
 ## Consequences
