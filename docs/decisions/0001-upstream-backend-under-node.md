@@ -42,4 +42,4 @@ it (architecture: PLAN §1). `backend/src/host/` emulates the Electron renderer 
   (DESK-79): PLAN §5 risks 1 and 2. The bridge is typechecked against upstream on every bump.
 - Logic that lives in upstream's frontend is reimplemented: unlock and linking (0005), notifications, media
   preparation (0007).
-- Not yet measured: the argon2 key-storage cost on the phone (the benchmark picked `m=512M t=5` on the laptop).
+- The argon2 key-storage cost on the phone: 0005.

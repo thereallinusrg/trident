@@ -204,7 +204,11 @@ export class BridgeSession {
         );
 
         if (await this._creator.hasIdentity()) {
-            this._setState('locked');
+            // The app may have sent its saved password while the worker loaded (it's `_earlyPassword` now): stay
+            // 'unlocking' then, not 'locked' (#136).
+            if (this._state !== 'unlocking') {
+                this._setState('locked');
+            }
             void this._createBackend(endpoint);
         } else {
             this._setState('unlinked');

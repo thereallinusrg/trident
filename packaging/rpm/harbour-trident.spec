@@ -26,6 +26,7 @@ Requires:   sailfishsecretsdaemon
 # The QML imports (package names from the 5.2 target); a missing one would show as a blank page (#70).
 Requires:   nemo-qml-plugin-notifications-qt5
 Requires:   nemo-qml-plugin-configuration-qt5
+Requires:   libkeepalive
 Requires:   sailfish-components-pickers-qt5
 Requires:   qt5-qtdeclarative-import-multimedia
 Requires:   qt5-qtdeclarative-import-positioning

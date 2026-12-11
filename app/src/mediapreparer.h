@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QObject>
+#include <QSize>
 #include <QString>
 #include <QVariantMap>
 
@@ -23,6 +24,8 @@ public:
 
     // The work itself; public for the runnable.
     static QVariantMap prepareFile(const QString &outboxDir, const QString &path, bool sendAsFile, QString *error);
+    // The size in an MP4 or QuickTime file's first video track header (tkhd), before rotation, or an invalid size.
+    static QSize videoTrackSize(const QString &path);
 
 signals:
     void prepared(const QString &requestId, const QVariantMap &file);
