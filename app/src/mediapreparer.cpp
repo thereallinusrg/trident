@@ -2,6 +2,7 @@
 #include "mediapreparer.h"
 
 #include <QDir>
+#include <QtEndian>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -23,7 +24,7 @@ const int ImageQuality = 85;
 const int ThumbnailMaxSize = 512;   // CSP_THUMBNAIL_MAX_SIZE
 const int ThumbnailQuality = 80;    // CSP_THUMBNAIL_QUALITY
 // Sailfish's video thumbnailer (what Nemo.Thumbnailer runs for videos). It scales the frame to fit the box, up or down,
-// so a 1080p phone video comes out at its own size and any other at its aspect ratio.
+// so the frame gives the video's aspect ratio, not its size (#137).
 const char VideoThumbnailer[] = "/usr/bin/thumbnaild-video";
 const int VideoFrameBox = 1920;
 const int VideoThumbnailerTimeout = 15000;
@@ -108,7 +109,59 @@ QImage videoFrame(const QString &dir, const QString &path)
     return frame;
 }
 
+// Walks the boxes in [begin, end) of an MP4/QuickTime file, into moov and trak, for the first tkhd with a size: audio
+// tracks have 0×0. Width and height are a tkhd's last 8 bytes, 16.16 fixed point (ISO 14496-12, 8.3.2).
+QSize findTrackSize(QFile &file, qint64 begin, qint64 end, int depth)
+{
+    for (qint64 pos = begin; pos + 8 <= end;) {
+        if (!file.seek(pos)) {
+            return QSize();
+        }
+        const QByteArray header = file.read(16);
+        if (header.size() < 8) {
+            return QSize();
+        }
+        const uchar *bytes = reinterpret_cast<const uchar *>(header.constData());
+        qint64 size = qFromBigEndian<quint32>(bytes);
+        qint64 headerSize = 8;
+        if (size == 1 && header.size() == 16) {
+            size = qint64(qFromBigEndian<quint64>(bytes + 8));
+            headerSize = 16;
+        } else if (size == 0) {
+            size = end - pos;
+        }
+        if (size < headerSize || size > end - pos) {
+            return QSize();
+        }
+        const QByteArray type = header.mid(4, 4);
+        if ((type == "moov" || type == "trak") && depth < 2) {
+            const QSize found = findTrackSize(file, pos + headerSize, pos + size, depth + 1);
+            if (found.isValid()) {
+                return found;
+            }
+        } else if (type == "tkhd" && size >= headerSize + 84 && file.seek(pos + size - 8)) {
+            const QByteArray last = file.read(8);
+            if (last.size() == 8) {
+                const uchar *wh = reinterpret_cast<const uchar *>(last.constData());
+                const QSize trackSize(int(qFromBigEndian<quint32>(wh) >> 16),
+                                      int(qFromBigEndian<quint32>(wh + 4) >> 16));
+                if (!trackSize.isEmpty()) {
+                    return trackSize;
+                }
+            }
+        }
+        pos += size;
+    }
+    return QSize();
+}
+
 } // namespace
+
+QSize MediaPreparer::videoTrackSize(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? findTrackSize(file, 0, file.size(), 0) : QSize();
+}
 
 MediaPreparer::MediaPreparer(const QString &outboxDir, QObject *parent)
     : QObject(parent), m_outboxDir(outboxDir)
@@ -149,7 +202,7 @@ QVariantMap MediaPreparer::prepareFile(const QString &outboxDir, const QString &
     }
 
     if (video) {
-        // Like Desktop (MediaMessage.svelte): the frame's size as the video's, a JPEG thumbnail of it (#131). Without
+        // Like Desktop (MediaMessage.svelte): the video's size, a JPEG thumbnail of it (#131). Without
         // a frame the video still goes, without a thumbnail, as before; the backend decides whether it can be a video
         // message.
         const QImage frame = videoFrame(outboxDir, info.absoluteFilePath());
@@ -160,8 +213,15 @@ QVariantMap MediaPreparer::prepareFile(const QString &outboxDir, const QString &
         if (thumbnailPath.isEmpty()) {
             return QVariantMap();
         }
-        file.insert(QStringLiteral("width"), frame.width());
-        file.insert(QStringLiteral("height"), frame.height());
+        // The frame is turned the way the video plays; the track header has the real size, before any rotation.
+        QSize size = frame.size();
+        const QSize track = videoTrackSize(info.absoluteFilePath());
+        if (track.isValid()) {
+            const int longSide = qMax(track.width(), track.height());
+            size.scale(longSide, longSide, Qt::KeepAspectRatio);
+        }
+        file.insert(QStringLiteral("width"), size.width());
+        file.insert(QStringLiteral("height"), size.height());
         file.insert(QStringLiteral("thumbnailPath"), thumbnailPath);
         file.insert(QStringLiteral("thumbnailMediaType"), QStringLiteral("image/jpeg"));
         return file;
