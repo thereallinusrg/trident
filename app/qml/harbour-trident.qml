@@ -2,6 +2,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
+import Nemo.KeepAlive 1.2
 import Nemo.Notifications 1.0
 import "components"
 import "cover"
@@ -53,6 +54,20 @@ ApplicationWindow {
     property string unlockError
     signal unlockFailed()
 
+    // A backend start up to ready (loading, the saved password, the key storage's Argon2id: ~7 s in all) took up to
+    // a minute with the screen off, because the phone suspended in the middle (#136). Keep the CPU awake for it: from
+    // each (re)start until ready, at most a minute, and not while the Secrets prompt or the password field waits for
+    // the user.
+    property bool starting: true
+    KeepAlive {
+        enabled: window.starting
+    }
+    Timer {
+        interval: 60000
+        running: window.starting
+        onTriggered: window.starting = false
+    }
+
     // `remember`: save the password on success. `saved`: it came from passwordStore, so forget it if it's wrong.
     function unlock(password, remember, saved) {
         unlocking = true
@@ -66,6 +81,7 @@ ApplicationWindow {
                 return
             }
             console.log("unlock failed:", error.code, error.message)
+            starting = false
             if (saved && error.code === -32001) { // WRONG_PASSWORD
                 passwordStore.forget()
             }
@@ -159,9 +175,13 @@ ApplicationWindow {
             } else {
                 window.dialogs = []
                 window.autoUnlockTried = false
+                window.starting = true
             }
         }
         onStateChanged: {
+            if (["ready", "unlinked", "linking", "error"].indexOf(rpc.state.state) !== -1) {
+                window.starting = false
+            }
             if (rpc.state.state !== "linking") {
                 window.linking = {}
             } else {
@@ -184,12 +204,14 @@ ApplicationWindow {
             if (password !== "") {
                 window.unlock(password, false, true)
             } else {
+                window.starting = false
                 window.leaveIfIdle()
             }
         }
         // After a boot the system asks for the device lock code before Secrets gives out the password. With no window
         // up, the prompt would come out of nowhere: say what it is for (Threesea's ADR 0010).
         onConfirmationNeeded: {
+            window.starting = false
             if (!appView.visible) {
                 secretsNotice.publish()
             }

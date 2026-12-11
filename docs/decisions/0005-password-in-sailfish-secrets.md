@@ -20,6 +20,13 @@ until the device lock code is entered once in the system's prompt (`SystemIntera
 background meanwhile. A missing secret is `InvalidSecretError`; a standalone secret can't be overwritten (delete
 first).
 
+**Key storage cost (#136, Jolla, 2026-12-11):** the key storage linked on the phone uses Argon2id with 512 MiB and
+3 iterations (upstream aims at ~2 s and never goes below 128 MiB). It takes 1.7 s on the phone, but a backend restart
+with the screen off took 13–64 s to `ready`: the phone suspended in the middle (2–20 suspends counted in
+`/sys/power/suspend_stats/success`), in the hash as well as in loading the worker. The app now holds MCE's CPU
+keepalive (`Nemo.KeepAlive`, allowed by sailjail's `Base` permission) from each backend start until `ready`, at most
+60 s and not while the Secrets prompt or the password field waits for the user: 5.5–11.5 s, screen off.
+
 ## Consequences
 
 - The unlock flow lives in the window, not in a page (0006).

@@ -421,7 +421,6 @@ calls out of scope (0009).
 Findings come from the wayfinder map (GitHub issue #2); the findings files are in `docs/research/`. Once one is
 confirmed or disproven, it moves into a decision record (`docs/decisions/`).
 
-- The argon2 key-storage cost on the phone (the benchmark picked `m=512M t=5` on the laptop; 0001).
 - A real Jolla camera video repackaged by mediabunny, and the video thumbnail (0007, #131).
 - Notifications (task 37), not yet checked on the Jolla:
   - sailjail lets the app own the D-Bus name `ch.linusrg.trident` (its `OrganizationName.ApplicationName`), so
