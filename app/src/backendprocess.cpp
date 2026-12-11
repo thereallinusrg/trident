@@ -14,6 +14,10 @@ const int MaxRestartDelay = 60000;
 const qint64 GoodRunMs = 60000;
 // Quick failures in a row before the app shows the error.
 const int FailuresShown = 3;
+// V8 sizes its heaps for the phone's 12 GB (a limit of 2.3 GB each) and so collects late: the backend held 1.07 GB
+// resident after 5 h, while each of its two heaps, the bridge's and the worker's, used 70-95 MB after a start
+// (#123, debug.memory). The flag is process-wide, so it caps both.
+const char MaxOldSpaceFlag[] = "--max-old-space-size=320";
 
 } // namespace
 
@@ -25,7 +29,8 @@ BackendProcess::BackendProcess(const QString &shareDir, const QString &profileDi
 {
     const QDir share(shareDir);
     m_process.setProgram(share.filePath(QStringLiteral("node/bin/node")));
-    m_process.setArguments(QStringList() << share.filePath(QStringLiteral("backend/index.cjs")) << profileDir
+    m_process.setArguments(QStringList() << QString::fromLatin1(MaxOldSpaceFlag)
+                                         << share.filePath(QStringLiteral("backend/index.cjs")) << profileDir
                                          << socketPath << cacheDir);
     // Backend logs go wherever the app's go. Stdin stays a pipe from us (ManagedInputChannel): when the app ends,
     // however it ends, the backend sees it close and exits.

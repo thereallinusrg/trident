@@ -83,9 +83,10 @@ if [ -n "$pids" ]; then
     done
     [ -n "$alive" ] && kill -KILL $alive 2>/dev/null || :
     for uid in $uids; do
-        user=$(id -nu "$uid" 2>/dev/null) || continue
+        # Not `id -nu`: busybox's id takes a name, not a uid.
+        user=$(stat -c %U "/run/user/$uid" 2>/dev/null) || continue
         bus=/run/user/$uid/dbus/user_bus_socket
-        [ -S "$bus" ] || continue
+        [ -n "$user" ] && [ -S "$bus" ] || continue
         (/usr/sbin/runuser -u "$user" -- env XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=$bus \
             /usr/bin/gdbus call --session --timeout 60 --dest ch.linusrg.trident --object-path /ch/linusrg/trident \
             --method ch.linusrg.trident.updated >/dev/null 2>&1 &) || :
