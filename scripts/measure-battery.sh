@@ -8,7 +8,8 @@
 # Arguments: a run label (A: Trident quit, B: background mode idle, C: background mode, a message every 15 min) and
 # the run length in minutes (default 120). Logs one CSV line per minute (fewer while the phone sleeps) to
 # /tmp/battery-<label>.csv: time, battery level (%), charge (µAh, if the driver has it), status, and the CPU time
-# (clock ticks, utime+stime) of harbour-trident and of its Node backend (empty when not running).
+# (clock ticks, utime+stime) of harbour-trident and of its Node backend (empty when not running). The level moves in
+# whole percent, too coarse for a 2-hour run (#132): compare the charge.
 set -eu
 
 label="${1:?usage: measure-battery.sh <label> [minutes]}"
@@ -36,11 +37,17 @@ cpu_ticks() {
     echo ""
 }
 
+# The Jolla's driver has charge_counter, not charge_now.
+charge() {
+    cat "$battery/charge_now" 2>/dev/null || cat "$battery/charge_counter" 2>/dev/null || true
+}
+
 echo "time,level,charge_uah,status,app_ticks,backend_ticks" >"$out"
+# The backend is node with a V8 flag first; scripts run with the same node by hand (probes, tests) are not.
 # By the clock: with the screen off the phone suspends, and `sleep` doesn't count that time (a 2-hour run once took 9).
 end=$(($(date +%s) + minutes * 60))
 while :; do
-    echo "$(date +%s),$(cat "$battery/capacity"),$(cat "$battery/charge_now" 2>/dev/null || true),$(cat "$battery/status"),$(cpu_ticks /usr/bin/harbour-trident),$(cpu_ticks /usr/share/harbour-trident/node/bin/node)" >>"$out"
+    echo "$(date +%s),$(cat "$battery/capacity"),$(charge),$(cat "$battery/status"),$(cpu_ticks /usr/bin/harbour-trident),$(cpu_ticks "/usr/share/harbour-trident/node/bin/node --")" >>"$out"
     [ "$(date +%s)" -lt "$end" ] || break
     sleep 60
 done
