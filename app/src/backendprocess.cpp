@@ -18,6 +18,13 @@ const int FailuresShown = 3;
 // resident after 5 h, while each of its two heaps, the bridge's and the worker's, used 70-95 MB after a start
 // (#123, debug.memory). The flag is process-wide, so it caps both.
 const char MaxOldSpaceFlag[] = "--max-old-space-size=320";
+// With the cap, resident memory still grew ~60 MB/h in background mode, about half of it committed young-generation
+// and heap pages V8 kept after GC, half outside V8's heaps (#123). A smaller young generation (default up to 3 x 16 MB
+// semi-spaces per isolate) commits less.
+const char MaxSemiSpaceFlag[] = "--max-semi-space-size=8";
+// glibc gives each thread its own malloc arena; native memory left free in the arenas of Node's many threads (two
+// isolates, libuv's pool, V8's GC helpers) isn't returned to the system (#123).
+const char MallocArenaMax[] = "2";
 
 } // namespace
 
@@ -30,6 +37,7 @@ BackendProcess::BackendProcess(const QString &shareDir, const QString &profileDi
     const QDir share(shareDir);
     m_process.setProgram(share.filePath(QStringLiteral("node/bin/node")));
     m_process.setArguments(QStringList() << QString::fromLatin1(MaxOldSpaceFlag)
+                                         << QString::fromLatin1(MaxSemiSpaceFlag)
                                          << share.filePath(QStringLiteral("backend/index.cjs")) << profileDir
                                          << socketPath << cacheDir);
     // Backend logs go wherever the app's go. Stdin stays a pipe from us (ManagedInputChannel): when the app ends,
@@ -40,6 +48,7 @@ BackendProcess::BackendProcess(const QString &shareDir, const QString &profileDi
     environment.remove(QStringLiteral("NODE_OPTIONS"));
     environment.remove(QStringLiteral("NODE_EXTRA_CA_CERTS"));
     environment.remove(QStringLiteral("NODE_TLS_REJECT_UNAUTHORIZED"));
+    environment.insert(QStringLiteral("MALLOC_ARENA_MAX"), QString::fromLatin1(MallocArenaMax));
     m_process.setProcessEnvironment(environment);
     m_restartTimer.setSingleShot(true);
     connect(&m_restartTimer, &QTimer::timeout, this, &BackendProcess::start);
