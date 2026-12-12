@@ -412,7 +412,11 @@ calls out of scope (0009).
    If they do, Node-side code likely moves behind IPC and the host shim must follow.
 3. **Battery/background:** a persistent Node + mediator connection (0004). Measure idle drain
    (`scripts/measure-battery.sh`, #132); consider a periodic-connect mode. Check how long the mediator keeps messages
-   for an offline linked device. Memory: the backend held 1.07 GB resident after ~5 h (#123).
+   for an offline linked device. First night (2026-12-11, 2 h each, screen off, 3760 mAh battery): Trident quit lost
+   0 points, background mode 2 points with or without a message every 15 min, so background mode costs roughly
+   0.5–1 %/h (20–40 mA, 12–24 % a day); whole-percent readings, a re-run with the charge counter will be exact. The
+   backend used ~250 s CPU per hour idle, the app ~95 s. Memory: with the 320 MB heap cap (#123) the heaps stay
+   far below it, but resident memory still grew from 680 to 917 MB over 4 h, about half of it outside V8's heaps.
 4. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
    clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
 
