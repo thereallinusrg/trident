@@ -143,6 +143,25 @@ Page {
                     text: model.archived ? qsTr("Restore to chats") : qsTr("Archive")
                     onClicked: conversations.setVisibility(model.id, model.archived ? "show" : "archived")
                 }
+                // Desktop's "Empty chat" and "Delete chat": this device only. A deleted chat comes back with the
+                // next message; its draft goes with it.
+                MenuItem {
+                    text: qsTr("Empty chat")
+                    onClicked: {
+                        var id = model.id
+                        delegate.remorseAction(qsTr("Emptying chat"), function () { conversations.empty(id) })
+                    }
+                }
+                MenuItem {
+                    text: qsTr("Delete chat")
+                    onClicked: {
+                        var id = model.id
+                        delegate.remorseAction(qsTr("Deleting chat"), function () {
+                            draft.value = ""
+                            conversations.deleteConversation(id)
+                        })
+                    }
+                }
             }
 
             Avatar {

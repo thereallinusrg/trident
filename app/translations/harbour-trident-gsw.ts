@@ -28,12 +28,12 @@
         <translation>Es inoffiziells verchnüpfts Grät für dis Threema-Konto, baut uf em AGPL-lizenzierte Backend vo Threema Desktop.</translation>
     </message>
     <message>
-        <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL), and background mode works the way Whisperfish&apos;s does.</source>
-        <translation>Vill a de Oberflächi isch vo &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt; abgluegt, em Signal-Client für Sailfish OS; de zoombar Bildbetrachter isch sin Code (AGPL), und de Hintergrundmodus funktioniert wie dä vo Whisperfish.</translation>
+        <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, a Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL), and background mode works the way Whisperfish&apos;s does.</source>
+        <translation>Vill a de Oberflächi isch vo &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt; abgluegt, emene Signal-Client für Sailfish OS; de zoombar Bildbetrachter isch sin Code (AGPL), und de Hintergrundmodus funktioniert wie dä vo Whisperfish.</translation>
     </message>
     <message>
-        <source>Starting when the phone starts works the way it does in &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, another messenger for Sailfish OS.</source>
-        <translation>S Starte bim Iischalte vom Telefon funktioniert wie bi &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, emene andere Messenger für Sailfish OS.</translation>
+        <source>Starting when the phone starts works the way it does in &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, a primary Threema client for Sailfish OS.</source>
+        <translation>S Starte bim Iischalte vom Telefon funktioniert wie bi &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, emene primäre Threema-Client für Sailfish OS.</translation>
     </message>
 </context>
 <context>
@@ -162,6 +162,63 @@
     </message>
 </context>
 <context>
+    <name>CameraPage</name>
+    <message>
+        <source>Can&apos;t save the picture</source>
+        <translation>S Bild cha nöd gspeicheret werde</translation>
+    </message>
+    <message>
+        <source>Can&apos;t save the video</source>
+        <translation>S Video cha nöd gspeicheret werde</translation>
+    </message>
+    <message>
+        <source>The camera is not available.</source>
+        <translation>D Kamera isch nöd verfüegbar.</translation>
+    </message>
+</context>
+<context>
+    <name>ChangePasswordDialog</name>
+    <message>
+        <source>Change</source>
+        <translation>Ändere</translation>
+    </message>
+    <message>
+        <source>Change password</source>
+        <translation>Passwort ändere</translation>
+    </message>
+    <message>
+        <source>The password protects Trident&apos;s data on this phone. Keep it safe: it can&apos;t be reset. If you forget it, remove this device and link it again.</source>
+        <translation>S Passwort schützt d Date vo Trident uf dem Telefon. Bhalt s guet: Mer chas nöd zrugsetze. Wenn du s vergisch, entfern das Grät und verchnüpf s neu.</translation>
+    </message>
+    <message>
+        <source>Current password</source>
+        <translation>Aktuells Passwort</translation>
+    </message>
+    <message numerus="yes">
+        <source>At least %n characters</source>
+        <translation>
+            <numerusform>Mindestens %n Zeiche</numerusform>
+            <numerusform>Mindestens %n Zeiche</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Must differ from the current password</source>
+        <translation>Mues andersch si als s aktuelle Passwort</translation>
+    </message>
+    <message>
+        <source>New password</source>
+        <translation>Neus Passwort</translation>
+    </message>
+    <message>
+        <source>Passwords do not match</source>
+        <translation>D Passwörter stimmed nöd überii</translation>
+    </message>
+    <message>
+        <source>Repeat new password</source>
+        <translation>Neus Passwort widerhole</translation>
+    </message>
+</context>
+<context>
     <name>ContactPage</name>
     <message>
         <source>Not verified</source>
@@ -222,6 +279,22 @@
     <message>
         <source>Status</source>
         <translation>Status</translation>
+    </message>
+    <message>
+        <source>Delete chat</source>
+        <translation>Chat lösche</translation>
+    </message>
+    <message>
+        <source>Deleting chat</source>
+        <translation>Chat wird glöscht</translation>
+    </message>
+    <message>
+        <source>Empty chat</source>
+        <translation>Chat leere</translation>
+    </message>
+    <message>
+        <source>Emptying chat</source>
+        <translation>Chat wird gleert</translation>
     </message>
 </context>
 <context>
@@ -388,6 +461,22 @@
     <message>
         <source>Connecting</source>
         <translation>Verbinde</translation>
+    </message>
+    <message>
+        <source>Empty chat</source>
+        <translation>Chat leere</translation>
+    </message>
+    <message>
+        <source>Emptying chat</source>
+        <translation>Chat wird gleert</translation>
+    </message>
+    <message>
+        <source>Delete chat</source>
+        <translation>Chat lösche</translation>
+    </message>
+    <message>
+        <source>Deleting chat</source>
+        <translation>Chat wird glöscht</translation>
     </message>
 </context>
 <context>
@@ -744,6 +833,14 @@
     <message>
         <source>Members (%1)</source>
         <translation>Mitglider (%1)</translation>
+    </message>
+    <message>
+        <source>Empty chat</source>
+        <translation>Chat leere</translation>
+    </message>
+    <message>
+        <source>Emptying chat</source>
+        <translation>Chat wird gleert</translation>
     </message>
 </context>
 <context>
@@ -1305,11 +1402,11 @@
     </message>
     <message>
         <source>Keep running when closed</source>
-        <translation>Nach em Schliesse wiiterlaufe</translation>
+        <translation>Nach em Schlüsse wiiterlaufe</translation>
     </message>
     <message>
         <source>Messages still arrive and show notifications after you close Trident. Uses more battery.</source>
-        <translation>Nachrichte chömed au nach em Schliesse vo Trident aa und werded gmeldet. Bruucht meh Akku.</translation>
+        <translation>Nachrichte chömed au nach em Schlüsse vo Trident aa und werded gmeldet. Bruucht meh Akku.</translation>
     </message>
     <message>
         <source>Quit Trident</source>
@@ -1334,6 +1431,10 @@
     <message>
         <source>While Threema on your phone is online, it usually receives messages first and passes them on to Trident. Turn this off if your phone notifies you already.</source>
         <translation>Solang Threema uf dim Telefon online isch, überchunnt s Nachrichte meischtens zerscht und git sie a Trident wiiter. Schalt das us, wenn di dis Telefon scho benachrichtigt.</translation>
+    </message>
+    <message>
+        <source>Change password</source>
+        <translation>Passwort ändere</translation>
     </message>
 </context>
 <context>
@@ -1567,6 +1668,18 @@
     <message>
         <source>Enter your device lock code when asked, so Trident can unlock with its saved password.</source>
         <translation>Gib de Sperrcode vom Grät ii, wenn danach gfröget wird, damit Trident mit em gspeicherete Passwort cha entsperre.</translation>
+    </message>
+    <message>
+        <source>The current password is wrong. The password was not changed.</source>
+        <translation>S aktuelle Passwort isch falsch. S Passwort isch nöd gänderet worde.</translation>
+    </message>
+    <message>
+        <source>Could not change the password</source>
+        <translation>S Passwort het nöd chöne gänderet werde</translation>
+    </message>
+    <message>
+        <source>Password changed</source>
+        <translation>Passwort gänderet</translation>
     </message>
 </context>
 </TS>

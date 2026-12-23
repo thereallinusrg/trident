@@ -218,6 +218,8 @@ export interface Settings {
      *  come. */
     readonly autoDownload: 'off' | 'restricted' | 'always';
     readonly restrictedLimitMb: number;
+    /** The shortest new password `password.change` takes. */
+    readonly minPasswordLength: number;
 }
 
 /** A group (`groups.get`). Members are contacts, possibly ones known only from groups. */
@@ -285,6 +287,8 @@ export interface Methods {
         params: {readonly conversationId: string; readonly visibility: Conversation['visibility']};
         result: object;
     };
+    readonly 'conversations.empty': {params: {readonly conversationId: string}; result: object};
+    readonly 'conversations.delete': {params: {readonly conversationId: string}; result: object};
     readonly 'conversations.forwardTargets': {params: undefined; result: readonly ForwardTarget[]};
     readonly 'contacts.list': {params: undefined; result: readonly Contact[]};
     readonly 'contacts.get': {params: {readonly identity: string}; result: Contact | null};
@@ -314,6 +318,7 @@ export interface Methods {
     readonly 'profile.get': {params: undefined; result: Profile};
     readonly 'settings.get': {params: undefined; result: Settings};
     readonly 'settings.update': {params: {readonly autoDownload?: Settings['autoDownload']}; result: Settings};
+    readonly 'password.change': {params: {readonly currentPassword: string; readonly newPassword: string}; result: object};
     readonly 'device.rename': {params: {readonly name: string}; result: object};
     readonly 'dialogs.list': {params: undefined; result: readonly Dialog[]};
     readonly 'dialogs.respond': {

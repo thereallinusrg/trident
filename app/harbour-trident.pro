@@ -49,6 +49,8 @@ DISTFILES += \
     qml/pages/SendFilesDialog.qml \
     qml/pages/LocationDialog.qml \
     qml/pages/QrScanPage.qml \
+    qml/pages/CameraPage.qml \
+    qml/pages/ChangePasswordDialog.qml \
     qml/pages/SettingsPage.qml \
     qml/pages/SystemDialogPage.qml \
     qml/pages/AboutPage.qml

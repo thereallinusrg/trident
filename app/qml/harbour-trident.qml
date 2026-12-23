@@ -110,6 +110,23 @@ ApplicationWindow {
         })
     }
 
+    // ChangePasswordDialog's answer (PLAN §4 task 33). Here, not in the dialog, because it closes before the backend
+    // answers (docs/decisions/0006). A saved password is replaced with the new one.
+    function changePassword(currentPassword, newPassword) {
+        rpc.call("password.change", {currentPassword: currentPassword, newPassword: newPassword}, function (error) {
+            if (error) {
+                console.warn("password.change failed:", error.message)
+                Notices.show(error.code === -32001 ? qsTr("The current password is wrong. The password was not changed.")
+                                                   : qsTr("Could not change the password"), Notice.Long)
+                return
+            }
+            if (passwordStore.saved) {
+                passwordStore.save(newPassword)
+            }
+            Notices.show(qsTr("Password changed"), Notice.Short)
+        })
+    }
+
     function showStatePage() {
         if (statePage === shownPage || pageStack.busy) {
             return

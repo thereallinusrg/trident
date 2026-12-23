@@ -169,20 +169,34 @@ QVariantMap ConversationModel::get(const QString &conversationId) const
 
 void ConversationModel::setVisibility(const QString &conversationId, const QString &visibility)
 {
+    QVariantMap params;
+    params.insert(QStringLiteral("visibility"), visibility);
+    callFor(QStringLiteral("conversations.setVisibility"), conversationId, params);
+}
+
+void ConversationModel::empty(const QString &conversationId)
+{
+    callFor(QStringLiteral("conversations.empty"), conversationId);
+}
+
+void ConversationModel::deleteConversation(const QString &conversationId)
+{
+    callFor(QStringLiteral("conversations.delete"), conversationId);
+}
+
+void ConversationModel::callFor(const QString &method, const QString &conversationId, QVariantMap params)
+{
     if (m_rpc.isNull()) {
         return;
     }
-    QVariantMap params;
     params.insert(QStringLiteral("conversationId"), conversationId);
-    params.insert(QStringLiteral("visibility"), visibility);
     QPointer<ConversationModel> self(this);
-    m_rpc->call(QStringLiteral("conversations.setVisibility"), params,
-                [self](const QVariant &error, const QVariant &) {
-                    if (!self.isNull() && !error.isNull()) {
-                        qWarning() << "conversations.setVisibility failed:" << error.toMap().value(QStringLiteral("message"));
-                        emit self->failed(RpcClient::describeError(error));
-                    }
-                });
+    m_rpc->call(method, params, [self, method](const QVariant &error, const QVariant &) {
+        if (!self.isNull() && !error.isNull()) {
+            qWarning() << method << "failed:" << error.toMap().value(QStringLiteral("message"));
+            emit self->failed(RpcClient::describeError(error));
+        }
+    });
 }
 
 void ConversationModel::reset(const QVariantList &conversations)

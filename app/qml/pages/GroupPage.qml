@@ -117,6 +117,11 @@ Page {
                 onClicked: page.chat.setVisibility(page.chat.visibility === "archived" ? "show" : "archived")
             }
             MenuItem {
+                visible: page.chat !== null
+                text: qsTr("Empty chat")
+                onClicked: remorse.execute(qsTr("Emptying chat"), function () { page.chat.emptyChat() })
+            }
+            MenuItem {
                 text: qsTr("Delete group")
                 onClicked: remorse.execute(qsTr("Deleting group"), page.remove)
             }

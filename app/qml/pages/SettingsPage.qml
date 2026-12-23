@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // This device's settings (settings.get / settings.update), laid out like Whisperfish's Settings.qml: Desktop's
-// media setting, background mode, the saved password, and the account and About pages in the pull-down menu.
+// media setting, background mode, the password (change it, forget the saved copy), and the account and About pages in
+// the pull-down menu.
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Nemo.Configuration 1.0
@@ -172,6 +173,16 @@ Page {
             Item {
                 width: 1
                 height: Theme.paddingLarge
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Change password")
+                onClicked: pageStack.push(Qt.resolvedUrl("ChangePasswordDialog.qml"),
+                                          {minPasswordLength: page.settings ? page.settings.minPasswordLength || 8 : 8})
+            }
+            Item {
+                width: 1
+                height: Theme.paddingMedium
                 visible: passwordStore.saved
             }
             Button {

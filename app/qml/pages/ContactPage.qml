@@ -27,6 +27,17 @@ Page {
         contentHeight: column.height
 
         PullDownMenu {
+            // Emptying and deleting the chat, as in the chat list's context menu.
+            MenuItem {
+                visible: page.chat !== null
+                text: qsTr("Delete chat")
+                onClicked: remorse.execute(qsTr("Deleting chat"), function () { page.chat.deleteChat() })
+            }
+            MenuItem {
+                visible: page.chat !== null
+                text: qsTr("Empty chat")
+                onClicked: remorse.execute(qsTr("Emptying chat"), function () { page.chat.emptyChat() })
+            }
             // The chat's visibility, as in the chat list's context menu.
             MenuItem {
                 visible: page.chat !== null && page.chat.visibility !== "archived"
@@ -85,4 +96,6 @@ Page {
 
         VerticalScrollDecorator {}
     }
+
+    RemorsePopup { id: remorse }
 }

@@ -57,6 +57,10 @@ public:
     Q_INVOKABLE void remove(const QString &conversationId);
     // conversations.setVisibility; `failed` on error.
     Q_INVOKABLE void setVisibility(const QString &conversationId, const QString &visibility);
+    // conversations.empty / conversations.delete (Desktop's "Empty chat" / "Delete chat", this device only); `failed` on
+    // error. The changes come as messages.removed and conversations.events.
+    Q_INVOKABLE void empty(const QString &conversationId);
+    Q_INVOKABLE void deleteConversation(const QString &conversationId);
 
     // What the RPC wiring calls; public for the tests.
     void reset(const QVariantList &conversations);
@@ -73,6 +77,8 @@ signals:
 
 private:
     void load();
+    // Calls a conversations.* method for one conversation; `failed` on error.
+    void callFor(const QString &method, const QString &conversationId, QVariantMap params = QVariantMap());
     int indexOf(const QString &conversationId) const;
     int insertionIndex(const QVariantMap &conversation) const;
     void updateTotals();

@@ -23,8 +23,8 @@ X-Maemo-Method=ch.linusrg.trident.show
 #   Secrets         the saved key-storage password (PasswordStore, Sailfish Secrets)
 #   Audio           playing audio and video messages (MediaPlayer)
 #   Location        sending the current position (#36)
-#   Camera          scanning a contact's QR code (#39)
-#   Microphone      recording voice messages (#37)
+#   Camera          scanning a contact's QR code (#39), taking photos and videos to send
+#   Microphone      recording voice messages (#37) and the sound of videos
 Permissions=Internet;Pictures;Videos;Music;MediaIndexing;Downloads;Documents;Secrets;Audio;Location;Camera;Microphone
 OrganizationName=ch.linusrg
 ApplicationName=trident
