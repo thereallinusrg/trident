@@ -28,14 +28,7 @@
         (lib.findFirst (p: p.name == "wasm-bindgen") (throw "wasm-bindgen not in libthreema Cargo.lock")
           (builtins.fromTOML (builtins.readFile (libthreema + "/Cargo.lock"))).package
         ).version;
-      # Upstream pins binaryen only in its devcontainer script.
-      binaryenVersion = lib.pipe (up + "/.devcontainer/start.sh") [
-        builtins.readFile
-        (lib.splitString "\n")
-        (map (builtins.match ''_BINARYEN_VERSION="([0-9]+)".*''))
-        (lib.findFirst (m: m != null) (throw "_BINARYEN_VERSION not found in .devcontainer/start.sh"))
-        builtins.head
-      ];
+      binaryenVersion = (builtins.fromJSON (builtins.readFile (up + "/packages/libthreema-wasm/package.json"))).pins.binaryen;
       protocVersion = (builtins.fromJSON (builtins.readFile (up + "/packages/protocol/package.json"))).pins.protoc;
 
       # Hashes for the binaries nixpkgs doesn't carry at the exact version.
