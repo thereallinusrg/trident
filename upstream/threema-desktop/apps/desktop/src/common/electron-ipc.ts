@@ -49,6 +49,23 @@ export interface DeleteProfileOptions {
     readonly createBackup: boolean;
 }
 
+/**
+ * Result of checking whether the current app version is compatible with the profile.
+ */
+export type ProfileVersionCompatibility =
+    | {
+          readonly compatible: true;
+      }
+    | {
+          readonly compatible: false;
+          /** Version code of the running app. */
+          readonly currentVersionCode: u53;
+          /** Minimum version code that is allowed to open the profile. */
+          readonly minCompatibleVersionCode: u53;
+          /** Highest version code the profile has ever been used with. */
+          readonly highestVersionCode: u53;
+      };
+
 export interface ScreenSharingSource {
     readonly id: string;
     readonly name: string;
@@ -166,6 +183,15 @@ export interface ElectronIpc {
     readonly getLatestProfilePath: () => string | undefined;
 
     /**
+     * Check whether the current app version is allowed to open the profile.
+     *
+     * This reads the profile version file, updates it with the current app version if needed, and
+     * returns the result of the check. If the app version is incompatible, the file is not
+     * modified.
+     */
+    readonly checkProfileVersionCompatibility: () => ProfileVersionCompatibility;
+
+    /**
      * Update the public key pins after the start of the app,
      * e.g. after loading the pins from the .oppf file.
      */
@@ -220,6 +246,11 @@ export interface ElectronIpc {
      * activated.
      */
     readonly getRemoteSecretSystemSuspensionRestartParameter: () => boolean;
+
+    /**
+     * Return true if the app was restarted after installing an app update failed.
+     */
+    readonly getUpdateFailedLaunchParameter: () => boolean;
 
     /**
      * Display a reminder on the desktop indicating that the user’s screen is being shared.

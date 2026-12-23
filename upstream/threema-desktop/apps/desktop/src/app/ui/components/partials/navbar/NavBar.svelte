@@ -4,11 +4,7 @@
 -->
 <script lang="ts">
   import {ensureError} from '@threema/ts-utils/meta/ensure-error';
-  import {
-    VerticalNavigationStrip,
-    type VerticalNavigationAvatar,
-    type VerticalNavigationItem,
-  } from '@threema/ui';
+  import {Avatar, LinearStrip, CharmsProvider} from '@threema/ui';
   import {onMount, untrack} from 'svelte';
   import {cx} from 'tailwind-variants';
 
@@ -21,12 +17,17 @@
   import {DEFAULT_CATEGORY} from '~/common/settings';
   import type {Remote} from '~/common/utils/endpoint';
   import {ReadableStore, type IQueryableStore} from '~/common/utils/store';
+  import {capCount} from '~/common/utils/string';
+  import type {ConversationListViewModelBundle} from '~/common/viewmodel/conversation/list';
   import type {ProfileViewModelStore} from '~/common/viewmodel/profile';
 
   interface NavBarProps {
     readonly services: AppServicesForSvelte;
   }
   type ProfileViewModelStoreValue = ReturnType<Remote<ProfileViewModelStore>['get']>;
+  type ConversationListViewModelStoreValue = ReturnType<
+    Remote<ConversationListViewModelBundle>['viewModelStore']['get']
+  >;
 
   const {uiLogging} = globals.unwrap();
   const log = uiLogging.logger('ui.component.navbar');
@@ -38,6 +39,14 @@
   let profileViewModelStore = $state<IQueryableStore<ProfileViewModelStoreValue | undefined>>(
     new ReadableStore(undefined),
   );
+  let conversationListViewModelStore = $state<
+    IQueryableStore<ConversationListViewModelStoreValue | undefined>
+  >(new ReadableStore(undefined));
+
+  const totalUnreadMessageCountStore = $derived(
+    $conversationListViewModelStore?.totalUnreadMessageCount,
+  );
+  const totalUnreadMessageCount = $derived($totalUnreadMessageCountStore);
 
   /**
    * Determines the `main` (and `aside`) panel updates to apply when switching between the top-level
@@ -73,45 +82,9 @@
     router.goToSettings({category: DEFAULT_CATEGORY});
   }
 
-  const startItems = $derived<VerticalNavigationItem[]>([
-    {
-      active: $router.nav.id === 'conversationList',
-      icon: {glyph: 'chat_bubble'},
-      label: $i18n.t('conversations.label--title-conversations', 'Chats'),
-      onclick: handleClickChats,
-      testId: 'nav-item-chats',
-    },
-    {
-      active: $router.nav.id === 'receiverList',
-      icon: {glyph: 'person'},
-      label: $i18n.t('contacts.label--contacts', 'Contacts'),
-      onclick: handleClickContacts,
-      testId: 'nav-item-contacts',
-    },
-  ]);
-
-  const endItems = $derived<VerticalNavigationItem[]>([
-    {
-      active: $router.nav.id === 'settingsList',
-      icon: {glyph: 'settings'},
-      label: $i18n.t('settings.label--title', 'Settings'),
-      onclick: handleClickSettings,
-      testId: 'nav-item-settings',
-    },
-  ]);
-
-  const avatar = $derived<VerticalNavigationAvatar | undefined>(
-    $profileViewModelStore === undefined
-      ? undefined
-      : {
-          color: $profileViewModelStore.profilePicture.color,
-          image: $profileViewModelStore.profilePicture.picture,
-          initials: $profileViewModelStore.initials,
-          label: $profileViewModelStore.displayName,
-          onclick: handleClickSettings,
-          testId: 'nav-avatar',
-        },
-  );
+  const isChatsActive = $derived($router.nav.id === 'conversationList');
+  const isContactsActive = $derived($router.nav.id === 'receiverList');
+  const isSettingsActive = $derived($router.nav.id === 'settingsList');
 
   onMount(async () => {
     await backend.viewModel
@@ -122,8 +95,79 @@
       .catch((error: unknown) => {
         log.error(`Failed to load ProfileViewModel: ${ensureError(error)}`);
       });
+
+    await backend.viewModel
+      .conversationList()
+      .then((viewModelBundle) => {
+        conversationListViewModelStore = viewModelBundle.viewModelStore;
+      })
+      .catch((error: unknown) => {
+        log.error(`Failed to load ConversationListViewModelBundle: ${ensureError(error)}`);
+      });
   });
 </script>
+
+{#snippet start()}
+  <LinearStrip.Item active={isChatsActive} onclick={handleClickChats} testId="nav-item-chats">
+    <CharmsProvider>
+      {#snippet charms()}
+        {#if totalUnreadMessageCount !== undefined && totalUnreadMessageCount > 0}
+          <!--
+            A radial position is on the circle inscribed in the icon's box, so the offset moves the
+            badge further out, onto the box's rounded top-right corner.
+          -->
+          <CharmsProvider.Charm position={{type: 'radial', degrees: 45, offsetPx: {x: 4, y: -2.5}}}>
+            <div
+              class="flex size-4 items-center justify-center rounded-full bg-profile-deep-orange text-[10px] text-white text-shadow-xs"
+            >
+              {capCount(totalUnreadMessageCount)}
+            </div>
+          </CharmsProvider.Charm>
+        {/if}
+      {/snippet}
+
+      <LinearStrip.Icon active={isChatsActive} glyph="chat_bubble" />
+    </CharmsProvider>
+    <LinearStrip.Label>
+      {$i18n.t('conversations.label--title-conversations', 'Chats')}
+    </LinearStrip.Label>
+  </LinearStrip.Item>
+
+  <LinearStrip.Item
+    active={isContactsActive}
+    onclick={handleClickContacts}
+    testId="nav-item-contacts"
+  >
+    <LinearStrip.Icon active={isContactsActive} glyph="person" />
+    <LinearStrip.Label>{$i18n.t('contacts.label--contacts', 'Contacts')}</LinearStrip.Label>
+  </LinearStrip.Item>
+{/snippet}
+
+{#snippet end()}
+  <LinearStrip.Item
+    active={isSettingsActive}
+    onclick={handleClickSettings}
+    testId="nav-item-settings"
+  >
+    <LinearStrip.Icon active={isSettingsActive} glyph="settings" />
+    <LinearStrip.Label>{$i18n.t('settings.label--title', 'Settings')}</LinearStrip.Label>
+  </LinearStrip.Item>
+  {#if $profileViewModelStore !== undefined}
+    <LinearStrip.Item
+      class="mt-2 size-10 shrink-0 self-center rounded-full px-0 focus-visible:ring-1 focus-visible:ring-black dark:focus-visible:ring-white"
+      label={$profileViewModelStore.displayName}
+      onclick={handleClickSettings}
+      testId="nav-avatar"
+      title={$profileViewModelStore.displayName}
+    >
+      <Avatar
+        color={$profileViewModelStore.profilePicture.color}
+        image={$profileViewModelStore.profilePicture.picture}
+        initials={$profileViewModelStore.initials}
+      />
+    </LinearStrip.Item>
+  {/if}
+{/snippet}
 
 <div
   class={cx(
@@ -136,10 +180,9 @@
     <div class="h-16 w-full shrink-0 grow-0 basis-auto [-webkit-app-region:drag]"></div>
   {/if}
 
-  <VerticalNavigationStrip
-    class={cx('pb-6', import.meta.env.BUILD_PLATFORM === 'macos' ? 'pt-2' : 'pt-2.5')}
-    {avatar}
-    {endItems}
-    {startItems}
+  <LinearStrip
+    {end}
+    {start}
+    class={cx('pb-6', import.meta.env.BUILD_PLATFORM === 'macos' ? 'pt-1' : 'pt-2.5')}
   />
 </div>

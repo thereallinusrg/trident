@@ -47,6 +47,12 @@ const config: StorybookConfig = {
                 }),
                 ...(existingConfig.plugins ?? []),
             ],
+            build: {
+                ...(existingConfig.build ?? {}),
+                // Note: Lightning CSS (Vite's default CSS minifier) cannot parse the
+                // `@container anchored(...)` queries used by some components.
+                cssMinify: false,
+            },
             optimizeDeps: {
                 ...(existingConfig.optimizeDeps ?? {}),
                 exclude: ['@threema/dom', ...(existingConfig.optimizeDeps?.exclude ?? [])],
@@ -55,5 +61,5 @@ const config: StorybookConfig = {
     },
 };
 
-// eslint-disable-next-line import/no-default-export
+// eslint-disable-next-line import-x/no-default-export
 export default config;

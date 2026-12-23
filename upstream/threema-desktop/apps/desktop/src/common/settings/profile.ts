@@ -1,7 +1,7 @@
 import * as v from '@badrap/valita';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
-import {intoUnsignedLong} from '@threema/ts-utils/number/into-unsigned-long';
-import {unixTimestampToDateMs} from '@threema/ts-utils/number/unix-timestamp-to-date-ms';
+import {u64ToUnsignedLong} from '@threema/ts-utils/conversion/u64-to-unsigned-long';
+import {unixTimestampToDateMs} from '@threema/ts-utils/conversion/unix-timestamp-to-date-ms';
 
 import {WorkAvailabilityStatusCategory, WorkAvailabilityStatusCategoryUtils} from '~/common/enum';
 import * as proto from '~/common/internal-protobuf/settings';
@@ -57,7 +57,7 @@ const PROFILE_SETTINGS_SCHEMA = v
         profilePicture: v
             .object({
                 blob: instanceOf<ReadonlyUint8Array>(Uint8Array),
-                // TODO(DESK-1612) Make these fields mandatory.
+                // TODO(DESK-1612): Make these fields mandatory.
                 blobId: instanceOf(Uint8Array)
                     .map((val) => ensureBlobId(val))
                     .optional(),
@@ -68,8 +68,14 @@ const PROFILE_SETTINGS_SCHEMA = v
             .optional(),
         profilePictureShareWith: v
             .record()
-            .map(simplifyProfilePictureShareWith)
-            .default<ProfilePictureShareWith>({group: 'everyone'}),
+            // Note: The value is a decoded protobuf message (with all fields set), so only
+            //       check that it is an object here.
+            .map((value) =>
+                simplifyProfilePictureShareWith(
+                    value as unknown as proto.ProfileSettings_ProfilePictureShareWith,
+                ),
+            )
+            .optional<ProfilePictureShareWith>(() => ({group: 'everyone'})),
         workAvailabilityStatus: nullOptional(
             v.object({
                 category: v
@@ -77,10 +83,10 @@ const PROFILE_SETTINGS_SCHEMA = v
                     .map((value) => WorkAvailabilityStatusCategoryUtils.fromNumber(value)),
                 description: v.string(),
             }),
-        ).default<WorkAvailabilityStatus>({
+        ).optional<WorkAvailabilityStatus>(() => ({
             category: WorkAvailabilityStatusCategory.NONE,
             description: '',
-        }),
+        })),
     })
     .rest(v.unknown());
 
@@ -143,7 +149,7 @@ export const PROFILE_SETTINGS_CODEC: SettingsCategoryCodec<'profile'> = {
             profilePictureKey: profilePicture.key,
             profilePictureLastUploadedAt:
                 settings.profilePicture?.lastUploadedAt !== undefined
-                    ? intoUnsignedLong(BigInt(settings.profilePicture.lastUploadedAt.getTime()))
+                    ? u64ToUnsignedLong(BigInt(settings.profilePicture.lastUploadedAt.getTime()))
                     : undefined,
             profilePictureShareWith,
             workAvailabilityStatus: settings.workAvailabilityStatus,

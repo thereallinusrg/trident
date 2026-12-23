@@ -5,8 +5,8 @@ import type {
     TextEncodable,
 } from '@threema/protocol/structbuf/csp/e2e';
 import {UTF8} from '@threema/ts-utils/codec/utf8';
+import {u64ToHexLe} from '@threema/ts-utils/conversion/u64-to-hex-le';
 import {ensureError} from '@threema/ts-utils/meta/ensure-error';
-import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
 
 import {
     CspE2eConversationType,
@@ -58,8 +58,8 @@ export class OutgoingConversationMessageTask<TReceiver extends AnyReceiver>
     private readonly _log: Logger;
 
     /**
-     * Create a new instance of this task. Note that the {@param _messageModelStore} must belong to
-     * the {@param _receiverModel}.
+     * Create a new instance of this task. Note that the `_messageModelStore` must belong to
+     * the `_receiverModel`.
      */
     public constructor(
         private readonly _services: ServicesForTasks,
@@ -85,9 +85,23 @@ export class OutgoingConversationMessageTask<TReceiver extends AnyReceiver>
             case 'file':
             case 'image':
             case 'video':
-            case 'audio':
-                uploadedBlobBytes = await this._messageModelStore.get().controller.uploadBlobs();
+            case 'audio': {
+                const {controller} = this._messageModelStore.get();
+
+                // In case the message has been removed before upload started
+                if (!controller.lifetimeGuard.active.get()) {
+                    this._log.info('Discarding because message has been removed');
+                    return;
+                }
+                uploadedBlobBytes = await controller.uploadBlobs();
+
+                // In case the message has been removed after upload finished
+                if (!controller.lifetimeGuard.active.get()) {
+                    this._log.info('Discarding because message has been removed during upload');
+                    return;
+                }
                 break;
+            }
             case 'poll':
             case 'text':
                 // Nothing to upload
@@ -96,7 +110,8 @@ export class OutgoingConversationMessageTask<TReceiver extends AnyReceiver>
                 unreachable(messageType);
         }
 
-        // TODO(DESK-2224) Regenerate video thumbnail for outbound video
+        // TODO(DESK-2224): Regenerate video thumbnail for outbound video.
+        //
         // Now that blobs are uploaded for the recipient (using low resolution/quality to optimize
         // network traffic and server load), we can re-generate the image thumbnail in a slightly
         // higher resolution, as an optimization for the local user.

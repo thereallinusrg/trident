@@ -838,6 +838,7 @@ export enum TransactionScope {
     NEW_DEVICE_SYNC = 6,
     DROP_DEVICE = 7,
     WORK_SYNC_DELTA = 8,
+    O2O_CALL = 9,
 }
 /** @generate convert */
 export enum TypingIndicatorPolicy {
@@ -964,6 +965,7 @@ export enum ElectronIpcCommand {
     BEFORE_RESTART = 'beforeRestart',
     CHECK_FALLBACK_OPP_FILE = 'checkFallbackOppFile',
     CHECK_OPP_FILE = 'checkOppFile',
+    CHECK_PROFILE_VERSION_COMPATIBILITY = 'checkProfileVersionCompatibility',
     CLEAR_LOG_FILES = 'clearLogFiles',
     CLOSE_APP = 'closeApp',
     DELETE_PROFILE_AND_RESTART = 'deleteProfileAndRestart',
@@ -979,6 +981,7 @@ export enum ElectronIpcCommand {
     GET_SPELLCHECK = 'getSpellcheck',
     GET_SYSTEM_INFO = 'getSystemInfo',
     GET_TEST_DATA = 'getTestData',
+    GET_UPDATE_FAILED_LAUNCH_PARAMETER = 'getUpdateFailedLaunchParameter',
     INVALID_CERTIFICATE_PINS = 'invalidCertificatePins',
     IS_FILE_LOGGING_ENABLED = 'isFileLoggingEnabled',
     LOAD_USER_PASSWORD = 'loadUserPassword',

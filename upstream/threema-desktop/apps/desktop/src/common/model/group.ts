@@ -1,8 +1,8 @@
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
 import {byteEquals} from '@threema/ts-utils/byte/byte-equals';
+import {u64ToHexLe} from '@threema/ts-utils/conversion/u64-to-hex-le';
 import type {u53} from '@threema/ts-utils/integer/u53';
 import {AsyncLock} from '@threema/ts-utils/lock/async-lock';
-import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
 import {SequenceNumberU53} from '@threema/ts-utils/sequence-number/sequence-number-u53';
 import {getGraphemeClusters} from '@threema/ts-utils/string/get-grapheme-clusters';
 
@@ -133,7 +133,7 @@ export function getDisplayName(
         memberNames.unshift(creator.get().view.displayName);
     }
 
-    // TODO(DESK-1570) Move this to correctly display the user with the 'Me' string.
+    // TODO(DESK-1570): Move this to correctly display the user with the 'Me' string.
     if (userState === GroupUserState.MEMBER) {
         memberNames.push(
             services.model.user.profileSettings.get().view.nickname ??
@@ -432,6 +432,32 @@ function all(services: ServicesForModel): LocalSetStore<ModelStore<Group>> {
             },
         });
     });
+}
+
+/**
+ * Run the Group Call Refresh Steps for every group, as mandated by step 7 of the Application Start
+ * Steps.
+ *
+ * Note: Groups without any group call running are implicitly skipped because the
+ * refresh steps are a no-op for them.
+ */
+function refreshCallsOfAllGroups(services: ServicesForModel, log: Logger): void {
+    const groupUids = services.db.getGroupUidsWithRunningCalls();
+    if (groupUids.length === 0) {
+        return;
+    }
+    log.info(`Running the group call refresh steps for ${groupUids.length} group(s)`);
+    for (const {groupUid} of groupUids) {
+        try {
+            getByUid(services, groupUid, Existence.ENSURED);
+        } catch (error) {
+            // Don't let a single broken group prevent the remaining groups from being refreshed.
+            log.error(
+                `Unable to run the group call refresh steps for group with UID ${groupUid}`,
+                error,
+            );
+        }
+    }
 }
 
 /** @inheritdoc */
@@ -1161,9 +1187,7 @@ export class GroupModelController implements GroupController {
             // Precondition: Abort if the group has been left or does not exist.
             const precondition = (): boolean => {
                 const group_ = this._services.model.groups.getByUid(this.uid);
-                return (
-                    group_ !== undefined && group_.get().view.userState === GroupUserState.MEMBER
-                );
+                return group_?.get().view.userState === GroupUserState.MEMBER;
             };
 
             let membersToAdd: readonly ModelStore<Contact>[] = [];
@@ -1399,7 +1423,7 @@ export class GroupModelController implements GroupController {
         // Precondition: Abort if the group has been left or does not exist.
         const precondition = (): boolean => {
             const group_ = this._services.model.groups.getByUid(this.uid);
-            return group_ !== undefined && group_.get().view.userState === GroupUserState.MEMBER;
+            return group_?.get().view.userState === GroupUserState.MEMBER;
         };
 
         // Propagate the change to all members through the CSP protocol.
@@ -1831,6 +1855,11 @@ export class GroupModelRepository implements GroupRepository {
         return all(this._services);
     }
 
+    /** @inheritdoc */
+    public refreshCallsOfAllGroups(): void {
+        refreshCallsOfAllGroups(this._services, this._log);
+    }
+
     public getProfilePicture(uid: DbGroupUid): ModelStore<ProfilePicture> | undefined {
         return this.getByUid(uid)?.get().controller.profilePicture;
     }
@@ -1898,7 +1927,7 @@ export class GroupModelRepository implements GroupRepository {
         // and abort these steps.
         const precondtion = (): boolean => {
             const group_ = this._services.model.groups.getByUid(group.ctx);
-            return group_ !== undefined && group_.get().view.userState === GroupUserState.MEMBER;
+            return group_?.get().view.userState === GroupUserState.MEMBER;
         };
 
         const creatorIdentity = getIdentityString(this._services.device, group.get().view.creator);
@@ -1934,7 +1963,7 @@ export class GroupModelRepository implements GroupRepository {
         switch (result) {
             case 'success':
                 if (mode.shouldDelete) {
-                    // TODO(DESK-1824) Make sure the group is not needed anymore after deleting the
+                    // TODO(DESK-1824): Make sure the group is not needed anymore after deleting the
                     // corresponding database entry.
                     //
                     // anyway, we can delete the underlying data from the database here and pass

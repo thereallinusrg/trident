@@ -1,7 +1,7 @@
 import {TweetNaClBackend} from '@threema/crypto/tweetnacl';
 import {NonceScopeUtils} from '@threema/protocol/enum';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
-import {bytesToHex} from '@threema/ts-utils/byte/bytes-to-hex';
+import {bytesToHex} from '@threema/ts-utils/conversion/bytes-to-hex';
 import type {u53} from '@threema/ts-utils/integer/u53';
 import {tag} from '@threema/ts-utils/meta/newtype';
 import {expect} from 'chai';
@@ -2069,7 +2069,7 @@ export function backendTests(
                     const uid = db.addNonce(scope, randomNonce);
                     expect(uid >= 0n, 'Nonce UID should be a database uid');
 
-                    // eslint-disable-next-line @typescript-eslint/no-loop-func
+                    // eslint-disable-next-line no-loop-func
                     expect(() => db.addNonce(scope, randomNonce)).to.throw();
                 }
             });
@@ -2111,7 +2111,7 @@ export function backendTests(
                         .map(() => makeRandomNonceHash());
                     db.addNonce(scope, unwrap(randomNonces[0]));
 
-                    // eslint-disable-next-line @typescript-eslint/no-loop-func
+                    // eslint-disable-next-line no-loop-func
                     expect(() => db.addNonces(scope, randomNonces)).to.throw();
                 }
             });

@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import {builtinModules} from 'node:module';
+import * as path from 'node:path';
 import * as process from 'node:process';
 
 import * as v from '@badrap/valita';
@@ -9,12 +10,11 @@ import type {u53} from '@threema/ts-utils/integer/u53';
 import {unreachable} from '@threema/ts-utils/meta/unreachable';
 import cjsExternals from '@threema/vite-plugin-commonjs-externals';
 import {subresourceIntegrityPlugin} from '@threema/vite-plugin-subresource-integrity';
-import type {ConfigEnv as ViteConfigEnv, UserConfig, LibraryOptions, Rollup} from 'vite';
+import type {ConfigEnv as ViteConfigEnv, UserConfig, LibraryOptions, Rolldown} from 'vite';
 import istanbulPlugin from 'vite-plugin-istanbul';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 // Imports cannot be absolute in this file.
-import {KiB, MiB} from '../src/common/types';
+import {KiB, MiB} from '../src/common/types.ts';
 
 import {
     BUILD_ENTRIES,
@@ -32,7 +32,7 @@ import {
     determineDeepLinkScheme,
     determineMobileAppName,
     isBuildFlavor,
-} from './base';
+} from './base.js';
 import {readCustomConfig} from './custom-config.mjs';
 
 /**
@@ -42,6 +42,7 @@ const PACKAGE_JSON_SCHEMA = v
     .object({
         version: v.string(),
         versionCode: v.number(),
+        minCompatibleVersionCode: v.number(),
         electron: v
             .object({
                 external: v.array(v.string()),
@@ -126,6 +127,7 @@ function makeBuildConfig(environment: BuildEnvironment): BuildConfig {
                 SAFE_SERVER_URL: 'https://safe-{backupIdPrefix8}.threema.ch/',
                 RENDEZVOUS_SERVER_URL:
                     'wss://rendezvous-{rendezvousPathPrefix4}.threema.ch/{rendezvousPathPrefix8}/',
+                // eslint-disable-next-line @typescript-eslint/no-deprecated
                 WORK_SERVER_LEGACY_URL: 'https://ds-apip-work.threema.ch/',
                 WORK_SERVER_URL: 'https://work.threema.ch/',
                 UPDATE_SERVER_URL: 'https://releases.threema.ch/desktop/',
@@ -151,6 +153,7 @@ function makeBuildConfig(environment: BuildEnvironment): BuildConfig {
                 SAFE_SERVER_URL: 'https://safe-{backupIdPrefix8}.threema.ch/', // Does not have a sandboxed version
                 RENDEZVOUS_SERVER_URL:
                     'wss://rendezvous-{rendezvousPathPrefix4}.test.threema.ch/{rendezvousPathPrefix8}/',
+                // eslint-disable-next-line @typescript-eslint/no-deprecated
                 WORK_SERVER_LEGACY_URL: 'https://ds-apip-work.test.threema.ch/',
                 WORK_SERVER_URL: 'https://work.test.threema.ch/',
                 UPDATE_SERVER_URL: 'https://releases.threema.ch/desktop/',
@@ -169,6 +172,7 @@ function makeBuildConfig(environment: BuildEnvironment): BuildConfig {
                 BLOB_SERVER_URL: undefined,
                 SAFE_SERVER_URL: undefined,
                 RENDEZVOUS_SERVER_URL: undefined,
+                // eslint-disable-next-line @typescript-eslint/no-deprecated
                 WORK_SERVER_LEGACY_URL: undefined,
                 WORK_SERVER_URL: undefined,
                 UPDATE_SERVER_URL: 'https://releases.threema.ch/desktop/',
@@ -251,7 +255,7 @@ function makeConfig(pkg: PackageJson, env: ConfigEnv): Omit<ImportMeta['env'], '
 
     let shortAppName;
     let appName;
-    let deepLink: string | undefined = undefined;
+    let deepLink: string;
     let presetOppfUrl: {readonly full: string} | undefined = undefined;
     let appIdentifier: string | undefined = undefined;
     if (buildFlavor === 'custom-onprem') {
@@ -320,6 +324,7 @@ function makeConfig(pkg: PackageJson, env: ConfigEnv): Omit<ImportMeta['env'], '
         BUILD_TARGET: env.target,
         BUILD_VERSION: pkg.version,
         BUILD_VERSION_CODE: pkg.versionCode,
+        BUILD_MIN_COMPATIBLE_VERSION_CODE: pkg.minCompatibleVersionCode,
         BUILD_VARIANT: env.variant,
         BUILD_ENVIRONMENT: env.environment,
         BUILD_FLAVOR: buildFlavor,
@@ -351,6 +356,7 @@ function makeConfig(pkg: PackageJson, env: ConfigEnv): Omit<ImportMeta['env'], '
         FILE_STORAGE_PATH: ['data', 'files'],
         DATABASE_PATH: ['data', 'threema.sqlite'],
         ELECTRON_SETTINGS_PATH: ['data', 'electron-settings.json'],
+        PROFILE_VERSION_PATH: ['data', 'profile-version.json'],
         ARGON2_MIN_MEMORY_BYTES: env.entry === 'mocha-tests' ? 100 * KiB : 128 * MiB,
         SAFE_STORAGE_PASSWORD_PATH: ['data', 'keystorage.password.bin'],
 
@@ -500,6 +506,11 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
     const pkg = PACKAGE_JSON_SCHEMA.parse(
         JSON.parse(fs.readFileSync('./package.json', {encoding: 'utf8'})),
     );
+    if (pkg.minCompatibleVersionCode > pkg.versionCode) {
+        throw new Error(
+            `package.json: minCompatibleVersionCode (${pkg.minCompatibleVersionCode}) must not be greater than versionCode (${pkg.versionCode})`,
+        );
+    }
 
     // Determine config
     const config = makeConfig(pkg, env);
@@ -509,6 +520,11 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
         // Node builtin modules
         ...builtinModules.map((mod) => `node:${mod}`),
     ];
+    const externalRegExps = [
+        ...external,
+        // Electron externals
+        ...pkg.electron.external,
+    ].map((dependency: string) => new RegExp(`^${escapeRegex(dependency)}(\\/.+)?$`, 'u'));
 
     // Determine plugins
     const plugins = {
@@ -525,38 +541,7 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
                       forceBuildInstrument: true,
                   })
                 : undefined,
-        commonjsExternals: cjsExternals({
-            externals: [
-                ...external,
-                // Electron externals
-                ...pkg.electron.external,
-            ].map((dependency: string) => new RegExp(`^${escapeRegex(dependency)}(\\/.+)?$`, 'u')),
-        }),
-        tsconfigPaths: tsconfigPaths({
-            projects: [
-                // Sources
-                './app/tsconfig.json',
-                './cli/tsconfig.json',
-                './common/tsconfig.json',
-                './common/enum/tsconfig.json',
-                './common/dom/tsconfig.json',
-                './common/node/tsconfig.json',
-                './electron/tsconfig.json',
-                './worker/backend/tsconfig.json',
-                './worker/backend/electron/tsconfig.json',
-
-                // Tests
-                './test/common/tsconfig.json',
-                './test/karma/tsconfig.json',
-                './test/karma/app/tsconfig.json',
-                './test/karma/common/tsconfig.json',
-                './test/karma/common/dom/tsconfig.json',
-                './test/karma/worker/backend/tsconfig.json',
-                './test/mocha/tsconfig.json',
-                './test/mocha/app/tsconfig.json',
-                './test/mocha/common/tsconfig.json',
-            ],
-        }),
+        commonjsExternals: cjsExternals({externals: externalRegExps}),
         // Tailwind CSS (used alongside the existing SCSS theme). Must come before the Svelte
         // plugin. Only relevant for the `app` entry, which is the only one that bundles CSS.
         tailwind: env.entry === 'app' ? tailwindcss() : undefined,
@@ -585,17 +570,25 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
                 : undefined,
     } as const;
 
-    // Determine rollup options
+    // Determine rolldown options
     let lib: LibraryOptions | undefined;
-    const rollupOptions: {
-        input?: Rollup.InputOption;
-        output?: Rollup.OutputOptions;
-    } = {};
+    //
+    // Note: The `commonjsExternals` plugin rewrites imports of external modules to `require()`
+    //       calls. Unlike Rollup, Rolldown also resolves and bundles `require()` calls, so the
+    //       external modules must be declared as such explicitly.
+    const rolldownOptions: {
+        external: Rolldown.ExternalOption;
+        input?: Rolldown.InputOption;
+        output?: Rolldown.OutputOptions;
+    } = {external: externalRegExps};
     switch (env.entry) {
         case 'app':
-            rollupOptions.input = {
-                index: './src/index.html',
-                screenshare: './src/screenshare.html',
+            // Note: The paths must be absolute. Vite's dev server dependency scanner resolves them
+            //       relative to `root`, while the build resolves them relative to the working
+            //       directory.
+            rolldownOptions.input = {
+                index: path.resolve('./src/index.html'),
+                screenshare: path.resolve('./src/screenshare.html'),
             };
             break;
         case 'cli':
@@ -603,7 +596,7 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
                 entry: './cli/bin.ts',
                 formats: ['cjs'],
             };
-            rollupOptions.output = {
+            rolldownOptions.output = {
                 entryFileNames: '[name].cjs',
             };
             break;
@@ -614,20 +607,20 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
                 entry: `./electron/${env.entry}.ts`,
                 formats: ['cjs'],
             };
-            rollupOptions.output = {
+            rolldownOptions.output = {
                 entryFileNames: '[name].cjs',
             };
             break;
         case 'karma-tests':
-            rollupOptions.input = './src/test/karma/run-specs.ts';
-            rollupOptions.output = {
+            rolldownOptions.input = './src/test/karma/run-specs.ts';
+            rolldownOptions.output = {
                 entryFileNames: '[name].js',
                 format: 'iife',
             };
             break;
         case 'mocha-tests':
-            rollupOptions.input = './src/test/mocha/run-specs.ts';
-            rollupOptions.output = {
+            rolldownOptions.input = './src/test/mocha/run-specs.ts';
+            rolldownOptions.output = {
                 entryFileNames: '[name].cjs',
                 format: 'iife',
             };
@@ -639,13 +632,22 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
     return {
         root: './src',
         base: './',
+        resolve: {
+            // Resolve the `paths` of the closest `tsconfig.json` of each importing file.
+            tsconfigPaths: true,
+        },
         publicDir: env.entry === 'app' ? './public' : false,
         clearScreen: false,
         build: {
-            target:
+            target: [
                 // Highest bar is currently: FinalizationRegistry
                 // https://caniuse.com/mdn-javascript_builtins_finalizationregistry
-                ['chrome110', 'node24'],
+                'chrome110',
+                'node24',
+                // The karma tests also run in Firefox, whose version in CI (91) does not support
+                // e.g. class static blocks (used by some dependencies).
+                ...(env.entry === 'karma-tests' ? ['firefox91'] : []),
+            ],
             outDir: `../build/${env.target}/${env.entry}`,
             emptyOutDir: true,
             assetsDir: '',
@@ -654,7 +656,7 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
             // TODO(DESK-781): Use: minify: env.mode === 'production',
             minify: false,
             reportCompressedSize: false,
-            rollupOptions,
+            rolldownOptions,
             sourcemap:
                 env.entry === 'mocha-tests' || env.entry === 'karma-tests' ? 'inline' : false,
         },
@@ -695,6 +697,7 @@ export default function defineConfig(viteEnv: ViteConfigEnv): UserConfig {
         },
         worker: {
             format: 'iife',
+            rolldownOptions: {external: externalRegExps},
             plugins: () =>
                 Object.values(plugins)
                     .filter(

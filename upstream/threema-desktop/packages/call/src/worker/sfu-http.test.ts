@@ -2,9 +2,8 @@ import {ensureBaseUrl} from '@threema/domain';
 import {group_call} from '@threema/protocol/protobuf';
 import {creator, creatorForMap} from '@threema/protocol/protobuf/utils';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
-import type {u64} from '@threema/ts-utils/integer/u64';
+import {u64ToUnsignedLong} from '@threema/ts-utils/conversion/u64-to-unsigned-long';
 import {unwrap} from '@threema/ts-utils/meta/unwrap';
-import {intoUnsignedLong} from '@threema/ts-utils/number/into-unsigned-long';
 import {ensureDtlsFingerprint} from '@threema/webrtc/sdp';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -110,12 +109,14 @@ function encodeCallState(
             creator(group_call.CallState, {
                 padding: NO_PADDING,
                 stateCreatedBy: 1,
-                stateCreatedAt: intoUnsignedLong(1337n as u64),
+                stateCreatedAt: u64ToUnsignedLong(1337n),
                 participants: creatorForMap(
                     group_call.CallState.Participant,
                     participants.map(([participantId, identity, nickname]) => [
                         participantId,
                         creator(group_call.CallState.Participant, {
+                            participationState:
+                                group_call.CallState.Participant.ParticipationState.PARTICIPATING,
                             threema: creator(group_call.CallState.Participant.Normal, {
                                 identity,
                                 nickname,
@@ -133,7 +134,7 @@ function encodePeekResponse(encryptedCallState?: Uint8Array): Uint8Array<ArrayBu
     return Uint8Array.from(
         group_call.SfuHttpResponse.Peek.encode(
             creator(group_call.SfuHttpResponse.Peek, {
-                startedAt: intoUnsignedLong(42n as u64),
+                startedAt: u64ToUnsignedLong(42n),
                 maxParticipants: 16,
                 encryptedCallState,
             }),
@@ -145,9 +146,10 @@ function encodeJoinResponse(dtlsFingerprint: Uint8Array = bytes(32)): Uint8Array
     return Uint8Array.from(
         group_call.SfuHttpResponse.Join.encode(
             creator(group_call.SfuHttpResponse.Join, {
-                startedAt: intoUnsignedLong(42n as u64),
+                startedAt: u64ToUnsignedLong(42n),
                 maxParticipants: 16,
                 participantId: 3,
+                participantUid: undefined,
                 addresses: [
                     creator(group_call.SfuHttpResponse.Join.Address, {
                         protocol: group_call.SfuHttpResponse.Join.Address.Protocol.UDP,
@@ -252,6 +254,20 @@ describe.each([
                 startedAt: new Date(42),
                 maxParticipants: 16,
                 participants: undefined,
+            });
+        });
+
+        it('omits the authorization header when no token is provided', async () => {
+            // Arrange
+            respond = () => new Response(encodePeekResponse());
+
+            // Act
+            await client.peek(callData(), undefined);
+
+            // Assert
+            expect(unwrap(REQUESTS[0]).init.headers).toStrictEqual({
+                'content-type': 'application/octet-stream',
+                'user-agent': USER_AGENT,
             });
         });
 
@@ -363,11 +379,11 @@ describe.each([
             const assertion = expectGroupCallError(client.peek(callData(), TOKEN), {
                 kind: 'sfu-timeout',
             });
-            await vi.advanceTimersByTimeAsync(5_000);
+            await vi.advanceTimersByTimeAsync(15_000);
             const error = await assertion;
 
             // Assert
-            expect(error.message).toBe('Timer timed out after 5000ms');
+            expect(error.message).toBe('Timer timed out after 15000ms');
             expect(unwrap(unwrap(REQUESTS[0]).init.signal).aborted).toBe(true);
         });
     });

@@ -4,7 +4,7 @@
 <script lang="ts" generics="THandlerProps = never">
   import {AsyncLock} from '@threema/ts-utils/lock/async-lock';
   import {TIMER} from '@threema/ts-utils/timer/global-timer';
-  import {AvatarSelectionSummary, type AvatarSelectionSummaryItem} from '@threema/ui';
+  import {Avatar, AvatarGrid, Icon} from '@threema/ui';
   import {onDestroy} from 'svelte';
   import {SvelteMap} from 'svelte/reactivity';
 
@@ -18,6 +18,7 @@
   } from '~/app/ui/components/partials/receiver-preview-list/props';
   import {transformContextMenuItemsToContextMenuOptions} from '~/app/ui/components/partials/receiver-preview-list/transformers';
   import {i18n} from '~/app/ui/i18n';
+  import {getReceiverContactTypeIconInfo} from '~/app/ui/utils/receiver';
   import {reactive, type SvelteNullableBinding} from '~/app/ui/utils/svelte';
   import type {DbContactReceiverLookup} from '~/common/db';
   import {assertUnreachable} from '~/common/utils/assert';
@@ -72,7 +73,7 @@
    * profile pictures, so that the `$effect` which loads them does not depend on the state it writes
    * to.
    */
-  const avatarSelectionSummaryItemData = $derived(
+  const avatarGridItems = $derived(
     summaryItems === undefined
       ? []
       : summaryItems.flatMap((item) => {
@@ -84,12 +85,13 @@
           }
 
           const {name, lookup, initials, color} = receiver;
+          const key = profilePictureKeyFor(lookup);
 
           return receiver.isCreator !== true && interaction.isSelected
             ? {
                 actions: {
                   remove: {
-                    label: $i18n.t('groups.action--remove-member', {name}),
+                    ariaLabel: $i18n.t('groups.action--remove-member', {name}),
                     onclick: () => oninteraction?.({type: 'select', receiver, selected: false}),
                   },
                 },
@@ -97,19 +99,13 @@
                 description: $i18n.t('contacts.hint--profile-picture', {name}),
                 id: itemData.id,
                 initials,
-                key: profilePictureKeyFor(lookup),
+                key,
                 label: name,
-                lookup,
+                image: profilePictures.get(key),
+                receiver,
               }
             : [];
         }),
-  );
-
-  const avatarSelectionSummaryItems: AvatarSelectionSummaryItem[] = $derived(
-    avatarSelectionSummaryItemData.map(({key, lookup, ...rest}) => ({
-      ...rest,
-      image: profilePictures.get(key),
-    })),
   );
 
   /**
@@ -121,11 +117,12 @@
    * profile picture of the same contact more than once (compare the cache lock of the
    * `ProfilePictureService`).
    */
-  async function updateProfilePictures(
-    contacts: typeof avatarSelectionSummaryItemData,
-  ): Promise<void> {
+  async function updateProfilePictures(contacts: typeof avatarGridItems): Promise<void> {
     await profilePictureLock.with(async () => {
-      for (const {key, lookup} of contacts) {
+      for (const {
+        key,
+        receiver: {lookup},
+      } of contacts) {
         if (profilePictureUnsubscribers.has(key)) {
           continue;
         }
@@ -201,7 +198,7 @@
   });
 
   $effect(() => {
-    updateProfilePictures(avatarSelectionSummaryItemData).catch(assertUnreachable);
+    updateProfilePictures(avatarGridItems).catch(assertUnreachable);
   });
 
   onDestroy(() => {
@@ -216,16 +213,42 @@
 </script>
 
 <div bind:this={containerElement} class="container">
-  {#if avatarSelectionSummaryItems.length > 0}
+  {#if avatarGridItems.length > 0}
     <div class="px-4 pb-3">
-      <AvatarSelectionSummary
+      <AvatarGrid
         heading={$i18n.t(
           'groups.label--members-selected',
           '{n, plural, =1 {1 member selected} other {# members selected}}',
-          {n: avatarSelectionSummaryItems.length},
+          {n: avatarGridItems.length},
         )}
-        items={avatarSelectionSummaryItems}
-      />
+        items={avatarGridItems}
+      >
+        {#snippet itemDecorations({actions, receiver})}
+          {@const contactTypeIconInfo = getReceiverContactTypeIconInfo(receiver, $i18n)}
+          <Avatar.Charm
+            class="bg-grey-400"
+            position={{type: 'radial', degrees: 45, offsetPx: {x: -1, y: 1}}}
+            action={actions.remove}
+          >
+            <Icon class="dark:font-medium" glyph="close" />
+          </Avatar.Charm>
+          {#if contactTypeIconInfo !== undefined}
+            <Avatar.Charm
+              class="items-start justify-end bg-transparent"
+              position={{type: 'radial', degrees: 225, offsetPx: {x: -1, y: 1}}}
+            >
+              <Icon
+                data-branding={contactTypeIconInfo.type}
+                font={{family: 'threema', style: 'filled'}}
+                class="text-sm text-primary-800 dark:font-medium dark:text-primary-500"
+                glyph={contactTypeIconInfo.icon}
+                label={contactTypeIconInfo.description}
+                title={contactTypeIconInfo.description}
+              />
+            </Avatar.Charm>
+          {/if}
+        {/snippet}
+      </AvatarGrid>
     </div>
   {/if}
   {#if items.length === 0}

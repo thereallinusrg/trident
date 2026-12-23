@@ -53,7 +53,8 @@
     "prose--add-contact-instructions-work-directory": "Alternatively, search a contact in the company directory, and add it to your contact list:"
   },
   "conversations": {
-    "label--title-conversations": "Chats"
+    "label--title-conversations": "Chats",
+    "label--unread-messages": "{n, plural, =1 {1 unread message} other {# unread messages}}"
   },
   "dialog--auto-app-update-download": {
     "prose--downloading": "Downloading {shortAppName} {version} for desktop…",
@@ -63,7 +64,8 @@
     "action--confirm": "Retry now",
     "action--dismiss": "Retry later",
     "prose--description-manual-download": "If the automatic update fails, please download and install the update manually:",
-    "prose--info": "Download failed!"
+    "prose--info": "Download failed!",
+    "prose--info-install": "The update could not be installed."
   },
   "dialog--auto-app-update-prompt": {
     "action--confirm": "Update now",
@@ -268,6 +270,10 @@
     "label--title": "{shortAppName} ID",
     "prose--threema-id-description-p1": "When starting the app for the first time, each {shortAppName} user gets a randomly generated 8-digit {shortAppName} ID. This ID is your unique address in {shortAppName} and makes it possible to use {shortAppName} completely anonymously, i.e., without having to disclose any personal information.",
     "prose--threema-id-description-p2": "Your {shortAppName} ID is just one of two components that make up your identity in {shortAppName}. The other one is the so-called key pair (consisting of a public key and a private key) which is essential for the encryption. Your {shortAppName} ID is permanently tied to your public key. While the public key is sent to {shortAppName}’s servers to be distributed to your chat partners, the private key remains on your device, where it is securely stored. All messages directed to you will be individually encrypted with your public key on the sender’s device and can only be decrypted with your personal private key."
+  },
+  "dialog--incompatible-profile-version": {
+    "label--title": "Update Required",
+    "prose--description": "Your profile has already been used with a newer version of {fullAppName} and cannot be opened with this version anymore. Please install the latest version of {fullAppName} to continue."
   },
   "dialog--invalid-credentials-dialog": {
     "error--incorrect-password": "The entered password is incorrect. Please try again.",
@@ -475,8 +481,9 @@
     "error--incorrect-password": "The entered password is incorrect. Please try again.",
     "label--password": "App Password",
     "label--remote-secret-error-blocked": "App Has Been Locked",
+    "label--remote-secret-error-contract-violation": "App Has Been Locked",
+    "label--remote-secret-error-internal-error": "App Has Been Locked",
     "label--remote-secret-error-invalid-credentials": "Invalid Credentials",
-    "label--remote-secret-error-invalid-state": "App Has Been Locked",
     "label--remote-secret-error-mismatch": "DualLock Token Not Found",
     "label--remote-secret-error-network-error": "DualLock Network Error",
     "label--remote-secret-error-not-found": "DualLock Token Not Found",
@@ -488,8 +495,9 @@
     "label--title": "Enter App Password",
     "markup--password-hint": "Forgot password?",
     "prose--remote-secret-error-blocked": "Access to this app has been blocked by your administrator. Please contact your administrator for more information.",
+    "prose--remote-secret-error-contract-violation": "An unknown error in relation to DualLock occurred. Please try again or contact your administrator.",
+    "prose--remote-secret-error-internal-error": "An unknown error in relation to DualLock occurred. Please try again or contact your administrator.",
     "prose--remote-secret-error-invalid-credentials": "Your credentials are invalid. After entering your password, you will be asked to enter valid credentials.",
-    "prose--remote-secret-error-invalid-state": "An unknown error in relation to DualLock occurred. Please try again or contact your administrator.",
     "prose--remote-secret-error-mismatch": "The DualLock token to decrypt your chats could not be found. Please contact your administrator for more information.",
     "prose--remote-secret-error-network-error": "The connection for fetching the DualLock token failed because of a network error. Please try again.",
     "prose--remote-secret-error-not-found": "The DualLock token to decrypt your chats could not be found. Please contact your administrator for more information.",
@@ -723,8 +731,8 @@
     "prose--message-deleted": "This message was deleted",
     "prose--message-edited": "Edited",
     "prose--notification-deleted-message": "This message was deleted",
-    "prose--notification-group-call-start-body": "A group call was started by {name}",
-    "prose--notification-group-call-start-body-generic": "A group call started",
+    "prose--notification-group-call-start-body": "A group call was started by {name} ({timestamp})",
+    "prose--notification-group-call-start-body-generic": "A group call started ({timestamp})",
     "prose--notification-title-group": "{n, plural, =0 {New message from {senderName}} =1 {New message from {senderName}} other {{n} new messages}} in group {recipientName}",
     "prose--notification-title-single": "{n, plural, =0 {New message} =1 {New message} other {{n} new messages}} from {recipientName}",
     "prose--paste-image-in-edit": "It’s not possible to paste a file when editing a message.",
@@ -899,7 +907,7 @@
   "status": {
     "prose--chat-restored": "This device was relinked. Future messages will appear below.",
     "prose--group-call-ended": "Group call has ended",
-    "prose--group-call-started": "{startedBy} has started a group call",
+    "prose--group-call-started": "{startedBy} has started a group call ({timestamp})",
     "prose--group-created-name": "The group name was changed to “{name}”",
     "prose--group-member-changed": "{addedCount, plural, =0 {} =1 {{addedMembers} was added to the group} other {{addedMembers} were added to the group}}{and, plural, =0 {} other {, and }}{removedCount, plural, =0 {} =1 {{removedMembers} was removed from the group} other {{removedMembers} were removed from the group}}",
     "prose--group-members-left": "{leftCount, plural, =0 {} =1 {{leftMembers} left the group} other {{leftMembers} left the group}}",
