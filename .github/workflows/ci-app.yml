@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   app:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       # The 3 GB SDK image plus qmllint's packages don't fit the runner's free disk (as in release.yml).
       - name: Free disk space
@@ -37,6 +37,7 @@ jobs:
       # Syntax only: Qt 5.15's qmllint doesn't know Silica's imports, and the phone runs Qt 5.6 (#73).
       - name: QML syntax (qmllint)
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends qtdeclarative5-dev-tools
           find app/qml -name '*.qml' -print0 | xargs -0 -n 1 /usr/lib/qt5/bin/qmllint
       - name: Build app/ in the Sailfish SDK image

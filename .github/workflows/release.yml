@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   rpm:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
@@ -61,7 +61,7 @@ jobs:
   # Gets the built files only, never the sources or the build tools, and the write permissions.
   publish:
     needs: rpm
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
       id-token: write
