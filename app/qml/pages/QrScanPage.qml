@@ -25,7 +25,7 @@ Page {
             return
         }
         done = true
-        camera.stop()
+        camera.cameraState = Camera.UnloadedState
         scanned(match[1], match[2].toLowerCase())
     }
 
@@ -96,7 +96,9 @@ Page {
         if (status === PageStatus.Active && !done) {
             camera.start()
         } else if (status === PageStatus.Deactivating) {
-            camera.stop()
+            // Unloaded, not only stopped, as in CameraPage: released now rather than when garbage-collected.
+            camera.cameraState = Camera.UnloadedState
         }
     }
+    Component.onDestruction: camera.cameraState = Camera.UnloadedState
 }

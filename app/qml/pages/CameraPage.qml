@@ -31,15 +31,23 @@ Page {
     allowedOrientations: Orientation.Portrait
     backNavigation: !recording && !finishing
 
+    // Off the screen the camera is unloaded, not only stopped: that releases the device at once. A camera only
+    // stopped stays loaded until the page's Camera is garbage-collected, and that teardown, at some later moment,
+    // ended the app (found on the Jolla: emptying a chat after taking a photo quit Trident).
+    function release() {
+        camera.cameraState = Camera.UnloadedState
+    }
+
     onActiveChanged: {
         if (active) {
             camera.start()
         } else if (recording) {
             stopRecording()
         } else if (!finishing) {
-            camera.stop()
+            release()
         }
     }
+    Component.onDestruction: release()
 
     function fail(message) {
         finishing = false
@@ -105,7 +113,7 @@ Page {
 
     function captured(path, mediaType) {
         if (!active) {
-            camera.stop()
+            release()
         }
         var dialog = pageStack.push(Qt.resolvedUrl("SendFilesDialog.qml"), {
             files: [{path: path, fileName: path.split("/").pop(), mediaType: mediaType}],
