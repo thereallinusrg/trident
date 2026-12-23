@@ -5,6 +5,24 @@ threema-desktop that Trident had to follow, and how. The backend typecheck again
 (CI `backend` job, `pnpm run lint:tsc`); fix drift in `backend/`, never with casts or patches. Also list toolchain
 and dependency moves, since they change what runs on the phone.
 
+## v2.0-beta68 → v2.0-beta69
+
+- **Vite 7 → 8 (rolldown).** In CJS output rolldown turns `import.meta.url` into `{}.url`, so libthreema's
+  wasm-bindgen init ran `new URL("data:application/wasm;…", "undefined")` and the backend worker exited ("Invalid
+  URL"). The build and typecheck passed; only `pnpm test` caught it. `backend/vite.config.ts` now defines
+  `import.meta.url` as the bundle's own `file:` URL. The wasm is still inlined as a `data:` URL.
+- **DOM types leak into `common/` explicitly now.** `web-streams-polyfill` used to pull in `lib="dom"` silently;
+  upstream replaced that with `common/unsafe-dom-globals.d.ts` (desktop-client#83) in its worker tsconfig.
+  `common/dom/utils/endpoint.ts` (`Window`) and `common/utils/audio.ts` (`AudioBuffer`, `OfflineAudioContext`)
+  failed our typecheck until `backend/tsconfig.json` included that file too.
+- **`@threema/ts-utils` reorganised** (`number/` split into `conversion/` and `integer/`, …). One import in
+  `backend/src/bridge/methods/messages.ts` moved to `@threema/ts-utils/conversion/u64-to-hex-le`.
+- **binaryen pin moved** from `.devcontainer/start.sh` to `packages/libthreema-wasm/package.json` (`.pins.binaryen`,
+  now 133), like protoc. `flake.nix` and `scripts/bump-upstream.sh` read it from there.
+- mediabunny 1.34.4 → 1.65.2 and `@types/qrcode` taken over in `backend/package.json`. `@mediabunny/aac-encoder`
+  stays at 1.35.1 (peer `mediabunny ^1.0.0`; `test/aac-encoder.test.mjs` passes). Node stays 24.22.1. Rust toolchain,
+  hashes and the lock file were updated by the bump script.
+
 ## v2.0-beta66 → v2.0-beta68 (#48)
 
 - **`SystemInfo` gained `osVersion` and `osRelease`** (required, `ud/common/electron-ipc.ts`). The bridge builds its

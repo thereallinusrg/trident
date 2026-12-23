@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 
 import * as v from '@badrap/valita';
-import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
+import {u64ToHexLe} from '@threema/ts-utils/conversion/u64-to-hex-le';
 
 import {MessageDirection} from '~/common/enum';
 import {ensureEmojiReaction, isIdentityString, type MessageId} from '~/common/network/types';

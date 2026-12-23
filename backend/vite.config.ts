@@ -16,6 +16,12 @@ export default function defineConfig(env: ConfigEnv): UserConfig {
     const config = upstreamConfig(env);
     return {
         ...config,
+        define: {
+            ...config.define,
+            // Vite 8 (rolldown) turns import.meta.url into `{}.url` in CJS output, and libthreema's wasm-bindgen
+            // init then fails on `new URL("data:…", "undefined")`. Give it the bundle's own file URL instead.
+            'import.meta.url': 'require("node:url").pathToFileURL(__filename).href',
+        },
         build: {
             ...config.build,
             target: 'node22',

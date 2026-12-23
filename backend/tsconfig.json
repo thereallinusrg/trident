@@ -6,5 +6,11 @@
         "types": ["node"],
         "noEmit": true
     },
-    "include": ["../desktop/src/common/dom/vite-client.d.ts", "src/**/*.ts", "rpc-schema/**/*.ts"]
+    "include": [
+        // Same as upstream since beta69: DOM types that common/ code relies on (desktop-client#83).
+        "../desktop/src/common/unsafe-dom-globals.d.ts",
+        "../desktop/src/common/dom/vite-client.d.ts",
+        "src/**/*.ts",
+        "rpc-schema/**/*.ts"
+    ]
 }
