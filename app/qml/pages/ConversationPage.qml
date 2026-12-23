@@ -57,11 +57,22 @@ Page {
     onAttachedContactChanged: attachDetails()
     onIsGroupChanged: attachDetails()
 
-    // For the details page's pull-down (pin, archive), like the chat list's context menu.
+    // For the details page's pull-down (pin, archive, empty, delete), like the chat list's context menu.
     readonly property string visibility: conversation !== null ? conversation.visibility : ""
 
     function setVisibility(visibility) {
         conversations.setVisibility(conversationId, visibility)
+    }
+
+    // For the details pages' pull-down, like the chat list's context menu. A deleted chat leaves for the chat list.
+    function emptyChat() {
+        conversations.empty(conversationId)
+    }
+
+    function deleteChat() {
+        draft.value = ""
+        conversations.deleteConversation(conversationId)
+        pageStack.pop(pageStack.find(function (p) { return p.objectName === "chats" }))
     }
 
     function loadConversation() {
@@ -1226,7 +1237,7 @@ Page {
                                                + input.textVerticalCenterOffset - input.textTopMargin
                                                - input.textTopPadding
 
-        // A voice message, the current position and files.
+        // A voice message, the current position, the camera and files.
         Item {
             id: attachMenu
             property bool open: false
@@ -1268,6 +1279,15 @@ Page {
                     onClicked: {
                         attachMenu.open = false
                         pageStack.push(Qt.resolvedUrl("LocationDialog.qml"), {conversationId: page.conversationId})
+                    }
+                }
+                // Take a photo or video and send it (Whisperfish: ChatTextInput.qml's cameraButton).
+                IconButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    icon.source: "image://theme/icon-m-camera"
+                    onClicked: {
+                        attachMenu.open = false
+                        pageStack.push(Qt.resolvedUrl("CameraPage.qml"), {chat: page})
                     }
                 }
                 IconButton {

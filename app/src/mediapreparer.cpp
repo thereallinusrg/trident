@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "mediapreparer.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QtEndian>
 #include <QFile>
@@ -173,6 +174,26 @@ void MediaPreparer::prepare(const QString &requestId, const QString &path, bool 
     QThreadPool::globalInstance()->start(new PrepareTask(this, m_outboxDir, requestId, path, sendAsFile));
 }
 
+bool MediaPreparer::makeOutbox(const QString &outboxDir)
+{
+    return QDir().mkpath(outboxDir)
+        && QFile::setPermissions(outboxDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+}
+
+QString MediaPreparer::capturePath(const QString &prefix, const QString &suffix) const
+{
+    if (!makeOutbox(m_outboxDir)) {
+        return QString();
+    }
+    const QDir dir(m_outboxDir);
+    const QString stem = prefix + QLatin1Char('_') + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_hhmmss"));
+    QString path = dir.filePath(stem + QLatin1Char('.') + suffix);
+    for (int i = 2; QFileInfo::exists(path); i++) {
+        path = dir.filePath(stem + QLatin1Char('_') + QString::number(i) + QLatin1Char('.') + suffix);
+    }
+    return path;
+}
+
 QVariantMap MediaPreparer::prepareFile(const QString &outboxDir, const QString &path, bool sendAsFile,
                                        QString *error)
 {
@@ -194,9 +215,7 @@ QVariantMap MediaPreparer::prepareFile(const QString &outboxDir, const QString &
     if (sendAsFile || (!resizable && !keptAsIs && !video)) {
         return file;
     }
-    if (!QDir().mkpath(outboxDir)
-        || !QFile::setPermissions(outboxDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner
-                                                 | QFileDevice::ExeOwner)) {
+    if (!makeOutbox(outboxDir)) {
         *error = QStringLiteral("Can't create %1").arg(outboxDir);
         return QVariantMap();
     }

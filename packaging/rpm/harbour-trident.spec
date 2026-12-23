@@ -29,6 +29,7 @@ Requires:   nemo-qml-plugin-configuration-qt5
 Requires:   libkeepalive
 Requires:   sailfish-components-pickers-qt5
 Requires:   qt5-qtdeclarative-import-multimedia
+Requires:   qt5-qtdeclarative-import-sensors
 Requires:   qt5-qtdeclarative-import-positioning
 Requires:   qr-filter-qml-plugin
 # QAudioInput records voice messages through PulseAudio (#37).

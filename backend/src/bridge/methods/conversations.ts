@@ -50,7 +50,26 @@ async function setVisibility(ctx: SessionContext, params: {
     await conversation.get().controller.updateVisibility.fromLocal(visibility);
     return {};
 }
-export function conversationHandlers(ctx: SessionContext): Pick<RpcHandlers, 'conversations.list' | 'conversations.open' | 'conversations.close' | 'conversations.markRead' | 'conversations.setVisibility' | 'conversations.forwardTargets'> {
+
+/** Desktop's "Empty chat" (`ud/common/viewmodel/conversation/list/item/controller` `clear`): every message and status
+ *  message, on this device only. */
+async function emptyConversation(ctx: SessionContext, conversationId: string): Promise<object> {
+    const {controller} = (await getConversation(ctx, conversationId)).get();
+    await controller.removeAllStatusMessages.direct();
+    await controller.removeAllMessages.direct();
+    return {};
+}
+
+/** Desktop's "Delete chat" (same controller, `delete`): emptied, then without `lastUpdate`, which keeps it in the
+ *  database but out of the chat list until the next message. On this device only. */
+async function deleteConversation(ctx: SessionContext, conversationId: string): Promise<object> {
+    await emptyConversation(ctx, conversationId);
+    const {controller} = (await getConversation(ctx, conversationId)).get();
+    await controller.update.direct({lastUpdate: undefined});
+    return {};
+}
+
+export function conversationHandlers(ctx: SessionContext): Pick<RpcHandlers, 'conversations.list' | 'conversations.open' | 'conversations.close' | 'conversations.markRead' | 'conversations.setVisibility' | 'conversations.empty' | 'conversations.delete' | 'conversations.forwardTargets'> {
     return {
         'conversations.list': async () => await listConversations(ctx),
         'conversations.open': async (params) =>
@@ -58,6 +77,10 @@ export function conversationHandlers(ctx: SessionContext): Pick<RpcHandlers, 'co
         'conversations.close': (params) => closeConversation(ctx, parseParams(CONVERSATION_PARAMS, params).conversationId),
         'conversations.markRead': async (params) => await markRead(ctx, parseParams(CONVERSATION_PARAMS, params).conversationId),
         'conversations.setVisibility': async (params) => await setVisibility(ctx, parseParams(VISIBILITY_PARAMS, params)),
+        'conversations.empty': async (params) =>
+            await emptyConversation(ctx, parseParams(CONVERSATION_PARAMS, params).conversationId),
+        'conversations.delete': async (params) =>
+            await deleteConversation(ctx, parseParams(CONVERSATION_PARAMS, params).conversationId),
         'conversations.forwardTargets': async () => await forwardTargets(ctx),
     };
 }

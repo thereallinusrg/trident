@@ -162,6 +162,63 @@
     </message>
 </context>
 <context>
+    <name>CameraPage</name>
+    <message>
+        <source>Can&apos;t save the picture</source>
+        <translation>Das Bild kann nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>Can&apos;t save the video</source>
+        <translation>Das Video kann nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>The camera is not available.</source>
+        <translation>Die Kamera ist nicht verfügbar.</translation>
+    </message>
+</context>
+<context>
+    <name>ChangePasswordDialog</name>
+    <message>
+        <source>Change</source>
+        <translation>Ändern</translation>
+    </message>
+    <message>
+        <source>Change password</source>
+        <translation>Passwort ändern</translation>
+    </message>
+    <message>
+        <source>The password protects Trident&apos;s data on this phone. Keep it safe: it can&apos;t be reset. If you forget it, remove this device and link it again.</source>
+        <translation>Das Passwort schützt die Daten von Trident auf diesem Telefon. Bewahre es sicher auf: Es lässt sich nicht zurücksetzen. Wenn du es vergisst, entferne dieses Gerät und verknüpfe es neu.</translation>
+    </message>
+    <message>
+        <source>Current password</source>
+        <translation>Aktuelles Passwort</translation>
+    </message>
+    <message numerus="yes">
+        <source>At least %n characters</source>
+        <translation>
+            <numerusform>Mindestens %n Zeichen</numerusform>
+            <numerusform>Mindestens %n Zeichen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Must differ from the current password</source>
+        <translation>Muss sich vom aktuellen Passwort unterscheiden</translation>
+    </message>
+    <message>
+        <source>New password</source>
+        <translation>Neues Passwort</translation>
+    </message>
+    <message>
+        <source>Passwords do not match</source>
+        <translation>Die Passwörter stimmen nicht überein</translation>
+    </message>
+    <message>
+        <source>Repeat new password</source>
+        <translation>Neues Passwort wiederholen</translation>
+    </message>
+</context>
+<context>
     <name>ContactPage</name>
     <message>
         <source>Not verified</source>
@@ -222,6 +279,22 @@
     <message>
         <source>Status</source>
         <translation>Status</translation>
+    </message>
+    <message>
+        <source>Delete chat</source>
+        <translation>Chat löschen</translation>
+    </message>
+    <message>
+        <source>Deleting chat</source>
+        <translation>Chat wird gelöscht</translation>
+    </message>
+    <message>
+        <source>Empty chat</source>
+        <translation>Chat leeren</translation>
+    </message>
+    <message>
+        <source>Emptying chat</source>
+        <translation>Chat wird geleert</translation>
     </message>
 </context>
 <context>
@@ -388,6 +461,22 @@
     <message>
         <source>Connecting</source>
         <translation>Verbinde</translation>
+    </message>
+    <message>
+        <source>Empty chat</source>
+        <translation>Chat leeren</translation>
+    </message>
+    <message>
+        <source>Emptying chat</source>
+        <translation>Chat wird geleert</translation>
+    </message>
+    <message>
+        <source>Delete chat</source>
+        <translation>Chat löschen</translation>
+    </message>
+    <message>
+        <source>Deleting chat</source>
+        <translation>Chat wird gelöscht</translation>
     </message>
 </context>
 <context>
@@ -744,6 +833,14 @@
     <message>
         <source>Members (%1)</source>
         <translation>Mitglieder (%1)</translation>
+    </message>
+    <message>
+        <source>Empty chat</source>
+        <translation>Chat leeren</translation>
+    </message>
+    <message>
+        <source>Emptying chat</source>
+        <translation>Chat wird geleert</translation>
     </message>
 </context>
 <context>
@@ -1335,6 +1432,10 @@
         <source>While Threema on your phone is online, it usually receives messages first and passes them on to Trident. Turn this off if your phone notifies you already.</source>
         <translation>Solange Threema auf deinem Telefon online ist, erhält es Nachrichten meist zuerst und gibt sie an Trident weiter. Schalte dies aus, wenn dich dein Telefon schon benachrichtigt.</translation>
     </message>
+    <message>
+        <source>Change password</source>
+        <translation>Passwort ändern</translation>
+    </message>
 </context>
 <context>
     <name>StatusPage</name>
@@ -1567,6 +1668,18 @@
     <message>
         <source>Enter your device lock code when asked, so Trident can unlock with its saved password.</source>
         <translation>Gib den Sperrcode des Geräts ein, wenn danach gefragt wird, damit Trident mit dem gespeicherten Passwort entsperren kann.</translation>
+    </message>
+    <message>
+        <source>The current password is wrong. The password was not changed.</source>
+        <translation>Das aktuelle Passwort ist falsch. Das Passwort wurde nicht geändert.</translation>
+    </message>
+    <message>
+        <source>Could not change the password</source>
+        <translation>Das Passwort konnte nicht geändert werden</translation>
+    </message>
+    <message>
+        <source>Password changed</source>
+        <translation>Passwort geändert</translation>
     </message>
 </context>
 </TS>

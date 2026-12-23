@@ -238,7 +238,7 @@ export class FakeBackend {
                 return {identity: OWN, deviceName: 'Trident'};
             case 'settings.get':
             case 'settings.update':
-                return {autoDownload: params?.autoDownload ?? 'restricted', restrictedLimitMb: 10};
+                return {autoDownload: params?.autoDownload ?? 'restricted', restrictedLimitMb: 10, minPasswordLength: 8};
             case 'dialogs.list':
                 return [];
             case 'messages.page': {
@@ -283,6 +283,9 @@ export class FakeBackend {
             case 'conversations.close':
             case 'conversations.markRead':
             case 'conversations.setVisibility':
+            case 'conversations.empty':
+            case 'password.change':
+            case 'conversations.delete':
             case 'groups.rename':
             case 'groups.setMembers':
             case 'groups.leave':

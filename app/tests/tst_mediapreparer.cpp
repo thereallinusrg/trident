@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// MediaPreparer::videoTrackSize against hand-built MP4 boxes (#137).
+// MediaPreparer::videoTrackSize against hand-built MP4 boxes (#137); capturePath for the camera page.
 #include "mediapreparer.h"
 
 #include <QTemporaryDir>
@@ -63,6 +63,25 @@ private slots:
         broken[3] = char(0xff);
         QVERIFY(!MediaPreparer::videoTrackSize(write(broken)).isValid());
         QVERIFY(!MediaPreparer::videoTrackSize(m_dir.path() + QStringLiteral("/missing.mp4")).isValid());
+    }
+
+    void capturePathMakesTheOutboxAndANewName()
+    {
+        const QString outbox = m_dir.path() + QStringLiteral("/outbox");
+        const MediaPreparer preparer(outbox);
+        const QString first = preparer.capturePath(QStringLiteral("IMG"), QStringLiteral("jpg"));
+        QVERIFY(QFileInfo(outbox).isDir());
+        QCOMPARE(QFileInfo(outbox).permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions());
+        QCOMPARE(QFileInfo(first).path(), outbox);
+        QVERIFY(QFileInfo(first).fileName().startsWith(QStringLiteral("IMG_")));
+        QVERIFY(first.endsWith(QStringLiteral(".jpg")));
+        // Another capture in the same second doesn't overwrite the first.
+        QFile file(first);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        const QString second = preparer.capturePath(QStringLiteral("IMG"), QStringLiteral("jpg"));
+        QVERIFY(second != first);
+        QVERIFY(!QFileInfo::exists(second));
     }
 };
 
