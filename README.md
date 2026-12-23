@@ -10,6 +10,14 @@ Trident is an independent project. It is not affiliated with or endorsed by Thre
 
 > **Status:** early development. There are no releases yet.
 
+## Trident and Threesea
+
+[Threesea](https://github.com/penttimus/harbour-threesea) is another unofficial Threema client for Sailfish OS, a
+standalone one. Trident exists because it can be a linked device today, by reusing threema-desktop's backend. Once
+libthreema supports multi-device, Trident will be obsolete, and I believe Threesea should then be the only Threema
+client for Sailfish OS. Until then two separate apps make sense: they can try different ideas, in the UI and
+elsewhere, and learn from each other.
+
 ## Install
 
 Releases will be published on GitHub Releases and OpenRepos as an aarch64 RPM for Sailfish OS 5.2.x.

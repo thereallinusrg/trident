@@ -18,3 +18,6 @@ written reason in its record.
 | [0007](0007-media-preparation-in-qt.md) | Media preparation in Qt, in the app |
 | [0008](0008-voice-messages.md) | Voice messages: WAV in the app, AAC in the backend's WebAssembly encoder |
 | [0009](0009-out-of-scope.md) | Out of scope: calls |
+| [0010](0010-notifications-through-lipstick.md) | Notifications: upstream decides, Nemo shows, the app owns its D-Bus name |
+| [0011](0011-drafts-in-dconf.md) | Drafts in dconf |
+| [0012](0012-groups-through-view-models.md) | Groups through Desktop's view models, never their model stores |

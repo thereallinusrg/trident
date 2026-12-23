@@ -10,6 +10,11 @@ Not targeting Harbour or Chum for now.
 
 Device target: **Jolla Phone (2026), Sailfish OS 5.2.x, aarch64**. Qt is 5.6 on Sailfish.
 
+Lifespan: once libthreema supports multi-device, Trident is obsolete, and the maintainer believes
+[Threesea](https://github.com/penttimus/harbour-threesea) (standalone, also AGPL-3.0) should then be the only Sailfish
+OS client. Until then the two stay separate apps on purpose: they try different ideas, in the UI and elsewhere, and
+borrow from each other (section H of §4 came from comparing them).
+
 ---
 
 ## 1. Core decision: reuse upstream's TypeScript backend, replace only the UI
@@ -305,9 +310,12 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     groups go through Desktop's group detail view model, their pictures through `model.groups.getProfilePicture`.
     The group page is attached to the right of a group chat, like the contact page.
 32. **Conversation options** (pin, empty, delete). *Accept:* ⏸ pin survives a restart and syncs.
+    Done: pin and archive (task 40); empty and delete (#141): `conversations.empty`/`delete`, Desktop's, this device
+    only, in the chat list's context menu and the contact page's pull-down (groups: empty only).
 33. **Settings and profile** (auto-download; change password incl. the Secrets copy, forget saved password; About
     with licenses, source link and Whisperfish credits). *Accept:* ⏸ password change works; auto-download off stops
     full downloads. The own ID and the device name moved to the **Linked account** page (34).
+    Done: change password (#141): `password.change`, Settings → Security; a saved copy in Secrets is replaced.
 34. **Linked account page** (pulled forward, 2026-12-02): own ID, rename this device (`device.rename`), **Remove ID and
     data** (`device.unlink`: self-kick, stop worker, delete the profile, back to `unlinked`; the app forgets the
     saved password). No Relink: Desktop's keeps a backup and restores it after linking again, which the bridge
@@ -338,14 +346,14 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
 40. **Chat list**: pin and archive (task 32), date sections, search, draft marker.
     Done: `Conversation.visibility`/`private`, `conversations.setVisibility` (Desktop's Pin / Archive, synced);
     pinned first, then newest (conversationCompareFn); archived chats in a second view of the page; "Draft:" first
-    and "Private" instead of a private chat's message (Desktop's preview rules), also on the cover. Empty and delete
-    (rest of task 32) still open.
+    and "Private" instead of a private chat's message (Desktop's preview rules), also on the cover. Empty and delete:
+    task 32.
 41. **Image gallery**: swipe between a chat's images, pinch zoom. Done: SlideshowView over the loaded image messages,
     PinchZoomImage per slide (no swiping while zoomed), "n / m"; only the slides next to the current one fetch.
 42. **Settings and About** (task 33), then `qsTrId` for translations.
     Done: Settings page (Desktop's auto-download: never / below 10 MB / always via `settings.get`/`update`; the saved
     password; Linked account and About in its pull-down), About page (version from the RPM, AGPL text and source link,
-    Whisperfish credits; no messenger name). Still open from task 33: change password. Translations: `qsTr` already
+    Whisperfish credits; no messenger name). Change password: task 33. Translations: `qsTr` already
     works with lupdate; `sailfishapp_i18n` writes `.ts` files into the source tree, which the read-only CI mount
     refuses, so the translations step needs its own decision.
 43. **Message bubbles** (asked after the comparison): each message on a faint background like Whisperfish's and the
@@ -386,6 +394,17 @@ an unofficial standalone client for Sailfish, also AGPL-3.0. Its ADRs are quoted
     and `lockstate` tests, which run Silica's QML without a window system), and so README screenshots show no real
     data. Goes with #72 and #73. *Accept:* CI opens every page against the fake backend; a QML error in a page fails
     it.
+    Done (#121): `backend/test/fake-backend.mjs`, `scripts/test-pages.sh`, run by `ci-app.yml`; every file in
+    `qml/pages` must be listed in `app/tests/pages/Pages.js`.
+
+**I. After the device tests** (2026-12-23)
+
+46. **Camera** in the attach menu (mic, location, camera, paperclip), like Whisperfish's camera button: take a photo or
+    record a video and send it without the file picker (#141). `CameraPage`: QtMultimedia's camera, photo/video switch,
+    front/back; the file goes to the outbox and through SendFilesDialog; video as H.264/AAC in MP4 at 720p from the
+    camera's own encoders; EXIF orientation from QtSensors' orientation sensor. Whisperfish's takes photos only.
+    *Accept:* ⏸ photos arrive upright in portrait and landscape, front and back; a camera video arrives as a video
+    message with sound and thumbnail.
 
 Also from the comparison, as issues (not ordered; each says what to measure or check first):
 
@@ -403,7 +422,7 @@ Also from the comparison, as issues (not ordered; each says what to measure or c
 
 Settled risks became decision records (`docs/decisions/`, #129): the backend under Node (0001), toolchain and native
 addons (0002), the sandbox and process model (0003, 0004), unlock (0005), media in Qt (0007), voice messages (0008),
-calls out of scope (0009).
+calls out of scope (0009), notifications (0010), drafts (0011), groups (0012).
 
 1. **App↔backend boundary is internal, not an API.** Modified Comlink with custom transfer handlers;
    viewmodels shaped for Svelte. ~1,100 files changed between beta61 and beta66. Mitigation: tiny,
@@ -414,7 +433,8 @@ calls out of scope (0009).
    (`scripts/measure-battery.sh`, #132); consider a periodic-connect mode. Check how long the mediator keeps messages
    for an offline linked device. Measured 2026-12-11/12 (#132, screen off, 3760 mAh): background mode costs about
    0.6 %/h (~22 mA, ~14 % a day; B 0.84 %/h, Trident quit 0.21 %/h), messages add nothing measurable. The cost is the
-   backend awake: ~240 s CPU per hour, 50 % more suspend/wake cycles. Memory (#123, closed): with the heap cap, a
+   backend awake: ~240 s CPU per hour, 50 % more suspend/wake cycles; accepted (2026-12-23), no periodic-connect
+   mode for now. Memory (#123, closed): with the heap cap, a
    smaller young generation and two malloc arenas the backend holds ~0.5 GB after 5 h (was 1.07 GB).
 4. **Upstream cadence & Threema's stance:** betas every few weeks; server may eventually reject old
    clients. Threema approved an unadvertised test build (#4); show it to them before any public release.
@@ -424,20 +444,5 @@ calls out of scope (0009).
 Findings come from the wayfinder map (GitHub issue #2); the findings files are in `docs/research/`. Once one is
 confirmed or disproven, it moves into a decision record (`docs/decisions/`).
 
-- A real Jolla camera video repackaged by mediabunny, and the video thumbnail (0007, #131).
-- Notifications (task 37), not yet checked on the Jolla:
-  - sailjail lets the app own the D-Bus name `ch.linusrg.trident` (its `OrganizationName.ApplicationName`), so
-    lipstick can call the notification actions. Whisperfish owns its name the same way.
-  - Lipstick appends the text typed into an action's `input` field as the last D-Bus argument
-    (`reply(conversationId, text)`).
-  - The notification categories in `/usr/share/lipstick/notificationcategories/` give sound, LED and a banner.
-  - Upstream's NotificationService calls the creator for every inbound message that should notify, including while
-    another device has already read it (DESK-255); unread count 0 closes it on Trident.
-- Start at login (task 44): reading a standalone DeviceLock secret with `PreventInteraction` while Secrets is locked
-  after a boot answers `CollectionIsLockedError` or `OperationRequiresUserInteraction` (Threesea's codes for its
-  collection), and a prompt taken away answers `InteractionViewUserCanceledError`.
-- Drafts (task 38): Nemo.Configuration can write `/apps/harbour-trident/…` in dconf from inside the sandbox.
-- Groups (#51): a group's model store handed to the bridge's thread kills the worker with `DataCloneError` on the
-  next change to the group (found while testing #45), and the group detail view model and
-  `model.groups.getProfilePicture` don't. Not yet checked on the Jolla with the merged branch: create, rename and
-  change members of a group while the app runs; a group's notification opens its chat (found by the message ID).
+- A real Jolla camera video repackaged by mediabunny, and the video thumbnail (0007, #131); now also the camera page's
+  own recordings (task 46).

@@ -31,8 +31,11 @@ reboot. A sandboxed service is impossible (0003).
   (activated at ~100 s, together with other apps; Trident had been running in the background before that reboot);
   not reproduced. The unit runs twice per boot, ~50 s apart (lipstick restarts once). A user unit can call `gdbus`
   and `dconf read`; `post-user-session.target` and `lipstick.service` exist.
+- **Confirmed again (2026-12-23, the user):** start at login works, including the Secrets prompt after boot. Which
+  Secrets error codes a locked collection and a dismissed prompt return wasn't logged; the app's handling of both works.
 
 ## Consequences
 
-- Idle drain is to be measured (`scripts/measure-battery.sh`, #132; PLAN §5 risk 6).
+- Background mode costs about 0.6 %/h, ~14 % a day (#132, measured 2026-12-11/12; accepted by the user 2026-12-23):
+  no periodic-connect mode for now.
 - An update leaves a running old version behind unless the package restarts it (#128).
