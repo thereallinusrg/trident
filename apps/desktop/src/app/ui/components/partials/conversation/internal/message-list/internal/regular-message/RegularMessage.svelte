@@ -231,7 +231,7 @@
       // In left group chats, we do not show the edit button
       !(conversation.receiver.type === 'group' && conversation.receiver.isLeft) &&
       // For audio we don't support edits yet.
-      !(file !== undefined && file.type === 'audio') &&
+      !(file?.type === 'audio') &&
       // Polls also don't have an edit functionality.
       pollData === undefined &&
       (Date.now() - status.sent.at.getTime() < EDIT_MESSAGE_GRACE_PERIOD_IN_MINUTES * 60000 ||
@@ -260,7 +260,7 @@
         enabledOptions={{
           copyLink: true,
           copySelection: true,
-          copyImage: file !== undefined && file.type === 'image',
+          copyImage: file?.type === 'image',
           copy: text !== undefined,
           edit: showEditButton
             ? {disabled: !conversation.editMessageFeatureSupport.supported}
@@ -276,7 +276,7 @@
             status.deleted === undefined &&
             (file === undefined || file.sync.state === 'synced'),
           openDetails: true,
-          deleteMessage: file === undefined || file.sync.state !== 'syncing',
+          deleteMessage: file?.sync.state !== 'syncing',
         }}
         emojiReactions={{
           enabled: shouldAllowReactions,
@@ -309,19 +309,25 @@
                 {#if isUnsyncedOrSyncingFile(file)}
                   {@const {sync} = file}
 
-                  <button class="sync-button" onclick={handleClickSync}>
+                  <button
+                    class="sync-button"
+                    data-testid="message-sync-button"
+                    onclick={handleClickSync}
+                  >
                     {#if sync.state === 'unsynced'}
-                      <MdIcon theme="Filled" title={getTranslatedSyncButtonTitle(file, $i18n.t)}>
-                        {#if sync.direction === 'download'}
-                          file_download
-                        {:else if sync.direction === 'upload'}
-                          file_upload
-                        {:else if sync.direction === undefined}
-                          help
-                        {:else}
-                          {svelteUnreachable(sync.direction)}
-                        {/if}
-                      </MdIcon>
+                      {#if sync.direction === 'upload'}
+                        <IconButtonProgressBarOverlay />
+                      {:else}
+                        <MdIcon theme="Filled" title={getTranslatedSyncButtonTitle(file, $i18n.t)}>
+                          {#if sync.direction === 'download'}
+                            file_download
+                          {:else if sync.direction === undefined}
+                            help
+                          {:else}
+                            {svelteUnreachable(sync.direction)}
+                          {/if}
+                        </MdIcon>
+                      {/if}
                     {:else if sync.state === 'syncing'}
                       <!-- TODO(DESK-948): Cancellation <MdIcon theme="Filled">close</MdIcon>. -->
                       <IconButtonProgressBarOverlay />

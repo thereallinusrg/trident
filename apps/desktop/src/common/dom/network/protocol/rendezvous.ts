@@ -1,20 +1,13 @@
 import * as libthreema from '@threema/libthreema-wasm';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
-import {u8aToBase64} from '@threema/ts-utils/base64/u8a-to-base64';
 import {byteSplit} from '@threema/ts-utils/byte/byte-split';
+import {u8aToBase64} from '@threema/ts-utils/conversion/u8a-to-base64';
 
 import type {ServicesForBackend} from '~/common/backend';
 import {
     createWebSocketStream,
     type WebSocketEventWrapperStreamOptions,
 } from '~/common/dom/network/transport/websocket';
-import {
-    type BidirectionalStream,
-    ReadableStream,
-    TransformStream,
-    WritableStream,
-    type WritableStreamDefaultWriter,
-} from '~/common/dom/streams';
 import {RendezvousCloseCode, TransferTag} from '~/common/enum';
 import {BaseError, RendezvousCloseError} from '~/common/error';
 import {TRANSFER_HANDLER} from '~/common/index';
@@ -36,7 +29,7 @@ import {AbortRaiser} from '~/common/utils/signal';
 export type PathId = u32;
 
 /** A Rendezvous Path is a bidirectional byte stream. */
-interface SinglePath extends BidirectionalStream<Uint8Array, ReadonlyUint8Array> {
+interface SinglePath extends ReadableWritablePair<Uint8Array, ReadonlyUint8Array> {
     /**
      * Rendezvous Path ID.
      */
@@ -141,7 +134,7 @@ class WebSocketPath implements SinglePath {
  */
 class MultiplexedPath
     implements
-        BidirectionalStream<
+        ReadableWritablePair<
             readonly [pid: PathId, frame: Uint8Array],
             readonly [pid: PathId, frame: ReadonlyUint8Array]
         >
@@ -238,7 +231,7 @@ class MultiplexedPath
                         }
 
                         // If no paths remain, abort the protocol
-                        if (this._paths !== undefined && this._paths.size === 0) {
+                        if (this._paths?.size === 0) {
                             _log.warn('All paths closed, aborting protocol');
                             this._paths = undefined;
                             abort.raise('closed');
@@ -335,7 +328,7 @@ export class RendezvousProtocolError extends BaseError {
     public [TRANSFER_HANDLER] = RENDEZVOUS_PROTOCOL_ERROR_TRANSFER_HANDLER;
 }
 
-export class RendezvousConnection implements BidirectionalStream<Uint8Array, ReadonlyUint8Array> {
+export class RendezvousConnection implements ReadableWritablePair<Uint8Array, ReadonlyUint8Array> {
     public readonly readable: ReadableStream<Uint8Array>;
     public readonly writable: WritableStream<ReadonlyUint8Array>;
 
@@ -484,12 +477,21 @@ export class RendezvousConnection implements BidirectionalStream<Uint8Array, Rea
             default:
                 unreachable(setup.role);
         }
+        let initialOutgoingFrames;
+        try {
+            initialOutgoingFrames = protocol.initialOutgoingFrames();
+        } catch (error) {
+            throw new RendezvousProtocolError('Unable to get initial outgoing frames', {
+                from: error,
+            });
+        }
+
         const path = new MultiplexedPath(abort, log, paths);
         const reader = path.readable.getReader();
         const writer = path.writable.getWriter();
 
         // Send initial frames
-        for (const {pid, frame: outgoingFrame} of protocol.initialOutgoingFrames() ?? []) {
+        for (const {pid, frame: outgoingFrame} of initialOutgoingFrames ?? []) {
             await writer.write([pid, outgoingFrame]);
         }
 

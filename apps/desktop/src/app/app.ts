@@ -16,6 +16,7 @@ import type {AppServices} from '~/app/types';
 import App from '~/app/ui/App.svelte';
 import PasswordInput from '~/app/ui/PasswordInput.svelte';
 import LoadingScreen from '~/app/ui/components/partials/loading-screen/LoadingScreen.svelte';
+import IncompatibleProfileVersionModal from '~/app/ui/components/partials/modals/incompatible-profile-version-modal/IncompatibleProfileVersionModal.svelte';
 import KeyStorageMigrationFailedModal from '~/app/ui/components/partials/modals/key-storage-migration-failed-modal/KeyStorageMigrationFailedModal.svelte';
 import MissingCachedOnPremConfigModal from '~/app/ui/components/partials/modals/missing-cached-onprem-config-modal/MissingCachedOnPremConfigModal.svelte';
 import MissingWorkCredentialsModal from '~/app/ui/components/partials/modals/missing-work-credentials-modal/MissingWorkCredentialsModal.svelte';
@@ -65,6 +66,7 @@ import type {ReusablePromise} from '~/common/utils/promise';
 import {createScreenshotPreventionState} from '~/common/utils/settings';
 import {type ReadableStore, WritableStore, type IQueryableStore} from '~/common/utils/store';
 import {derive} from '~/common/utils/store/derived-store';
+import {capCount} from '~/common/utils/string';
 
 export interface Elements {
     readonly splash: HTMLElement;
@@ -158,6 +160,22 @@ function attachMissingWorkCredentialsModal(
 ): ReturnType<typeof MissingWorkCredentialsModal> {
     elements.container.innerHTML = '';
     return mount(MissingWorkCredentialsModal, {
+        target: elements.container,
+        props: {
+            services: {electron},
+        },
+    });
+}
+
+/**
+ * Show dialog to inform that the profile has been used with a newer, incompatible app version.
+ */
+function attachIncompatibleProfileVersionModal(
+    elements: Elements,
+    electron: ElectronIpcService,
+): ReturnType<typeof IncompatibleProfileVersionModal> {
+    elements.container.innerHTML = '';
+    return mount(IncompatibleProfileVersionModal, {
         target: elements.container,
         props: {
             services: {electron},
@@ -392,6 +410,17 @@ async function main(): Promise<() => Promise<void>> {
     applyThemeBranding(import.meta.env.BUILD_FLAVOR, elements.container);
     applyThemeBranding(import.meta.env.BUILD_FLAVOR, elements.systemDialogs);
 
+    // Ensure that the profile has not been used with a newer, incompatible app version before
+    // anything else (e.g. the backend worker or the key storage) touches the profile.
+    const profileVersionCompatibility = electron.checkProfileVersionCompatibility();
+    if (!profileVersionCompatibility.compatible) {
+        await domContentLoaded;
+        log.warn('Showing page to inform of incompatible profile version');
+        elements.splash.classList.add('hidden'); // Hide splash screen
+        const dialog = attachIncompatibleProfileVersionModal(elements, electron);
+        await dialog.foreverPromise;
+    }
+
     // Initialise WASM packages
     log.debug('Initializing WASM packages');
     await Promise.all([initComposeArea()]);
@@ -425,14 +454,11 @@ async function main(): Promise<() => Promise<void>> {
 
     // Load the backend worker.
     //
-    // IMPORTANT: This MUST be a template literal and reference `BUILD_TARGET` as we otherwise
-    //            bundle incorrect variants.
+    // IMPORTANT: The path MUST be a plain string literal, as Vite only bundles workers whose URL it
+    //            can resolve statically (before `import.meta.env.*` is replaced). The app is only
+    //            built for the `electron` target.
     const worker = new Worker(
-        new URL(
-            // eslint-disable-next-line prefer-template
-            '../worker/backend/' + import.meta.env.BUILD_TARGET + '/backend-worker.ts',
-            import.meta.url,
-        ),
+        new URL('../worker/backend/electron/backend-worker.ts', import.meta.url),
         {
             name: 'Backend Worker',
             type: 'module',
@@ -597,7 +623,7 @@ async function main(): Promise<() => Promise<void>> {
         endpoint,
         logging,
         media: new FrontendMediaService(appServices),
-        notification: new FrontendNotificationCreator(),
+        notification: new FrontendNotificationCreator(appServices),
         systemDialog,
         systemInfo,
         webRtc,
@@ -711,12 +737,8 @@ async function main(): Promise<() => Promise<void>> {
     // Subscribe to unread message count changes and update all counters.
     function updateUnreadMessageAppBadge(count: u53 | undefined): void {
         let title = import.meta.env.APP_NAME;
-        if (count === undefined || count < 1) {
-            // Do not append anything to the title
-        } else if (count > 99) {
-            title += ' (99+)';
-        } else {
-            title += ` (${count})`;
+        if (count !== undefined && count >= 1) {
+            title += ` (${capCount(count, 99)})`;
         }
         document.title = title;
         electron.updateAppBadge(count ?? 0);

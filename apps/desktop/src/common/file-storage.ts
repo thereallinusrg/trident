@@ -4,14 +4,13 @@
 
 import {wrapRawKey, type ReadonlyRawKey} from '@threema/crypto';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
-import {bytesToHex} from '@threema/ts-utils/byte/bytes-to-hex';
+import {bytesToHex} from '@threema/ts-utils/conversion/bytes-to-hex';
 import type {u53} from '@threema/ts-utils/integer/u53';
 import {ensureError} from '@threema/ts-utils/meta/ensure-error';
 import type {WeakOpaque} from '@threema/ts-utils/meta/newtype';
 
 import type {ServicesForBackend} from '~/common/backend';
 import type {CryptoBackend} from '~/common/crypto';
-import type {adapter} from '~/common/dom/streams';
 import {TransferTag} from '~/common/enum';
 import {BaseError, type BaseErrorOptions, extractErrorMessage} from '~/common/error';
 import {TRANSFER_HANDLER} from '~/common/index';
@@ -66,7 +65,7 @@ export interface TempFileStorage {
      */
     readonly createWritableStream: (
         relativePath: string | string[],
-    ) => Promise<adapter.WritableStreamLike<Uint8Array>>;
+    ) => Promise<WritableStream<Uint8Array>>;
     /**
      * Clear all items currently stored in the temp directory or inside subdirectory.
      *
@@ -200,7 +199,7 @@ export function deleteFilesInBackground(file: FileStorage, log: Logger, fileIds:
 /**
  * Typeguard to check if a file storage has the ability to copy files to another file storage.
  *
- * TODO(DESK-1480) Pass the class directly for type safety instead of working with the abstracted
+ * TODO(DESK-1480): Pass the class directly for type safety instead of working with the abstracted
  * interface.
  */
 export function canCopyFiles(storage: FileStorage): storage is CopyableFileStorage {

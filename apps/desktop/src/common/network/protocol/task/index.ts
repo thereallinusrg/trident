@@ -178,7 +178,7 @@ export interface InternalActiveTaskCodecHandle extends TaskCodecHandle {
     readonly reflect: <
         T extends
             | readonly {
-                  readonly envelope: protobuf.d2d.IEnvelope;
+                  readonly envelope: protobuf.d2d.Envelope.$Properties;
                   readonly flags: D2mMessageFlags;
               }[]
             | readonly [],
@@ -347,7 +347,7 @@ export class TaskError extends BaseError {
 export function placeholderTextForUnhandledMessage(
     d2dMessageType: D2dCspMessageType,
 ): string | undefined {
-    let messageTitle = undefined;
+    let messageTitle: string | undefined;
 
     switch (d2dMessageType) {
         case CspE2eConversationType.DEPRECATED_IMAGE:

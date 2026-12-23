@@ -2,10 +2,10 @@
 
 export {Avatar, type AvatarProps} from './components/avatar';
 export {
-    default as AvatarSelectionSummary,
-    type AvatarSelectionSummaryItem,
-    type AvatarSelectionSummaryProps,
-} from './components/avatar-selection-summary/AvatarSelectionSummary.svelte';
+    default as AvatarGrid,
+    type AvatarGridItem,
+    type AvatarGridProps,
+} from './components/avatar-grid/AvatarGrid.svelte';
 export {
     default as Button,
     type ButtonProps,
@@ -19,6 +19,14 @@ export {
 } from './components/context-menu';
 export {default as Icon, type IconProps, iconVariants} from './components/icon/Icon.svelte';
 export {
+    LinearStrip,
+    type LinearStripIconProps,
+    type LinearStripItemProps,
+    type LinearStripLabelProps,
+    type LinearStripProps,
+    linearStripVariants,
+} from './components/linear-strip';
+export {
     default as Spinner,
     type SpinnerProps,
     spinnerVariants,
@@ -29,13 +37,6 @@ export {
     type SwitchVariants,
     switchVariants,
 } from './components/switch/Switch.svelte';
-export {
-    default as VerticalNavigationStrip,
-    type VerticalNavigationAvatar,
-    type VerticalNavigationItem,
-    type VerticalNavigationStripProps,
-    verticalNavigationStripVariants,
-} from './components/vertical-navigation-strip/VerticalNavigationStrip.svelte';
 
 // HOCs
 
@@ -54,6 +55,13 @@ export {
     type TooltipAnchorProps,
     type TooltipProviderProps,
 } from './hocs/tooltip-provider/TooltipProvider.svelte';
+export {
+    default as VirtualList,
+    type VirtualListItem,
+    type VirtualListVisibleRangeUpdate,
+    type VirtualListHandle,
+} from './hocs/virtual-list/VirtualList.svelte';
+export {CharmsProvider} from './hocs/charms-provider';
 
 // Partials
 

@@ -1,10 +1,10 @@
 import * as v from '@badrap/valita';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
 import {byteJoin} from '@threema/ts-utils/byte/byte-join';
+import {bytesLeToU16} from '@threema/ts-utils/conversion/bytes-le-to-u16';
+import {u16ToBytesLe} from '@threema/ts-utils/conversion/u16-to-bytes-le';
+import {u64ToUnsignedLong} from '@threema/ts-utils/conversion/u64-to-unsigned-long';
 import type {WeakOpaque} from '@threema/ts-utils/meta/newtype';
-import {bytesLeToU16} from '@threema/ts-utils/number/bytes-le-to-u16';
-import {intoUnsignedLong} from '@threema/ts-utils/number/into-unsigned-long';
-import {u16ToBytesLe} from '@threema/ts-utils/number/u16-to-bytes-le';
 
 import type {EncryptedDataWithNonceAhead} from '~/common/crypto';
 import {wrapRawDatabaseKey} from '~/common/db';
@@ -170,8 +170,8 @@ export const INNER_KEY_STORAGE_V3_ENCODING_HELPERS: KeyStorageLayerEncodingHelpe
         dgk: validated.dgk.unwrap(),
         databaseKey: validated.databaseKey.unwrap(),
         deviceIds: {
-            d2mDeviceId: intoUnsignedLong(validated.deviceIds.d2mDeviceId),
-            cspDeviceId: intoUnsignedLong(validated.deviceIds.cspDeviceId),
+            d2mDeviceId: u64ToUnsignedLong(validated.deviceIds.d2mDeviceId),
+            cspDeviceId: u64ToUnsignedLong(validated.deviceIds.cspDeviceId),
         },
         deviceCookie: validated.deviceCookie as ReadonlyUint8Array as Uint8Array,
     }),

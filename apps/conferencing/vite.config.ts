@@ -78,6 +78,9 @@ export default defineConfig(({isPreview}) => ({
         }),
     ],
     build: {
+        // Note: Lightning CSS (Vite's default CSS minifier) cannot parse the
+        // `@container anchored(...)` queries used by `@threema/ui`.
+        cssMinify: false,
         outDir: 'build',
     },
     preview:
@@ -92,7 +95,7 @@ export default defineConfig(({isPreview}) => ({
     server: {
         host: '127.0.0.1',
         port: 5173,
-        hmr: {
+        ws: {
             port: 5173,
             host: '127.0.0.1',
         },

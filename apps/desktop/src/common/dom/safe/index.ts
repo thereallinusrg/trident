@@ -1,10 +1,10 @@
 import * as v from '@badrap/valita';
 import {wrapRawKey, type RawKey} from '@threema/crypto';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
-import {base64ToU8a} from '@threema/ts-utils/base64/base64-to-u8a';
-import {u8aToBase64} from '@threema/ts-utils/base64/u8a-to-base64';
-import {bytesToHex} from '@threema/ts-utils/byte/bytes-to-hex';
 import {UTF8} from '@threema/ts-utils/codec/utf8';
+import {base64ToU8a} from '@threema/ts-utils/conversion/base64-to-u8a';
+import {bytesToHex} from '@threema/ts-utils/conversion/bytes-to-hex';
+import {u8aToBase64} from '@threema/ts-utils/conversion/u8a-to-base64';
 import type {WeakOpaque} from '@threema/ts-utils/meta/newtype';
 import {syncScrypt} from 'scrypt-js';
 
@@ -92,8 +92,7 @@ const SAFE_USER_SCHEMA = v
                     })
                     .rest(v.unknown()),
             )
-            .optional()
-            .default([]),
+            .optional(() => []),
     })
     .rest(v.unknown());
 
@@ -164,9 +163,9 @@ export const SAFE_SCHEMA = v
     .object({
         info: SAFE_INFO_SCHEMA,
         user: SAFE_USER_SCHEMA,
-        contacts: v.array(SAFE_CONTACT_SCHEMA).default([]),
-        groups: v.array(SAFE_GROUP_SCHEMA).default([]),
-        distributionlists: v.array(SAFE_DISTRIBUTION_LIST_SCHEMA).default([]),
+        contacts: v.array(SAFE_CONTACT_SCHEMA).optional(() => []),
+        groups: v.array(SAFE_GROUP_SCHEMA).optional(() => []),
+        distributionlists: v.array(SAFE_DISTRIBUTION_LIST_SCHEMA).optional(() => []),
         settings: SAFE_SETTINGS_SCHEMA,
     })
     .rest(v.unknown());
@@ -371,7 +370,7 @@ async function decodeBackupBytes(
         throw new SafeError('encoding', 'Decompressing backup failed', {from: error});
     }
     try {
-        return UTF8.decode(decompressed as Uint8Array);
+        return UTF8.decode(decompressed);
     } catch (error) {
         throw new SafeError('encoding', 'UTF-8 decoding backup failed', {from: error});
     }

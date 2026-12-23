@@ -1,4 +1,4 @@
-import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
+import {u64ToHexLe} from '@threema/ts-utils/conversion/u64-to-hex-le';
 
 import {
     AcquaintanceLevel,
@@ -129,10 +129,7 @@ export class IncomingGroupSetupTask
                         groupId,
                         creatorIdentity,
                     );
-                    return (
-                        group_ !== undefined &&
-                        group_.get().view.userState === GroupUserState.MEMBER
-                    );
+                    return group_?.get().view.userState === GroupUserState.MEMBER;
                 },
                 async () => {
                     // 4.3 (MD) Reflect a `GroupSync.Update` with `group` set to contain the

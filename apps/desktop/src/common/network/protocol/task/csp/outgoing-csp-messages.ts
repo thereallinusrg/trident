@@ -2,10 +2,10 @@ import {NonceScope} from '@threema/protocol/enum';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
 import {byteEquals} from '@threema/ts-utils/byte/byte-equals';
 import {UTF8} from '@threema/ts-utils/codec/utf8';
+import {dateToUnixTimestampMs} from '@threema/ts-utils/conversion/date-to-unix-timestamp-ms';
+import {dateToUnixTimestampS} from '@threema/ts-utils/conversion/date-to-unix-timestamp-s';
+import {u64ToUnsignedLong} from '@threema/ts-utils/conversion/u64-to-unsigned-long';
 import type {u53} from '@threema/ts-utils/integer/u53';
-import {dateToUnixTimestampMs} from '@threema/ts-utils/number/date-to-unix-timestamp-ms';
-import {dateToUnixTimestampS} from '@threema/ts-utils/number/date-to-unix-timestamp-s';
-import {intoUnsignedLong} from '@threema/ts-utils/number/into-unsigned-long';
 
 import type {Nonce} from '~/common/crypto';
 import {CREATE_BUFFER_TOKEN} from '~/common/crypto/box';
@@ -334,7 +334,7 @@ export class OutgoingCspMessagesTask
                                 encoder: structbuf.bridge.encoder(
                                     structbuf.csp.e2e.SetProfilePicture,
                                     {
-                                        key: profilePictureMessages.set.key.unwrap() as Uint8Array,
+                                        key: profilePictureMessages.set.key.unwrap(),
                                         pictureBlobId: profilePictureMessages.set
                                             .blobId as ReadonlyUint8Array as Uint8Array,
                                         pictureSize: profilePictureMessages.set.size,
@@ -434,7 +434,7 @@ export class OutgoingCspMessagesTask
 
         let sentMessagesCount: u53 = 0;
 
-        // TODO(DESK-1611) Don't wait for the promises to resolve in the loop, but store them and
+        // TODO(DESK-1611): Don't wait for the promises to resolve in the loop, but store them and
         // await all of them afterwards.
         for (const {nonces, properties, receiverContacts: receivers, specifics} of this._messages) {
             for (const receiver of receivers) {
@@ -495,8 +495,8 @@ export class OutgoingCspMessagesTask
                         protobuf.utils.encoder(protobuf.csp_e2e.MessageMetadata, {
                             padding: metadataPadding,
                             nickname,
-                            messageId: intoUnsignedLong(properties.messageId),
-                            createdAt: intoUnsignedLong(
+                            messageId: u64ToUnsignedLong(properties.messageId),
+                            createdAt: u64ToUnsignedLong(
                                 dateToUnixTimestampMs(properties.createdAt),
                             ),
                         }),
@@ -625,16 +625,16 @@ export class OutgoingCspMessagesTask
                     envelope: {
                         outgoingMessage: protobuf.utils.creator(protobuf.d2d.OutgoingMessage, {
                             conversation: this._getD2dConversationId(message.receiver),
-                            messageId: intoUnsignedLong(message.properties.messageId),
+                            messageId: u64ToUnsignedLong(message.properties.messageId),
                             threadMessageId: undefined, // TODO(DESK-296): Set thread message ID
-                            createdAt: intoUnsignedLong(
+                            createdAt: u64ToUnsignedLong(
                                 dateToUnixTimestampMs(message.properties.createdAt),
                             ),
                             type: message.specifics.default.messageProperties.type,
                             body: message.specifics.default.encoder.encode(
                                 new Uint8Array(message.specifics.default.encoder.byteLength()),
                             ),
-                            nonces: message.nonces as Nonce[] as Uint8Array[],
+                            nonces: message.nonces as Nonce[],
                         }),
                     },
                     flags: D2mMessageFlags.none(),
@@ -664,7 +664,7 @@ export class OutgoingCspMessagesTask
                             this._services.device,
                             receiver.view.creator,
                         ),
-                        groupId: intoUnsignedLong(receiver.view.groupId),
+                        groupId: u64ToUnsignedLong(receiver.view.groupId),
                     }),
                     distributionList: undefined,
                 });

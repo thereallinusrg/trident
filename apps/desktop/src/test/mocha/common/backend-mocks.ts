@@ -220,9 +220,11 @@ const TEST_CONFIG: Config = {
     safeServerUrl: () => MOCK_URL,
     rendezvousServerUrl: () => MOCK_URL,
     UPDATE_SERVER_URL: MOCK_URL,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
     WORK_SERVER_LEGACY_URL: MOCK_URL,
     WORK_SERVER_URL: MOCK_URL,
     DEBUG_PACKET_CAPTURE_HISTORY_LENGTH: 100,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
     DEPRECATED_KEY_STORAGE_PATH: ['/tmp/desktop-mocha-tests'],
     KEY_STORAGE_PATH: ['/tmp/desktop-mocha-tests'],
     FILE_STORAGE_PATH: ['/tmp/desktop-mocha-tests'],
@@ -330,7 +332,7 @@ class TestSfuHttpBackend implements SfuHttpBackend {
     // eslint-disable-next-line @typescript-eslint/require-await
     public async peek(
         data: GroupCallBaseData,
-        token: SfuToken,
+        token: SfuToken | undefined,
     ): Promise<SfuPeekResult | undefined> {
         return {startedAt: new Date(), maxParticipants: 1337, participants: []};
     }
@@ -339,7 +341,7 @@ class TestSfuHttpBackend implements SfuHttpBackend {
     public async join(
         data: GroupCallBaseData,
         fingerprint: DtlsFingerprint,
-        token: SfuToken,
+        token: SfuToken | undefined,
     ): Promise<JoinResponse> {
         throw new GroupCallError({kind: 'sfu-timeout'}, 'Bad luck, mate');
     }
@@ -1095,7 +1097,7 @@ export class TestHandle implements ActiveTaskCodecHandle<'volatile'> {
         }
         const expectedMessage = expectation.generator();
 
-        // TODO(DESK-1812) Think about how we could implement such cases.
+        // TODO(DESK-1812): Think about how we could implement such cases.
         if (expectedMessage.type === D2mPayloadType.REFLECTED) {
             this._failExpectation('Tests that expect a reflected message are not yet supported');
         }
@@ -1104,7 +1106,7 @@ export class TestHandle implements ActiveTaskCodecHandle<'volatile'> {
 
         // Special case: 'ACCEPT' with data
         let instruction: MessageFilterInstruction;
-        let data: T | undefined = undefined;
+        let data: T | undefined;
         if (inner instanceof Array) {
             [instruction, data] = inner;
             // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -1140,7 +1142,7 @@ export class TestHandle implements ActiveTaskCodecHandle<'volatile'> {
     public async reflect<
         T extends
             | readonly {
-                  readonly envelope: protobuf.d2d.IEnvelope;
+                  readonly envelope: protobuf.d2d.Envelope.$Properties;
                   readonly flags: D2mMessageFlags;
               }[]
             | [],

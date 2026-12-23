@@ -60,13 +60,45 @@ export class ConversationPage {
         await this._page.getByRole('button', {name: 'Next'}).click();
     }
 
+    /**
+     * Add the contact with the given identity and open its conversation.
+     *
+     * Note: All tests share the same test identity, so the contact may already exist: Messages sent
+     *       to the contact by a previous test may still be echoed back to the current one, which
+     *       creates the contact implicitly. In that case, the conversation with the existing
+     *       contact is opened directly. Such a contact has no name, so it is displayed with its
+     *       nickname (e.g. `~ECHOECHO`).
+     */
     public async addContact(identity: string): Promise<void> {
+        const firstNameInput = this._page.getByTestId('contact-add-first-name');
+        const identityField = this._page.getByTestId('contact-add-identity');
+        const contactExistsError = identityField.and(
+            this._page.locator('[data-error-type="already-added"]'),
+        );
+
         await this._page.getByTestId('nav-item-contacts').click();
         await this._page.getByRole('button', {name: 'add New Contact'}).click();
         await this._page.getByPlaceholder('Threema ID').fill(identity);
         await this._page.getByRole('button', {name: 'Next'}).click();
-        await this._page.getByPlaceholder('First Name').fill(identity);
-        await this._page.getByRole('button', {name: 'Next'}).click();
+        await expect(firstNameInput.or(contactExistsError).first()).toBeVisible();
+
+        if (await firstNameInput.isVisible()) {
+            await firstNameInput.fill(identity);
+            await this._page.getByTestId('contact-add-step-two-next').click();
+
+            // If the contact has been created implicitly in the meantime, the form shows a toast
+            // and returns to the first step, in which case we retry.
+            const composeArea = this._page.getByTestId('compose-area');
+            await expect(composeArea.or(identityField).first()).toBeVisible();
+            if (await composeArea.isVisible()) {
+                return;
+            }
+            await this._page.getByTestId('contact-add-step-one-next').click();
+            await expect(contactExistsError).toBeVisible();
+        }
+
+        await this._page.getByTestId('contact-add-step-one-cancel').click();
+        await this.gotoContactConversation(identity);
     }
 
     public async addGroup(groupName: string, testIds: string[]): Promise<void> {
@@ -112,23 +144,35 @@ export class ConversationPage {
         fileName: string,
         mimeType: string,
     ): Promise<void> {
-        await this._page.evaluate(
-            ({buffer, name, type}) => {
-                const file = new File([new Uint8Array(buffer)], name, {type});
-                const dataTransfer = new DataTransfer();
-                dataTransfer.items.add(file);
+        // Wait until the drop zone exists (e.g. while the conversation is still being opened).
+        await this._page
+            .locator('.dropzone')
+            .first()
+            .evaluate(
+                (dropzone, {buffer, name, type}) => {
+                    const file = new File([new Uint8Array(buffer)], name, {type});
+                    const dataTransfer = new DataTransfer();
+                    dataTransfer.items.add(file);
 
-                const dropzone = document.querySelector('.dropzone');
-                if (dropzone === null) {
-                    throw new Error('Drop zone not found');
-                }
+                    dropzone.dispatchEvent(
+                        new DragEvent('dragenter', {bubbles: true, dataTransfer}),
+                    );
+                    dropzone.dispatchEvent(
+                        new DragEvent('dragover', {bubbles: true, dataTransfer}),
+                    );
+                    dropzone.dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer}));
+                },
+                {buffer: Array.from(fileBuffer), name: fileName, type: mimeType},
+            );
+    }
 
-                dropzone.dispatchEvent(new DragEvent('dragenter', {bubbles: true, dataTransfer}));
-                dropzone.dispatchEvent(new DragEvent('dragover', {bubbles: true, dataTransfer}));
-                dropzone.dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer}));
-            },
-            {buffer: Array.from(fileBuffer), name: fileName, type: mimeType},
-        );
+    /**
+     * Open the conversation with the existing contact with the given identity.
+     */
+    public async gotoContactConversation(identity: string): Promise<void> {
+        await this._page.getByTestId('nav-item-contacts').click();
+        await this._page.getByTestId('contact-preview').filter({hasText: identity}).click();
+        await expect(this._page.getByTestId('compose-area')).toBeVisible();
     }
 
     /**

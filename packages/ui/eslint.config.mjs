@@ -7,7 +7,7 @@ import svelteParser from 'svelte-eslint-parser';
 export default defineConfig(
     ...getCommonConfig(import.meta.dirname, {
         projectService: {
-            allowDefaultProject: ['eslint.config.mjs', 'svelte.config.js'],
+            allowDefaultProject: ['eslint.config.mjs'],
             defaultProject: 'tsconfig.json',
         },
         extraFileExtensions: ['.svelte'],
@@ -21,7 +21,7 @@ export default defineConfig(
     {
         files: ['src/**'],
         rules: {
-            'import/no-extraneous-dependencies': [
+            'import-x/no-extraneous-dependencies': [
                 'error',
                 {
                     devDependencies: false,
@@ -42,14 +42,14 @@ export default defineConfig(
     {
         files: ['**/*.test.ts', 'vitest.config.ts', 'src/utils/test/**'],
         rules: {
-            'import/no-extraneous-dependencies': [
+            'import-x/no-extraneous-dependencies': [
                 'error',
                 {
                     devDependencies: true,
                     packageDir: import.meta.dirname,
                 },
             ],
-            'import/no-unassigned-import': 'off',
+            'import-x/no-unassigned-import': 'off',
         },
     },
 
@@ -57,7 +57,7 @@ export default defineConfig(
     {
         files: ['**/*.stories.svelte', '.storybook/**'],
         rules: {
-            'import/no-extraneous-dependencies': [
+            'import-x/no-extraneous-dependencies': [
                 'error',
                 {
                     devDependencies: true,
@@ -74,7 +74,6 @@ export default defineConfig(
             parserOptions: {
                 // Use the TypeScript parser for <script> blocks inside .svelte files.
                 parser: {ts: '@typescript-eslint/parser'},
-                project: 'tsconfig.json',
             },
             globals: {
                 ...globals.browser,

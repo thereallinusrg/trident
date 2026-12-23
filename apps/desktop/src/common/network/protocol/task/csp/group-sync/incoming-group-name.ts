@@ -1,7 +1,7 @@
 /**
  * Incoming group name task.
  */
-import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
+import {u64ToHexLe} from '@threema/ts-utils/conversion/u64-to-hex-le';
 
 import {GroupUserState, TransactionScope} from '~/common/enum';
 import type {Logger} from '~/common/logging';
@@ -93,9 +93,7 @@ export class IncomingGroupNameTask
                     groupId,
                     creatorIdentity,
                 );
-                return (
-                    group_ !== undefined && group_.get().view.userState === GroupUserState.MEMBER
-                );
+                return group_?.get().view.userState === GroupUserState.MEMBER;
             },
             async () => {
                 // 4.2 Let group be a snapshot of the current group state.
