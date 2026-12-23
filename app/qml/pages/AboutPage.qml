@@ -71,7 +71,7 @@ Page {
                 textFormat: Text.StyledText
                 linkColor: Theme.highlightColor
                 text: qsTr("Much of the interface follows <a href=\"https://github.com/whisperfish/whisperfish\">"
-                           + "Whisperfish</a>, the Signal client for Sailfish OS; the zoomable image viewer is its "
+                           + "Whisperfish</a>, a Signal client for Sailfish OS; the zoomable image viewer is its "
                            + "code (AGPL), and background mode works the way Whisperfish's does.")
                 onLinkActivated: Qt.openUrlExternally(link)
             }
@@ -84,8 +84,8 @@ Page {
                 textFormat: Text.StyledText
                 linkColor: Theme.highlightColor
                 text: qsTr("Starting when the phone starts works the way it does in "
-                           + "<a href=\"https://github.com/penttimus/harbour-threesea\">Threesea</a>, another "
-                           + "messenger for Sailfish OS.")
+                           + "<a href=\"https://github.com/penttimus/harbour-threesea\">Threesea</a>, a primary "
+                           + "Threema client for Sailfish OS.")
                 onLinkActivated: Qt.openUrlExternally(link)
             }
         }

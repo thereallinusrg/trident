@@ -28,12 +28,12 @@
         <translation>Es inoffiziells verchnüpfts Grät für dis Threema-Konto, baut uf em AGPL-lizenzierte Backend vo Threema Desktop.</translation>
     </message>
     <message>
-        <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, the Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL), and background mode works the way Whisperfish&apos;s does.</source>
-        <translation>Vill a de Oberflächi isch vo &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt; abgluegt, em Signal-Client für Sailfish OS; de zoombar Bildbetrachter isch sin Code (AGPL), und de Hintergrundmodus funktioniert wie dä vo Whisperfish.</translation>
+        <source>Much of the interface follows &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt;, a Signal client for Sailfish OS; the zoomable image viewer is its code (AGPL), and background mode works the way Whisperfish&apos;s does.</source>
+        <translation>Vill a de Oberflächi isch vo &lt;a href=&quot;https://github.com/whisperfish/whisperfish&quot;&gt;Whisperfish&lt;/a&gt; abgluegt, emene Signal-Client für Sailfish OS; de zoombar Bildbetrachter isch sin Code (AGPL), und de Hintergrundmodus funktioniert wie dä vo Whisperfish.</translation>
     </message>
     <message>
-        <source>Starting when the phone starts works the way it does in &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, another messenger for Sailfish OS.</source>
-        <translation>S Starte bim Iischalte vom Telefon funktioniert wie bi &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, emene andere Messenger für Sailfish OS.</translation>
+        <source>Starting when the phone starts works the way it does in &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, a primary Threema client for Sailfish OS.</source>
+        <translation>S Starte bim Iischalte vom Telefon funktioniert wie bi &lt;a href=&quot;https://github.com/penttimus/harbour-threesea&quot;&gt;Threesea&lt;/a&gt;, emene primäre Threema-Client für Sailfish OS.</translation>
     </message>
 </context>
 <context>
@@ -1402,11 +1402,11 @@
     </message>
     <message>
         <source>Keep running when closed</source>
-        <translation>Nach em Schliesse wiiterlaufe</translation>
+        <translation>Nach em Schlüsse wiiterlaufe</translation>
     </message>
     <message>
         <source>Messages still arrive and show notifications after you close Trident. Uses more battery.</source>
-        <translation>Nachrichte chömed au nach em Schliesse vo Trident aa und werded gmeldet. Bruucht meh Akku.</translation>
+        <translation>Nachrichte chömed au nach em Schlüsse vo Trident aa und werded gmeldet. Bruucht meh Akku.</translation>
     </message>
     <message>
         <source>Quit Trident</source>
