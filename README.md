@@ -61,12 +61,12 @@ choice are in [`docs/decisions/`](docs/decisions), the plan in [`docs/PLAN.md`](
 </tr>
 </table>
 
-<sub>On a Jolla Phone, shown in Swiss German, one of Trident's three languages. Names and IDs of real contacts are
-pixelated.</sub>
+<sub>On a Jolla Phone, shown in Swiss German, one of Trident's three languages (others are English and German atm).</sub>
 
 ## Install
 
-You need a Sailfish OS 5.2 phone (aarch64) and Threema on an Android or iOS phone.
+You need a Sailfish OS 5.2 phone (aarch64) for Trident and Threema on an Android or iOS phone.
+You might be able, by taking a screenshot of the paring QR code and displaying it somewhere else, to use the official Threema App in AAS as main app and link it to Trident. 
 
 ### With Harpoon (recommended)
 
@@ -132,11 +132,11 @@ tap it.
 <details>
 <summary><b>Forgot Trident's password?</b></summary>
 
-It can't be reset. This deletes Trident's chats and data on the Sailfish phone; your phone keeps everything.
+It can't be reset. This deletes Trident's chats and data on the Sailfish phone; your main phone keeps everything.
 
 1. Close Trident. If background mode is on, restart the phone.
 2. Delete `~/.local/share/ch.linusrg/trident`.
-3. On your phone, remove the old Trident from the linked devices.
+3. On your main phone, remove the old Trident from the linked devices.
 4. Open Trident and link it again.
 
 </details>
@@ -157,11 +157,11 @@ Trident runs in Sailjail, but neither store can take it:
 
 ## Disclaimer
 
-- **Made with AI.** Developed with [Claude Code](https://claude.com/claude-code) (Anthropic), directed and tested
-  on a Jolla Phone by a human maintainer.
+- **Made with AI.** Developed with [Claude Code](https://claude.com/claude-code) (Opus 5.5). The UI and bridge code is reviewed by a human (me). The app is tested
+  on a Jolla Phone 2026 by me too.
 - **No warranty.** AI makes mistakes, also in security-relevant code. You use Trident at your own risk (sections 15
   and 16 of the [license](LICENSE)). Threema's own code is unchanged, but the bridge between it and the UI is ours.
-- **Unofficial.** Not affiliated with, endorsed or supported by Threema GmbH: please ask for help here, not there.
+- **Unofficial.** Not affiliated with, endorsed or supported by Threema AG: please ask for help here, not there.
   For now Trident introduces itself to Threema's servers as Threema Desktop, as the unchanged backend does. We've
   asked Threema whether that's how they want it, and will change it if they ask.
 - **Alpha.** Expect bugs. Your phone stays the primary device and keeps all your data.
@@ -178,9 +178,9 @@ two take different paths:
 | License | none, your phone's account | a Threema Libre license |
 | Calls | — | ✅ |
 
-Trident exists because it can be a linked device today, by reusing Threema Desktop's backend. Once libthreema
-supports multi-device, Trident will be obsolete, and I believe Threesea should then be the only Threema client for
-Sailfish OS. Until then two apps make sense: they try different ideas, in the UI and elsewhere, and learn from each
+Trident exists because it can be used as a linked device today, by reusing Threema Desktop's backend. Once libthreema
+supports multi-device, Trident will be obsolete, and I believe Threesea (because of it using libthreema directly) should then be the only Threema client for
+Sailfish OS. Until then two apps make sense, two different architectures, both try different ideas, in the UI and elsewhere, and might learn from each
 other.
 
 ## Contributing
@@ -202,7 +202,7 @@ scripts/build-addons.sh && scripts/build-rpm.sh   # the aarch64 RPM, in the Sail
 
 Trident stands on the work of others. Thank you!
 
-- **[Threema GmbH](https://threema.ch)**: [Threema Desktop](https://github.com/threema-ch/threema-desktop) and
+- **[Threema AG](https://threema.ch)**: [Threema Desktop](https://github.com/threema-ch/threema-desktop) and
   libthreema (AGPL-3.0, vendored unmodified), the Threema protocols, and the Swiss German texts from
   [Threema for Android](https://github.com/threema-ch/threema-android)
 - **[Node.js](https://nodejs.org/)**: the runtime the backend runs on, bundled as the official build
