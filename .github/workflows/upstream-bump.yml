@@ -86,8 +86,8 @@ jobs:
               echo '```'
             fi
             echo
-            echo "Run on ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. CI (backend and"
-            echo "app, with the Qt Tests) is started by this workflow and reports on the branch's commit."
+            echo "Run on ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Backend CI (ci.yml)"
+            echo "is started by this workflow and reports on the branch's commit; app CI is not."
           } > pr.md
           gh pr create --base main --head "upstream/$TAG" --title "Upstream: $TAG" --body-file pr.md
           gh workflow run ci.yml --ref "upstream/$TAG"
