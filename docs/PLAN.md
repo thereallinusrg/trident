@@ -406,7 +406,7 @@ an unofficial standalone client for Sailfish, also AGPL-3.0. Its ADRs are quoted
     camera's own encoders; EXIF orientation from QtSensors' orientation sensor. Whisperfish's takes photos only.
     *Accept:* ⏸ photos arrive upright in portrait and landscape, front and back; a camera video arrives as a video
     message with sound and thumbnail.
-    Done (#141); accepted on the Jolla with alpha.20 (2026-12-24).
+    Done (#141).
 
 Also from the comparison, as issues (not ordered; each says what to measure or check first):
 
