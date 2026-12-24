@@ -170,12 +170,15 @@ Trident runs in Sailjail, but neither store can take it:
 - **Node.js (the main blocker).** Trident runs Threema Desktop's backend, written in TypeScript, under a Node.js
   runtime inside the package, as a separate program next to the app, with Node's native add-ons for the encrypted
   database and key storage. Harbour allows exactly one program per app, the app's own binary
-  ([0013](docs/decisions/0013-no-harbour.md)). Chum allows no prebuilt binaries: Node, a current Rust for
-  libthreema and the whole backend would have to be built from source, with every dependency vendored into one
-  package that's far too big ([0014](docs/decisions/0014-no-chum.md)). Avoiding Node would mean rewriting the
-  backend, which is the reason Trident can be a linked device today.
+  ([0013](docs/decisions/0013-no-harbour.md)). Avoiding Node would mean rewriting the backend, which is the reason
+  Trident can be a linked device today.
 - **Background service.** "Start when the phone starts" needs a systemd user service and package install scripts.
   Harbour allows neither.
+- **Chum: a huge vendored source package.** Chum builds every package from source on OBS (Open Build Service) and
+  allows no prebuilt binaries. Trident would have to bring Node.js, a current Rust with WebAssembly support for
+  libthreema, and every npm and cargo dependency of the backend as one vendored source package, far too big, and
+  rebuilt by hand at every upstream release. Chum has no Node.js for Sailfish OS 5.2, and Sailfish's Rust is too
+  old ([0014](docs/decisions/0014-no-chum.md)).
 
 ## Disclaimer
 
