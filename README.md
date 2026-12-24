@@ -49,6 +49,21 @@ flowchart LR
 Both parts run in Sailfish's Sailjail sandbox: the app starts the backend as its child process. The reasons for each
 choice are in [`docs/decisions/`](docs/decisions), the plan in [`docs/PLAN.md`](docs/PLAN.md).
 
+## Screenshots
+
+<table>
+<tr>
+<td><img src="docs/screenshots/01-chats.png" width="160" alt="Chat list with its pulley menu"></td>
+<td><img src="docs/screenshots/02-chat.png" width="160" alt="A chat with a voice message, a file, a video and the attach menu"></td>
+<td><img src="docs/screenshots/03-contact.png" width="160" alt="A contact's page with its pulley menu"></td>
+<td><img src="docs/screenshots/04-settings.png" width="160" alt="Settings"></td>
+<td><img src="docs/screenshots/05-cover.png" width="160" alt="The cover on the home screen"></td>
+</tr>
+</table>
+
+<sub>On a Jolla Phone, shown in Swiss German, one of Trident's three languages. Names and IDs of real contacts are
+pixelated.</sub>
+
 ## Install
 
 You need a Sailfish OS 5.2 phone (aarch64) and Threema on an Android or iOS phone.
