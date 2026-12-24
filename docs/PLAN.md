@@ -321,6 +321,7 @@ bridge sends `can` per message; the rules copied from upstream's UI are in `back
     saved password). No Relink: Desktop's keeps a backup and restores it after linking again, which the bridge
     doesn't do; Remove already ends at the linking screen. *Accept:* ⏸ the phone shows the new device name; after
     Remove the phone no longer lists Trident and linking from scratch works.
+    Done: `AccountPage.qml` (Settings pull-down), `device.rename`/`device.unlink` (`backend/src/bridge/methods/device.ts`).
 
 **G. UI polish** (from the Whisperfish comparison, 2026-12-03; order agreed with the human)
 
@@ -405,6 +406,7 @@ an unofficial standalone client for Sailfish, also AGPL-3.0. Its ADRs are quoted
     camera's own encoders; EXIF orientation from QtSensors' orientation sensor. Whisperfish's takes photos only.
     *Accept:* ⏸ photos arrive upright in portrait and landscape, front and back; a camera video arrives as a video
     message with sound and thumbnail.
+    Done (#141); accepted on the Jolla with alpha.20 (2026-12-24).
 
 Also from the comparison, as issues (not ordered; each says what to measure or check first):
 
