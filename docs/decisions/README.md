@@ -21,3 +21,4 @@ written reason in its record.
 | [0010](0010-notifications-through-lipstick.md) | Notifications: upstream decides, Nemo shows, the app owns its D-Bus name |
 | [0011](0011-drafts-in-dconf.md) | Drafts in dconf |
 | [0012](0012-groups-through-view-models.md) | Groups through Desktop's view models, never their model stores |
+| [0013](0013-no-harbour.md) | Not in Jolla's Harbour store: the bundled Node runtime and the background service |

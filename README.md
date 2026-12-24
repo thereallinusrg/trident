@@ -22,6 +22,21 @@ elsewhere, and learn from each other.
 
 Releases will be published on GitHub Releases and OpenRepos as an aarch64 RPM for Sailfish OS 5.2.x.
 
+### Why not Jolla's Harbour store?
+
+Trident runs in Sailfish's Sailjail sandbox, but Harbour's package rules rule it out:
+
+- **Node.js (the main blocker).** Trident reuses threema-desktop's backend, which is written in TypeScript, by running
+  it under a Node.js runtime that ships inside the package. The app starts Node as a separate program, along with
+  Node's native add-ons for the encrypted database and key storage. Harbour allows exactly one program per app, the
+  app's own binary, so a bundled Node can't pass. Avoiding it would mean rewriting the backend, and that backend is the
+  reason Trident can be a linked device today.
+- **Background service.** "Start when the phone starts" needs a systemd user service and package install scripts.
+  Harbour allows neither.
+
+Details and the full validator output are in
+[`docs/decisions/0013-no-harbour.md`](docs/decisions/0013-no-harbour.md).
+
 ## How it works
 
 Trident runs the backend from the open-source
