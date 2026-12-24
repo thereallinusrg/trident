@@ -93,10 +93,9 @@ trident/
 ├── packaging/
 │   └── rpm/harbour-trident.spec
 ├── docker/Dockerfile.sfos             # Sailfish platform SDK + aarch64 target + Node headers
-├── patches/                           # numbered patches against upstream; goal is ZERO
 ├── pnpm-lock.yaml                     # lockfile for upstream workspace + trident-backend
 ├── scripts/
-│   ├── assemble.sh                    # build/ = upstream copy + patches + backend/ → apps/trident-backend
+│   ├── assemble.sh                    # build/ = upstream copy + backend/ → apps/trident-backend
 │   ├── bump-upstream.sh               # subtree pull to a new tag, update UPSTREAM, regen lockfile
 │   ├── build-backend.sh               # produce JS bundle + libthreema .wasm (arch-independent)
 │   └── build-rpm.sh                   # SDK build of app/ + packaging of all artifacts
@@ -201,7 +200,7 @@ Each task ends with a verifiable acceptance check. Stop and report to the human 
    *Accept:* tree matches §2.
 2. **Vendor upstream.** `git subtree add` at `v2.0-beta66` with `--squash`. Write tag + commit to `UPSTREAM`.
    *Accept:* `upstream/threema-desktop/package.json` exists; `git log` shows one squash commit.
-3. **assemble.sh.** Copy upstream to `build/`, apply `patches/*.patch` in order (none yet), copy
+3. **assemble.sh.** Copy upstream to `build/`, copy
    `backend/` → `build/apps/trident-backend/`, copy our `pnpm-lock.yaml` if it exists.
    *Accept:* `cd build && pnpm install` succeeds; `pnpm ls --filter trident-backend` resolves.
 4. **trident-backend scaffold.**
