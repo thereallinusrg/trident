@@ -5,6 +5,12 @@
 **An unofficial Threema client for Sailfish OS, as a linked device.** Threema Desktop's own backend, unmodified,
 under a native Silica UI.
 
+> [!IMPORTANT]
+> For now Trident introduces itself to Threema's servers as Threema Desktop, as the unchanged backend does.
+> I am in contact with Threema atm to find out how Trident should introduce itself to the Threema servers and if Threema approves of the project in general.
+> The repository is only public, so Threema AG can review Trident, I discourage installing Trident in it's current state. (Hence Alpha and pre-release builds only)
+> I will make a release (beta) build, as soon as I have received an official "go" from Threema AG.
+
 [![Release](https://img.shields.io/github/v/release/thereallinusrg/trident?include_prereleases&label=release)](https://github.com/thereallinusrg/trident/releases)
 [![Sailfish OS 5.2](https://img.shields.io/badge/Sailfish%20OS-5.2-1b9ac2)](#install)
 [![Linked device only](https://img.shields.io/badge/Threema-linked%20device%20only-555555)](#link-it-to-your-phone)
@@ -20,7 +26,7 @@ under a native Silica UI.
 - 📱 **Needs Threema on your phone**: Trident links to it the way Threema Desktop does, with no license key and no
   new ID
 
-> [!IMPORTANT]
+> [!WARNING]
 > Trident is **beta grade**, **made with AI**, **comes with no warranty** and is **not affiliated with Threema**.
 > Please read the [disclaimer](#disclaimer) before you use it.
 
@@ -187,9 +193,7 @@ Trident runs in Sailjail, but neither store can take it:
 - **No warranty.** AI makes mistakes, also in security-relevant code. You use Trident at your own risk (sections 15
   and 16 of the [license](LICENSE)). Threema's own code is unchanged, but the bridge between it and the UI is ours.
 - **Unofficial.** Not affiliated with, endorsed or supported by Threema AG: please ask for help here, not there.
-  For now Trident introduces itself to Threema's servers as Threema Desktop, as the unchanged backend does. We've
-  asked Threema whether that's how they want it, and will change it if they ask.
-- **Alpha.** Expect bugs. Your phone stays the primary device and keeps all your data.
+- **Beta grade.** Expect bugs. Your phone stays the primary device and keeps all your data.
 
 ## Trident and Threesea
 
