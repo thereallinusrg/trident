@@ -1,8 +1,8 @@
+import {u64ToHexLe} from '@threema/ts-utils/conversion/u64-to-hex-le';
+import {u64ToUnsignedLong} from '@threema/ts-utils/conversion/u64-to-unsigned-long';
 import type {u53} from '@threema/ts-utils/integer/u53';
 import {ensureError} from '@threema/ts-utils/meta/ensure-error';
 import type {WeakOpaque} from '@threema/ts-utils/meta/newtype';
-import {intoUnsignedLong} from '@threema/ts-utils/number/into-unsigned-long';
-import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 import {SequenceNumberU32} from '@threema/ts-utils/sequence-number/sequence-number-u32';
 import {SequenceNumberU53} from '@threema/ts-utils/sequence-number/sequence-number-u53';
@@ -41,7 +41,6 @@ import {
     type ReflectSequenceNumber,
     type ReflectSequenceNumberValue,
 } from '~/common/network/types';
-import type {u32} from '~/common/types';
 import {assert, assertUnreachable, unreachable, unwrap} from '~/common/utils/assert';
 import {
     Queue,
@@ -59,7 +58,6 @@ import {DropDeviceTask} from './d2m/drop-device';
 import {
     ACTIVE_TASK,
     type ActiveTask,
-    type ActiveTaskCodecHandle,
     type DecoderQueueItem,
     type DispatchQueues,
     type EncoderQueueItem,
@@ -286,7 +284,7 @@ class TaskCodec implements InternalActiveTaskCodecHandle, PassiveTaskCodecHandle
     public async reflect<
         T extends
             | readonly {
-                  readonly envelope: protobuf.d2d.IEnvelope;
+                  readonly envelope: protobuf.d2d.Envelope.$Properties;
                   readonly flags: D2mMessageFlags;
               }[]
             | readonly [],
@@ -306,7 +304,7 @@ class TaskCodec implements InternalActiveTaskCodecHandle, PassiveTaskCodecHandle
                 payload,
             ): readonly [
                 id: ReflectSequenceNumberValue,
-                envelope: protobuf.d2d.IEnvelope,
+                envelope: protobuf.d2d.Envelope.$Properties,
                 flags: D2mMessageFlags,
             ] => [this._state.rsn.next(), payload.envelope, payload.flags],
         );
@@ -321,7 +319,7 @@ class TaskCodec implements InternalActiveTaskCodecHandle, PassiveTaskCodecHandle
                         headerLength: REFLECT_HEADER_LENGTH,
                         reserved: 0,
                         flags: flags.toBitmask(),
-                        reflectId: id as u32,
+                        reflectId: id,
                         envelope: d2d.dgrk
                             .encryptor(
                                 CREATE_BUFFER_TOKEN,
@@ -340,7 +338,7 @@ class TaskCodec implements InternalActiveTaskCodecHandle, PassiveTaskCodecHandle
                                     ...(payload as protobuf.utils.ProtobufInstanceOf<
                                         typeof protobuf.d2d.Envelope
                                     >),
-                                    deviceId: intoUnsignedLong(device.d2m.deviceId),
+                                    deviceId: u64ToUnsignedLong(device.d2m.deviceId),
                                     padding: new Uint8Array(randomU8(crypto)),
                                     protocolVersion: protobuf.d2d.ProtocolVersion.V0_2,
                                 }),
@@ -722,7 +720,7 @@ class DisconnectedTaskManager {
         this._tasks.push({
             SYMBOL: TASK_SYMBOL,
             task: task as ActiveTask<TTaskResult, ActiveTaskPersistence>, // Cast specific type to more generic type
-            done: done as ResolvablePromise<unknown, Error>,
+            done,
         });
         return done;
     }
@@ -759,6 +757,8 @@ export class ConnectedTaskManager {
             }),
         );
         const decoder = {
+            // Note: Needed for type checking, even though typescript-eslint considers it unnecessary.
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
             backlog: new UnboundedQueue() as BacklogDecoderQueue,
             queue: new Queue<DecoderQueueItem>(),
         };
@@ -794,7 +794,7 @@ export class ConnectedTaskManager {
         this._tasks.put({
             SYMBOL: TASK_SYMBOL,
             task: task as ActiveTask<TTaskResult, ActiveTaskPersistence>, // Cast specific type to more generic type
-            done: done as ResolvablePromise<unknown, Error>,
+            done,
         });
         return done;
     }
@@ -1018,9 +1018,7 @@ export class ConnectedTaskManager {
             this._encoder,
             this._state,
         );
-        // Note: `ActiveTaskCodecHandle<'persistent'>` is a superset of all task codec handles which
-        //       is why we cast to it. The typing of the tasks will take care of the rest.
-        const result = await task.run(handle as unknown as ActiveTaskCodecHandle<'persistent'>);
+        const result = await task.run(handle);
 
         // Transfer remaining backlogged messages that the task did not process
         this._decoder.backlog.prepend(decoder.backlog);

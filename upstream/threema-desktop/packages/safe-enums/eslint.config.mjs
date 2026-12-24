@@ -5,7 +5,7 @@ import globals from 'globals';
 export default defineConfig(
     ...getCommonConfig(import.meta.dirname, {
         projectService: {
-            allowDefaultProject: ['eslint.config.mjs', 'vitest.config.ts'],
+            allowDefaultProject: ['eslint.config.mjs'],
             defaultProject: 'tsconfig.json',
         },
     }),
@@ -31,11 +31,11 @@ export default defineConfig(
     {
         files: ['test/**/*.mjs', 'vitest.config.ts'],
         rules: {
-            'import/no-extraneous-dependencies': [
+            'import-x/no-extraneous-dependencies': [
                 'error',
                 {devDependencies: true, packageDir: import.meta.dirname},
             ],
-            'import/no-unassigned-import': 'off',
+            'import-x/no-unassigned-import': 'off',
         },
     },
 );

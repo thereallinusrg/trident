@@ -1,5 +1,5 @@
 import type {NonceScope} from '@threema/protocol/enum';
-import {bytesToHex} from '@threema/ts-utils/byte/bytes-to-hex';
+import {bytesToHex} from '@threema/ts-utils/conversion/bytes-to-hex';
 import type {u53} from '@threema/ts-utils/integer/u53';
 import DatabaseConstructor, {type Database} from 'better-sqlcipher';
 import {SynchronousPromise} from 'synchronous-promise';
@@ -1500,7 +1500,8 @@ export class SqliteDatabaseBackend implements DatabaseBackend {
                 };
             }
             case MessageType.POLL: {
-                // TODO(DESK-1828) Rewrite this using joins.
+                // TODO(DESK-1828): Rewrite this using joins.
+                //
                 // Example:
                 //
                 // const tPollVotesLeftJoin = tPollVotes.forUseInLeftJoin();
@@ -3229,12 +3230,12 @@ export class SqliteDatabaseBackend implements DatabaseBackend {
         switch (direction) {
             case MessageQueryDirection.OLDER:
                 orderByMode = 'desc';
-                ordinalCondition = tMessage.ordinal.lessOrEquals(ordinal);
+                ordinalCondition = tMessage.ordinal.lessOrEqual(ordinal);
                 break;
 
             case MessageQueryDirection.NEWER:
                 orderByMode = 'asc';
-                ordinalCondition = tMessage.ordinal.greaterOrEquals(ordinal);
+                ordinalCondition = tMessage.ordinal.greaterOrEqual(ordinal);
                 break;
 
             default:
@@ -3269,11 +3270,11 @@ export class SqliteDatabaseBackend implements DatabaseBackend {
         switch (direction) {
             case MessageQueryDirection.OLDER:
                 orderByMode = 'desc';
-                createdAtCondition = tStatusMessage.createdAtTimestamp.lessOrEquals(ordinal);
+                createdAtCondition = tStatusMessage.createdAtTimestamp.lessOrEqual(ordinal);
                 break;
             case MessageQueryDirection.NEWER:
                 orderByMode = 'asc';
-                createdAtCondition = tStatusMessage.createdAtTimestamp.greaterOrEquals(ordinal);
+                createdAtCondition = tStatusMessage.createdAtTimestamp.greaterOrEqual(ordinal);
 
                 break;
             default:
@@ -4154,6 +4155,16 @@ export class SqliteDatabaseBackend implements DatabaseBackend {
     }
 
     /** @inheritdoc */
+    public getGroupUidsWithRunningCalls(): DbList<DbRunningGroupCall, 'groupUid'> {
+        return sync(
+            this._db
+                .selectDistinctFrom(tRunningGroupCalls)
+                .select({groupUid: tRunningGroupCalls.groupUid})
+                .executeSelectMany(),
+        );
+    }
+
+    /** @inheritdoc */
     public createPollMessage(message: DbCreateMessage<DbPollMessage>): DbCreated<DbPollMessage> {
         return this._db.syncTransaction(() => {
             let type: PollMessageType;
@@ -4211,7 +4222,7 @@ export class SqliteDatabaseBackend implements DatabaseBackend {
         conversationUid: DbConversationUid,
         pollId: PollId,
     ): DbPollMessageFragment | undefined {
-        // TODO(DESK-1828) we should rewrite this using joins
+        // TODO(DESK-1828): We should rewrite this using joins.
         const poll = this.getPoll(creatorIdentity, conversationUid, pollId);
         if (poll === undefined) {
             this._log.warn(`No poll with pollId ${pollId} found.`);

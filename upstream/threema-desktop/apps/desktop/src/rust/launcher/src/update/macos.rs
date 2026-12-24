@@ -1,7 +1,7 @@
 use common::{
     ipc::message::{ipc_read_message, ipc_write_message, IPCCommandMessage, IPCResponseMessage},
     util::{
-        constants::{determine_app_name, determine_app_rdn},
+        constants::{determine_app_name, determine_helper_rdn},
         macos::{error_from_cf_error, toll_free_bridge_cf_to_ns, toll_free_bridge_ns_to_cf},
     },
 };
@@ -36,12 +36,15 @@ use tokio::{
     time::{sleep, Duration},
 };
 
-use crate::{print_log, update::common::find_files_by_extension_in, util::fs::validate_file_hash};
+use crate::{
+    print_error, print_log, update::common::find_files_by_extension_in,
+    util::fs::validate_file_hash,
+};
 
-const HELPER_BINARY_NAME: &str = formatcp!("{}-helper", determine_app_rdn());
+const HELPER_BINARY_NAME: &str = determine_helper_rdn();
 
 /// Path to the IPC socket of the privileged `launchd` helper daemon.
-const IPC_SOCKET_PATH: &str = formatcp!("/var/run/{}-helper.sock", determine_app_rdn());
+const IPC_SOCKET_PATH: &str = formatcp!("/var/run/{}.sock", determine_helper_rdn());
 
 /// Validate and install the first DMG image found in "{profile_directory}/temp/update".
 ///
@@ -51,6 +54,8 @@ const IPC_SOCKET_PATH: &str = formatcp!("/var/run/{}-helper.sock", determine_app
 /// - Verify `.dmg` against checksum to guard against corruption.
 /// - Mount `.dmg` to a temporary mount point.
 /// - Install `.app` package contained in the mounted `.dmg` using a privileged helper tool.
+///
+/// Returns `Err` only if the app was not replaced, i.e. the update was not installed.
 pub async fn validate_and_install_latest_predownloaded_update(
     profile_directory: PathBuf,
 ) -> Result<(), Error> {
@@ -60,11 +65,11 @@ pub async fn validate_and_install_latest_predownloaded_update(
     let temp_update_directory = profile_directory.join("temp").join("update");
     let dmg = find_files_by_extension_in(&temp_update_directory, "dmg")
         .first()
-        .ok_or(Error::new(ErrorKind::Other, "No DMG file found"))?
+        .ok_or(Error::other("No DMG file found"))?
         .to_owned();
     let checksum = find_files_by_extension_in(&temp_update_directory, "sha256")
         .first()
-        .ok_or(Error::new(ErrorKind::Other, "No checksum file found"))?
+        .ok_or(Error::other("No checksum file found"))?
         .to_owned();
     print_log!("Absolute DMG file path: {}", dmg.display());
     print_log!("Absolute checksum file path: {}", checksum.display());
@@ -96,13 +101,19 @@ pub async fn validate_and_install_latest_predownloaded_update(
     print_log!("Installing update using elevated privileges");
     install_app_privileged(&source_app, &destination_app).await?;
 
+    // Note: The update has already been installed at this point, so failing to unmount must not be
+    // treated as a failed update.
     print_log!("Unmounting update image");
-    umount_image(&temp_mount_directory)?;
+    if let Err(error) = umount_image(&temp_mount_directory) {
+        print_error!("Failed to unmount update image: {:#}", error);
+    }
 
     Ok(())
 }
 
 /// Install the `.app` package at the given `source_path` to the given `destination_path`.
+///
+/// Returns `Err` only if the app was not replaced.
 async fn install_app_privileged(
     source_path: &PathBuf,
     destination_path: &PathBuf,
@@ -188,25 +199,25 @@ async fn install_app_privileged(
             print_log!("IPC: Command completed successfully");
         }
         IPCResponseMessage::Err => {
-            return Err(Error::new(
-                ErrorKind::Other,
-                "IPC: Error response received from helper",
-            ))
+            return Err(Error::other("IPC: Error response received from helper"))
         }
     };
 
-    // Send command message to relaunch the app, then exit this process. There's no need to wait for
-    // a response, because the helper will wait for this process to exit before continuing to
+    // Send command message to relaunch the app upon exit of this process. There's no need to wait
+    // for a response, because the helper will wait for this process to exit before continuing to
     // process the command.
     let message = IPCCommandMessage::WaitForExitAndLaunch {
         pid: process::id(),
         app_path: destination_path.to_owned(),
     };
     print_log!("WaitForExitAndLaunch: Sending command message to helper");
-    tokio::time::timeout(Duration::from_secs(10), async {
+    // Note: The app has already been successfully replaced at this point, so we ignore errors here.
+    // In such a case, the helper will likely not restart the launcher, and the user will have to
+    // relaunch the app manually.
+    let _ = tokio::time::timeout(Duration::from_secs(10), async {
         ipc_write_message(&mut stream, &message).await
     })
-    .await??;
+    .await;
 
     Ok(())
 }
@@ -229,13 +240,10 @@ fn get_installed_helper_version(identitier: &str) -> Result<String, Error> {
         )
         .map(|value| toll_free_bridge_cf_to_ns(&value))
     }
-    .ok_or(Error::new(
-        ErrorKind::Other,
-        format!(
-            "Failed to obtain job details of helper job with identifier: {}",
-            identitier
-        ),
-    ))?;
+    .ok_or(Error::other(format!(
+        "Failed to obtain job details of helper job with identifier: {}",
+        identitier
+    )))?;
 
     // Get the path of the installed helper from its job details.
     let helper_path = helper_details
@@ -245,13 +253,10 @@ fn get_installed_helper_version(identitier: &str) -> Result<String, Error> {
         .and_then(|program_arguments| program_arguments.firstObject())
         // `ProgramArguments` array is expected to contain strings.
         .and_then(|helper_path| helper_path.downcast::<NSString>().ok())
-        .ok_or(Error::new(
-            ErrorKind::Other,
-            format!(
-                "Failed to read install path of helper job with identifier: {}",
-                identitier
-            ),
-        ))?;
+        .ok_or(Error::other(format!(
+            "Failed to read install path of helper job with identifier: {}",
+            identitier
+        )))?;
     // Safety: Marked `unsafe` due to FFI. Inputs and outputs are `Retained<_>`.
     let helper_url = unsafe { NSURL::fileURLWithPath(&helper_path) };
     print_log!("Installed helper URL: {:?}", helper_url);
@@ -265,13 +270,10 @@ fn get_installed_helper_version(identitier: &str) -> Result<String, Error> {
         CFBundleCopyInfoDictionaryForURL(Some(&toll_free_bridge_ns_to_cf(&helper_url)))
             .map(|value| toll_free_bridge_cf_to_ns(&value))
     }
-    .ok_or(Error::new(
-        ErrorKind::Other,
-        format!(
-            "Failed to obtain Info.plist of helper binary with URL: {:?}",
-            helper_url
-        ),
-    ))?;
+    .ok_or(Error::other(format!(
+        "Failed to obtain Info.plist of helper binary with URL: {:?}",
+        helper_url
+    )))?;
 
     // Get currently installed version number from `Info.plist`.
     info_plist
@@ -279,8 +281,7 @@ fn get_installed_helper_version(identitier: &str) -> Result<String, Error> {
         // `CFBundleVersion` is expected to be a string.
         .and_then(|cf_bundle_version| cf_bundle_version.downcast::<NSString>().ok())
         .map(|value| value.to_string())
-        .ok_or(Error::new(
-            ErrorKind::Other,
+        .ok_or(Error::other(
             "Failed to read version of the currently installed helper",
         ))
 }
@@ -302,13 +303,10 @@ fn get_bundled_helper_version(binary_name: &str) -> Result<String, Error> {
     let helper_url = unsafe {
         app_bundle_url.URLByAppendingPathComponent(&NSString::from_str(&helper_path_relative))
     }
-    .ok_or(Error::new(
-        ErrorKind::Other,
-        format!(
-            "Failed to construct URL for helper binary in app bundle: {}",
-            helper_path_relative
-        ),
-    ))?;
+    .ok_or(Error::other(format!(
+        "Failed to construct URL for helper binary in app bundle: {}",
+        helper_path_relative
+    )))?;
 
     // Get `Info.plist` of the bundled helper.
     //
@@ -319,13 +317,10 @@ fn get_bundled_helper_version(binary_name: &str) -> Result<String, Error> {
         CFBundleCopyInfoDictionaryForURL(Some(&toll_free_bridge_ns_to_cf(&helper_url)))
             .map(|value| toll_free_bridge_cf_to_ns(&value))
     }
-    .ok_or(Error::new(
-        ErrorKind::Other,
-        format!(
-            "Failed to obtain Info.plist of helper binary in app bundle at URL: {:?}",
-            helper_url
-        ),
-    ))?;
+    .ok_or(Error::other(format!(
+        "Failed to obtain Info.plist of helper binary in app bundle at URL: {:?}",
+        helper_url
+    )))?;
 
     // Get currently installed version number from `Info.plist`.
     info_plist
@@ -333,8 +328,7 @@ fn get_bundled_helper_version(binary_name: &str) -> Result<String, Error> {
         // `CFBundleVersion` is expected to be a string.
         .and_then(|cf_bundle_version| cf_bundle_version.downcast::<NSString>().ok())
         .map(|value| value.to_string())
-        .ok_or(Error::new(
-            ErrorKind::Other,
+        .ok_or(Error::other(
             "Failed to read version of the currently installed helper",
         ))
 }
@@ -370,13 +364,10 @@ unsafe fn authorize_right_with_prompt(
         )
     };
     if status_authorization_create != errAuthorizationSuccess {
-        return Err(Error::new(
-            ErrorKind::Other,
-            format!(
-                "AuthorizationCreate failed with code: {}",
-                status_authorization_create
-            ),
-        ));
+        return Err(Error::other(format!(
+            "AuthorizationCreate failed with code: {}",
+            status_authorization_create
+        )));
     }
 
     // Create `AuthorizationItemSet`.
@@ -415,13 +406,10 @@ unsafe fn authorize_right_with_prompt(
         )
     };
     if status_authorization_copy_rights != errAuthorizationSuccess {
-        return Err(Error::new(
-            ErrorKind::Other,
-            format!(
-                "AuthorizationCopyRights failed with code: {}",
-                status_authorization_copy_rights
-            ),
-        ));
+        return Err(Error::other(format!(
+            "AuthorizationCopyRights failed with code: {}",
+            status_authorization_copy_rights
+        )));
     }
 
     Ok((
@@ -526,11 +514,11 @@ fn mount_image(path: &PathBuf, mount_path: &PathBuf) -> Result<(), Error> {
                 path.display(),
                 mount_path.display()
             );
-            Err(Error::new(ErrorKind::Other, message))
+            Err(Error::other(message))
         }
         Err(error) => {
             let message = format!("Mount process failed: {}", error);
-            Err(Error::new(ErrorKind::Other, message))
+            Err(Error::other(message))
         }
     }
 }
@@ -566,13 +554,13 @@ fn umount_image(path: &PathBuf) -> Result<(), Error> {
 
                 Err(e) => {
                     let message = format!("Failed to remove profile directory: {}", e);
-                    Err(Error::new(ErrorKind::Other, message))
+                    Err(Error::other(message))
                 }
             }
         }
         Err(error) => {
             let message = format!("Unmount process failed: {}", error);
-            Err(Error::new(ErrorKind::Other, message))
+            Err(Error::other(message))
         }
     }
 }

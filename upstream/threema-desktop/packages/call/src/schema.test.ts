@@ -1,10 +1,11 @@
 import {common, group_call} from '@threema/protocol/protobuf';
 import {creator, creatorForMap, type ProtobufInstanceOf} from '@threema/protocol/protobuf/utils';
+import {u64ToUnsignedLong} from '@threema/ts-utils/conversion/u64-to-unsigned-long';
 import type {u64} from '@threema/ts-utils/integer/u64';
 import {unwrap} from '@threema/ts-utils/meta/unwrap';
-import {intoUnsignedLong} from '@threema/ts-utils/number/into-unsigned-long';
 import {describe, expect, it} from 'vitest';
 
+import {ensureParticipantId} from './participant.js';
 import {
     CALL_STATE_SNAPSHOT_SCHEMA,
     JOIN_RESPONSE_SCHEMA,
@@ -51,7 +52,7 @@ describe('CALL_STATE_SNAPSHOT_SCHEMA', () => {
                 creator(group_call.CallState, {
                     padding: NO_PADDING,
                     stateCreatedBy: 1,
-                    stateCreatedAt: intoUnsignedLong(1337n as u64),
+                    stateCreatedAt: u64ToUnsignedLong(1337n),
                     participants: creatorForMap(group_call.CallState.Participant, participants),
                 }),
             ).finish(),
@@ -63,6 +64,7 @@ describe('CALL_STATE_SNAPSHOT_SCHEMA', () => {
         nickname: string,
     ): ProtobufInstanceOf<typeof group_call.CallState.Participant> {
         return creator(group_call.CallState.Participant, {
+            participationState: group_call.CallState.Participant.ParticipationState.PARTICIPATING,
             threema: creator(group_call.CallState.Participant.Normal, {identity, nickname}),
             guest: undefined,
         });
@@ -104,6 +106,8 @@ describe('CALL_STATE_SNAPSHOT_SCHEMA', () => {
                     [
                         '1',
                         creator(group_call.CallState.Participant, {
+                            participationState:
+                                group_call.CallState.Participant.ParticipationState.PARTICIPATING,
                             threema: undefined,
                             guest: creator(group_call.CallState.Participant.Guest, {
                                 name: 'Guest',
@@ -123,6 +127,8 @@ describe('CALL_STATE_SNAPSHOT_SCHEMA', () => {
                     [
                         '1',
                         creator(group_call.CallState.Participant, {
+                            participationState:
+                                group_call.CallState.Participant.ParticipationState.PARTICIPATING,
                             threema: undefined,
                             guest: undefined,
                         }),
@@ -145,7 +151,7 @@ describe('PEEK_RESPONSE_SCHEMA', () => {
         return group_call.SfuHttpResponse.Peek.decode(
             group_call.SfuHttpResponse.Peek.encode(
                 creator(group_call.SfuHttpResponse.Peek, {
-                    startedAt: intoUnsignedLong(42n as u64),
+                    startedAt: u64ToUnsignedLong(42n),
                     maxParticipants: 16,
                     encryptedCallState,
                 }),
@@ -191,12 +197,14 @@ describe('JOIN_RESPONSE_SCHEMA', () => {
 
     function encode({
         addresses = [ADDRESS],
+        participantUid,
         rtpHeaderExtensionIds,
         supportedFeatures,
     }: {
         readonly addresses?: readonly ProtobufInstanceOf<
             typeof group_call.SfuHttpResponse.Join.Address
         >[];
+        readonly participantUid?: Uint8Array;
         readonly rtpHeaderExtensionIds?: ProtobufInstanceOf<
             typeof group_call.SfuHttpResponse.Join.RtpHeaderExtensionIds
         >;
@@ -205,9 +213,10 @@ describe('JOIN_RESPONSE_SCHEMA', () => {
         return group_call.SfuHttpResponse.Join.decode(
             group_call.SfuHttpResponse.Join.encode(
                 creator(group_call.SfuHttpResponse.Join, {
-                    startedAt: intoUnsignedLong(42n as u64),
+                    startedAt: u64ToUnsignedLong(42n),
                     maxParticipants: 16,
                     participantId: 3,
+                    participantUid,
                     addresses,
                     iceUsernameFragment: 'ufrag',
                     icePassword: 'a'.repeat(22),
@@ -216,7 +225,7 @@ describe('JOIN_RESPONSE_SCHEMA', () => {
                     supportedFeatures:
                         supportedFeatures === undefined
                             ? undefined
-                            : intoUnsignedLong(supportedFeatures),
+                            : u64ToUnsignedLong(supportedFeatures),
                 }),
             ).finish(),
         );
@@ -230,6 +239,7 @@ describe('JOIN_RESPONSE_SCHEMA', () => {
         expect(response.startedAt).toStrictEqual(new Date(42));
         expect(response.maxParticipants).toBe(16);
         expect(response.participantId).toBe(3);
+        expect(response.participantUid).toBeUndefined();
         expect(response.addresses).toStrictEqual([
             {
                 protocol: group_call.SfuHttpResponse.Join.Address.Protocol.UDP,
@@ -240,6 +250,17 @@ describe('JOIN_RESPONSE_SCHEMA', () => {
         expect(response.iceUsernameFragment).toBe('ufrag');
         expect(response.icePassword).toBe('a'.repeat(22));
         expectBytes(response.dtlsFingerprint, bytes(32));
+    });
+
+    it('decodes the participant uid when the SFU provides one', () => {
+        // Arrange
+        const participantUid = bytes(16, 6);
+
+        // Act
+        const response = JOIN_RESPONSE_SCHEMA.parse(encode({participantUid}));
+
+        // Assert
+        expectBytes(unwrap(response.participantUid), participantUid);
     });
 
     it('falls back to the well-known RTP header extension IDs when absent', () => {
@@ -287,6 +308,19 @@ describe('JOIN_RESPONSE_SCHEMA', () => {
     it('falls back to the base feature set when no features are announced', () => {
         // Act
         const response = JOIN_RESPONSE_SCHEMA.parse(encode({}));
+
+        // Assert
+        expect(response.supportedFeatures.base).toBe(true);
+        expect(response.supportedFeatures.screenShare).toBe(false);
+    });
+
+    it('falls back to the base feature set when the features are unset', () => {
+        // Arrange
+        const message = encode({});
+        message.supportedFeatures = undefined as unknown as typeof message.supportedFeatures;
+
+        // Act
+        const response = JOIN_RESPONSE_SCHEMA.parse(message);
 
         // Assert
         expect(response.supportedFeatures.base).toBe(true);
@@ -362,33 +396,103 @@ describe('S2P_ENVELOPE_SCHEMA', () => {
         );
     }
 
-    function parseHello(participantIds: readonly number[]): S2pHello {
-        const envelope = S2P_ENVELOPE_SCHEMA.parse(
-            encode({
-                hello: creator(group_call.SfuToParticipant.Hello, {participantIds}),
-            }),
-        );
+    function parseHello(
+        hello: ProtobufInstanceOf<typeof group_call.SfuToParticipant.Hello>,
+    ): S2pHello {
+        const envelope = S2P_ENVELOPE_SCHEMA.parse(encode({hello}));
         expect(envelope.content).toBe('hello');
         return unwrap(envelope.hello);
     }
 
+    function helloWithDeprecatedIds(
+        deprecatedParticipantIds: readonly number[],
+    ): ProtobufInstanceOf<typeof group_call.SfuToParticipant.Hello> {
+        return creator(group_call.SfuToParticipant.Hello, {
+            deprecatedParticipantIds,
+            participants: creatorForMap(group_call.SfuToParticipant.Hello.Participant, []),
+        });
+    }
+
+    function helloWithParticipants(
+        participants: readonly (readonly [id: number, uid: Uint8Array])[],
+    ): ProtobufInstanceOf<typeof group_call.SfuToParticipant.Hello> {
+        return creator(group_call.SfuToParticipant.Hello, {
+            deprecatedParticipantIds: [],
+            participants: creatorForMap(
+                group_call.SfuToParticipant.Hello.Participant,
+                participants.map(([id, uid]) => [
+                    id.toString(),
+                    creator(group_call.SfuToParticipant.Hello.Participant, {participantUid: uid}),
+                ]),
+            ),
+        });
+    }
+
     // Regression test: When creating a group call, the SFU's 'hello' contains no other
-    // participants, so the (packed, repeated) field is absent on the wire. Parsing must not
-    // fail in that case.
+    // participants, so both the map and the (packed, repeated) fallback field are absent on the
+    // wire. Parsing must not fail in that case.
     it("accepts an SFU 'hello' without any participants", () => {
         // Act
-        const hello = parseHello([]);
+        const hello = parseHello(helloWithDeprecatedIds([]));
 
         // Assert
-        expect(hello.participantIds).toStrictEqual([]);
+        expect([...hello.participants.keys()]).toStrictEqual([]);
     });
 
-    it("accepts an SFU 'hello' with existing participants", () => {
+    it('falls back to the deprecated participant ids when the map is absent', () => {
         // Act
-        const hello = parseHello([1, 2, 42]);
+        const hello = parseHello(helloWithDeprecatedIds([1, 2, 42]));
 
         // Assert
-        expect(hello.participantIds).toStrictEqual([1, 2, 42]);
+        expect([...hello.participants.keys()]).toStrictEqual([1, 2, 42]);
+        expect(
+            [...hello.participants.values()].map(({participantUid}) => participantUid),
+        ).toStrictEqual([undefined, undefined, undefined]);
+    });
+
+    it('uses the participants map when present', () => {
+        // Arrange
+        const uid = bytes(16, 4);
+
+        // Act
+        const hello = parseHello(helloWithParticipants([[42, uid]]));
+
+        // Assert
+        expect([...hello.participants.keys()]).toStrictEqual([42]);
+        expectBytes(
+            unwrap(unwrap(hello.participants.get(ensureParticipantId(42))).participantUid),
+            uid,
+        );
+    });
+
+    it('treats an empty participant uid in the map as absent', () => {
+        // Act
+        const hello = parseHello(helloWithParticipants([[42, new Uint8Array(0)]]));
+
+        // Assert
+        expect(
+            unwrap(hello.participants.get(ensureParticipantId(42))).participantUid,
+        ).toBeUndefined();
+    });
+
+    it('prefers the participants map over the deprecated participant ids', () => {
+        // Act
+        const hello = parseHello(
+            creator(group_call.SfuToParticipant.Hello, {
+                deprecatedParticipantIds: [1, 2, 3],
+                participants: creatorForMap(group_call.SfuToParticipant.Hello.Participant, [
+                    [
+                        '42',
+                        creator(group_call.SfuToParticipant.Hello.Participant, {
+                            participantUid: bytes(16, 4),
+                        }),
+                    ],
+                ]),
+            }),
+        );
+
+        // Assert
+        expect([...hello.participants.keys()]).toStrictEqual([42]);
     });
 
     it("decodes a 'relay'", () => {
@@ -414,19 +518,43 @@ describe('S2P_ENVELOPE_SCHEMA', () => {
         expectBytes(relay.encryptedData, encryptedData);
     });
 
-    it("decodes a 'participantJoined'", () => {
+    it("decodes a 'participantJoined' carrying a participant uid", () => {
+        // Arrange
+        const participantUid = bytes(16, 5);
+
         // Act
         const envelope = S2P_ENVELOPE_SCHEMA.parse(
             encode({
                 participantJoined: creator(group_call.SfuToParticipant.ParticipantJoined, {
                     participantId: 7,
+                    participantUid,
                 }),
             }),
         );
 
         // Assert
         expect(envelope.content).toBe('participantJoined');
-        expect(unwrap(envelope.participantJoined).participantId).toBe(7);
+        const participantJoined = unwrap(envelope.participantJoined);
+        expect(participantJoined.participantId).toBe(7);
+        expectBytes(unwrap(participantJoined.participantUid), participantUid);
+    });
+
+    it("decodes a 'participantJoined' without a participant uid", () => {
+        // Act
+        const envelope = S2P_ENVELOPE_SCHEMA.parse(
+            encode({
+                participantJoined: creator(group_call.SfuToParticipant.ParticipantJoined, {
+                    participantId: 7,
+                    participantUid: new Uint8Array(0),
+                }),
+            }),
+        );
+
+        // Assert
+        expect(envelope.content).toBe('participantJoined');
+        const participantJoined = unwrap(envelope.participantJoined);
+        expect(participantJoined.participantId).toBe(7);
+        expect(participantJoined.participantUid).toBeUndefined();
     });
 
     it("decodes a 'participantLeft'", () => {
@@ -449,7 +577,7 @@ describe('S2P_ENVELOPE_SCHEMA', () => {
         const envelope = S2P_ENVELOPE_SCHEMA.parse(
             encode({
                 timestampResponse: creator(group_call.SfuToParticipant.Timestamp, {
-                    ms: intoUnsignedLong(1337n as u64),
+                    ms: u64ToUnsignedLong(1337n),
                 }),
             }),
         );
@@ -469,7 +597,9 @@ describe('S2P_ENVELOPE_SCHEMA', () => {
 
     it('rejects a participant id beyond the MID partitions', () => {
         // Act & assert
-        expect(() => parseHello([790])).toThrow("Not a valid participant id: '790'");
+        expect(() => parseHello(helloWithDeprecatedIds([790]))).toThrow(
+            "Not a valid participant id: '790'",
+        );
     });
 });
 
@@ -579,14 +709,14 @@ describe('P2P_HANDSHAKE_AUTH_ENVELOPE_SCHEMA', () => {
         );
     }
 
-    it("decodes a normal 'auth' with its media keys", () => {
+    it("decodes a normal 'auth' with its deprecated early media keys", () => {
         // Act
         const envelope = P2P_HANDSHAKE_AUTH_ENVELOPE_SCHEMA.parse(
             encode({
                 auth: creator(group_call.ParticipantToParticipant.Handshake.Auth, {
                     pck: PCK,
                     pcck: PCCK,
-                    mediaKeys: [
+                    deprecatedEarlyMediaKeys: [
                         creator(group_call.ParticipantToParticipant.MediaKey, {
                             epoch: 1,
                             ratchetCounter: 2,
@@ -602,8 +732,8 @@ describe('P2P_HANDSHAKE_AUTH_ENVELOPE_SCHEMA', () => {
         const auth = unwrap(envelope.auth);
         expectBytes(auth.pck, PCK);
         expectBytes(auth.pcck, PCCK);
-        expect(auth.mediaKeys).toHaveLength(1);
-        const mediaKey = unwrap(auth.mediaKeys[0]);
+        expect(auth.deprecatedEarlyMediaKeys).toHaveLength(1);
+        const mediaKey = unwrap(auth.deprecatedEarlyMediaKeys[0]);
         expect(mediaKey.epoch).toBe(1);
         expect(mediaKey.ratchetCounter).toBe(2);
         expectBytes(mediaKey.pcmk.unwrap(), PCMK);
@@ -616,7 +746,6 @@ describe('P2P_HANDSHAKE_AUTH_ENVELOPE_SCHEMA', () => {
                 guestAuth: creator(group_call.ParticipantToParticipant.Handshake.GuestAuth, {
                     pck: PCK,
                     pcck: PCCK,
-                    mediaKeys: [],
                 }),
             }),
         );
@@ -638,7 +767,7 @@ describe('P2P_HANDSHAKE_AUTH_ENVELOPE_SCHEMA', () => {
                     auth: creator(group_call.ParticipantToParticipant.Handshake.Auth, {
                         pck: PCK,
                         pcck: PCCK,
-                        mediaKeys: [
+                        deprecatedEarlyMediaKeys: [
                             creator(group_call.ParticipantToParticipant.MediaKey, {
                                 epoch: 1,
                                 ratchetCounter: 2,
@@ -654,13 +783,12 @@ describe('P2P_HANDSHAKE_AUTH_ENVELOPE_SCHEMA', () => {
 
 describe('P2P_ENVELOPE_SCHEMA', () => {
     function encode(content: {
-        readonly encryptedAdminEnvelope?: Uint8Array;
+        readonly moderatorEnvelope?: ProtobufInstanceOf<
+            typeof group_call.ParticipantToParticipant.Moderator.Envelope
+        >;
         readonly rekey?: ProtobufInstanceOf<typeof group_call.ParticipantToParticipant.MediaKey>;
         readonly captureState?: ProtobufInstanceOf<
             typeof group_call.ParticipantToParticipant.CaptureState
-        >;
-        readonly holdState?: ProtobufInstanceOf<
-            typeof group_call.ParticipantToParticipant.HoldState
         >;
     }): group_call.ParticipantToParticipant.Envelope {
         const envelope = group_call.ParticipantToParticipant.Envelope;
@@ -669,10 +797,9 @@ describe('P2P_ENVELOPE_SCHEMA', () => {
                 .encode(
                     creator(envelope, {
                         padding: NO_PADDING,
-                        encryptedAdminEnvelope: content.encryptedAdminEnvelope,
+                        moderatorEnvelope: content.moderatorEnvelope,
                         rekey: content.rekey,
                         captureState: content.captureState,
-                        holdState: content.holdState,
                     }),
                 )
                 .finish(),
@@ -697,12 +824,19 @@ describe('P2P_ENVELOPE_SCHEMA', () => {
         });
     }
 
-    it("decodes an 'encryptedAdminEnvelope' without interpreting it", () => {
+    it("decodes a 'moderatorEnvelope' without interpreting it", () => {
         // Act
-        const envelope = P2P_ENVELOPE_SCHEMA.parse(encode({encryptedAdminEnvelope: bytes(8)}));
+        const envelope = P2P_ENVELOPE_SCHEMA.parse(
+            encode({
+                moderatorEnvelope: creator(group_call.ParticipantToParticipant.Moderator.Envelope, {
+                    content: bytes(8),
+                    signature: bytes(64),
+                }),
+            }),
+        );
 
         // Assert
-        expect(envelope.content).toBe('encryptedAdminEnvelope');
+        expect(envelope.content).toBe('moderatorEnvelope');
     });
 
     it("decodes a 'rekey'", () => {
@@ -723,16 +857,6 @@ describe('P2P_ENVELOPE_SCHEMA', () => {
         expect(rekey.epoch).toBe(3);
         expect(rekey.ratchetCounter).toBe(4);
         expectBytes(rekey.pcmk.unwrap(), PCMK);
-    });
-
-    it("decodes a 'holdState' without interpreting it", () => {
-        // Act
-        const envelope = P2P_ENVELOPE_SCHEMA.parse(
-            encode({holdState: creator(group_call.ParticipantToParticipant.HoldState, {})}),
-        );
-
-        // Assert
-        expect(envelope.content).toBe('holdState');
     });
 
     it('accepts an envelope whose content is a variant it does not know', () => {
@@ -831,7 +955,7 @@ describe('P2P_ENVELOPE_SCHEMA', () => {
                 captureState: captureState({
                     screen: creator(group_call.ParticipantToParticipant.CaptureState.Screen, {
                         on: creator(group_call.ParticipantToParticipant.CaptureState.Screen.On, {
-                            startedAt: intoUnsignedLong(1337n as u64),
+                            startedAt: u64ToUnsignedLong(1337n),
                         }),
                         off: undefined,
                     }),

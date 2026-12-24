@@ -110,6 +110,7 @@ export const BUILD_TARGETS = /** @type {const} */ (['cli', 'electron']);
  * Build variants:
  * - consumer: The regular Threema application for private end users
  * - work: Application for Threema Work customers
+ * - custom: Custom Build for Threema OnPrem customers
  */
 export const BUILD_VARIANTS = /** @type {const} */ (['consumer', 'work', 'custom']);
 
@@ -244,6 +245,25 @@ export function determineAppRdn(flavor, baseAppName) {
         default:
             return unreachable(flavor);
     }
+}
+
+/**
+ * Determine the identifier of the privileged helper binary on macOS.
+ *
+ * Note: Keep this in sync with `determine_helper_rdn` in `common` rust crate.
+ *
+ * @param {BuildFlavor} flavor Build flavor to determine the helper's identifier for.
+ * @param {string} baseAppName Name to use as the base for generating the identifier, e.g.
+ *   "Threema".
+ * @returns {string} Identifier of the privileged helper for the given `flavor`.
+ */
+export function determineHelperRdn(flavor, baseAppName) {
+    // TODO(DESK-1809): Derive identifier from the custom config. Until then, this must match the
+    // RDN that `determine_helper_rdn` returns (in `common` rust crate).
+    if (flavor === 'custom-onprem') {
+        return 'ch.threema.threema-onprem-desktop-helper';
+    }
+    return `${determineAppRdn(flavor, baseAppName)}-helper`;
 }
 
 /**

@@ -6,15 +6,15 @@ import {pathToFileURL, URL} from 'node:url';
 
 import * as v from '@badrap/valita';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
-import {base64ToU8a} from '@threema/ts-utils/base64/base64-to-u8a';
+import {base64ToU8a} from '@threema/ts-utils/conversion/base64-to-u8a';
+import {clamp} from '@threema/ts-utils/integer/clamp';
 import type {u53} from '@threema/ts-utils/integer/u53';
 import {ensureError} from '@threema/ts-utils/meta/ensure-error';
-import {clamp} from '@threema/ts-utils/number/clamp';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 import {TIMER} from '@threema/ts-utils/timer/global-timer';
-// eslint-disable-next-line import/no-extraneous-dependencies
+// eslint-disable-next-line import-x/no-extraneous-dependencies
 import {Menu, type IpcMainEvent, type MenuItemConstructorOptions} from 'electron';
-// eslint-disable-next-line import/no-extraneous-dependencies
+// eslint-disable-next-line import-x/no-extraneous-dependencies
 import * as electron from 'electron';
 
 import {STATIC_CONFIG} from '~/common/config';
@@ -39,6 +39,7 @@ import type {LogFileInfo, LogInfo} from '~/common/node/file-storage/log-info';
 import {directoryModeInternalObjectIfPosix} from '~/common/node/fs';
 import {FileLogger} from '~/common/node/logging';
 import {removeOldProfiles, getLatestProfilePath} from '~/common/node/old-profiles';
+import {checkAndUpdateProfileVersion} from '~/common/node/profile-version';
 import {getSafeStoragePasswordPath} from '~/common/node/safe-storage/helpers';
 import {
     hasSecretPortalEncryptionFeature,
@@ -91,7 +92,7 @@ const EXIT_CODE_RENAME_PROFILE_AND_RESTART = 10;
 const EXIT_CODE_RESTART_AND_INSTALL_UPDATE = 11;
 
 const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_BLOCKED = 30;
-const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_INVALID_STATE = 31;
+const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_CONTRACT_VIOLATION = 31;
 const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_MISMATCH = 32;
 const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_NOT_FOUND = 33;
 const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_SERVER_ERROR = 34;
@@ -101,6 +102,7 @@ const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_RATE_LIMIT_EXCEEDED = 37;
 const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_INVALID_CREDENTIALS = 38;
 const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_UNKNOWN = 39;
 const EXIT_CODE_RESTART_REMOTE_SECRET_SYSTEM_SUSPENSION = 40;
+const EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_INTERNAL = 41;
 
 // Path name for user data, see
 // https://www.electronjs.org/docs/latest/api/app#appgetpathname
@@ -131,6 +133,7 @@ const RUN_PARAMETERS_SCHEMA = v.object({
     'remote-secret-suspend-restart': RUN_PARAMETER_BOOL_SCHEMA.optional(),
     'single-instance-lock': RUN_PARAMETER_BOOL_SCHEMA.optional(),
     'test-data': v.string().optional(),
+    'update-failed': RUN_PARAMETER_BOOL_SCHEMA.optional(),
 });
 type RunParameters = Readonly<v.Infer<typeof RUN_PARAMETERS_SCHEMA>>;
 
@@ -145,6 +148,8 @@ const RUN_PARAMETERS_DOCS: {readonly [K in keyof RunParameters]: string} = {
     'single-instance-lock':
         '<true|false> – Prevent running multiple instances of Threema Desktop at the same time (default: "true"). Development option, disable at your own risk!',
     'test-data': '<path> – Path to test data including a profile. Used for e2e testing.',
+    'update-failed':
+        '<true|false> – Display that installing an app update failed. Internal option, not useful to change manually.',
 };
 
 const ABOUT_PANEL_OPTIONS: electron.AboutPanelOptionsOptions = {
@@ -594,9 +599,13 @@ function main(
                 log.info(`Requesting app restart due to remote secret error: ${mode}`);
                 return electron.app.exit(EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_BLOCKED);
 
-            case 'remote-secret-error-invalid-state':
+            case 'remote-secret-error-internal-error':
                 log.info(`Requesting app restart due to remote secret error: ${mode}`);
-                return electron.app.exit(EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_INVALID_STATE);
+                return electron.app.exit(EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_INTERNAL);
+
+            case 'remote-secret-error-contract-violation':
+                log.info(`Requesting app restart due to remote secret error: ${mode}`);
+                return electron.app.exit(EXIT_CODE_RESTART_REMOTE_SECRET_ERROR_CONTRACT_VIOLATION);
 
             case 'remote-secret-error-mismatch':
                 log.info(`Requesting app restart due to remote secret error: ${mode}`);
@@ -771,6 +780,16 @@ function main(
                 validateSenderFrame(event.senderFrame);
                 event.returnValue = getLatestProfilePath(appPath, parameters.profile, log);
             })
+            .on(ElectronIpcCommand.CHECK_PROFILE_VERSION_COMPATIBILITY, (event) => {
+                validateSenderFrame(event.senderFrame);
+                event.returnValue = checkAndUpdateProfileVersion({
+                    appPath,
+                    oldProfilePath: getLatestProfilePath(appPath, parameters.profile, log),
+                    currentVersionCode: import.meta.env.BUILD_VERSION_CODE,
+                    minCompatibleVersionCode: import.meta.env.BUILD_MIN_COMPATIBLE_VERSION_CODE,
+                    log,
+                });
+            })
             .on(ElectronIpcCommand.REMOVE_OLD_PROFILES, (event) => {
                 validateSenderFrame(event.senderFrame);
                 removeOldProfiles(appPath, parameters.profile, log);
@@ -854,6 +873,10 @@ function main(
                     event.returnValue = parameters['remote-secret-suspend-restart'] ?? false;
                 },
             )
+            .on(ElectronIpcCommand.GET_UPDATE_FAILED_LAUNCH_PARAMETER, (event) => {
+                validateSenderFrame(event.senderFrame);
+                event.returnValue = parameters['update-failed'] ?? false;
+            })
             .on(
                 ElectronIpcCommand.SCREEN_SHARING_SHOW_REMINDER,
                 (event: electron.IpcMainEvent, text: string, label: string) => {
@@ -1033,7 +1056,7 @@ function main(
 
         electron.ipcMain.on(ElectronIpcCommand.SET_SPELLCHECK, (event, enable: boolean) => {
             validateSenderFrame(event.senderFrame);
-            // TODO(DESK-1458) Enable spellcheck in other systems as well
+            // TODO(DESK-1458): Enable spellcheck in other systems as well
             if (process.platform === 'darwin') {
                 updateElectronSettings({spellCheck: {enabled: enable}}, appPath, log);
                 restartApplication('restart');
@@ -1166,6 +1189,11 @@ function main(
         // Only used in onprem builds.
         const certStore: CertificateStore = new Map();
 
+        // Files of the application directory, as served by the `threemadesktop:` protocol handler.
+        const appDirectoryFileUrl = pathToFileURL(
+            `${path.join(__dirname, '..', 'app')}${path.sep}`,
+        ).href;
+
         session.webRequest.onBeforeRequest((details, callback) => {
             const url = new URL(details.url);
 
@@ -1173,6 +1201,9 @@ function main(
                 !blockRequests ||
                 url.protocol === 'devtools:' ||
                 url.protocol === 'threemadesktop:' ||
+                // The `threemadesktop:` protocol handler serves app files via `net.fetch` of
+                // `file:` URLs, which also pass through this hook.
+                details.url.startsWith(appDirectoryFileUrl) ||
                 url.hostname === 'localhost' ||
                 url.hostname === '127.0.0.1' ||
                 url.hostname === '::1'
@@ -1358,14 +1389,14 @@ function main(
                     menu.append(
                         new electron.MenuItem({
                             label: suggestion,
-                            // eslint-disable-next-line @typescript-eslint/no-loop-func
+                            // eslint-disable-next-line no-loop-func
                             click: () => window?.webContents.replaceMisspelling(suggestion),
                         }),
                     );
                 }
 
                 // Allow users to add the misspelled word to the dictionary
-                // TODO(DESK-1512) Add a mapping for different languages
+                // TODO(DESK-1512): Add a mapping for different languages
                 if (params.misspelledWord.length !== 0) {
                     menu.append(
                         new electron.MenuItem({
@@ -1695,7 +1726,8 @@ function main(
             : {
                   // eslint-disable-next-line @typescript-eslint/naming-convention
                   submitURL: import.meta.env.MINIDUMP_ENDPOINT,
-                  companyName: 'Threema',
+                  // eslint-disable-next-line @typescript-eslint/naming-convention
+                  globalExtra: {_companyName: 'Threema'},
                   productName: import.meta.env.APP_NAME,
                   ignoreSystemCrashHandler: true,
               },

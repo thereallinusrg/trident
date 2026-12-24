@@ -8,7 +8,7 @@ import svelteConfig from './svelte.config.js';
 export default defineConfig(
     ...getCommonConfig(import.meta.dirname, {
         projectService: {
-            allowDefaultProject: ['eslint.config.mjs', 'svelte.config.js'],
+            allowDefaultProject: ['eslint.config.mjs'],
             defaultProject: 'tsconfig.json',
         },
         extraFileExtensions: ['.svelte'],
@@ -28,7 +28,7 @@ export default defineConfig(
     {
         files: ['src/**/*.ts'],
         rules: {
-            'import/no-unassigned-import': ['error', {allow: ['**/*.css']}],
+            'import-x/no-unassigned-import': ['error', {allow: ['**/*.css']}],
         },
     },
 
@@ -45,14 +45,14 @@ export default defineConfig(
             'vitest.config.ts',
         ],
         rules: {
-            'import/no-extraneous-dependencies': [
+            'import-x/no-extraneous-dependencies': [
                 'error',
                 {
                     devDependencies: true,
                     packageDir: import.meta.dirname,
                 },
             ],
-            'import/no-unassigned-import': 'off',
+            'import-x/no-unassigned-import': 'off',
         },
     },
 
@@ -74,7 +74,6 @@ export default defineConfig(
             parserOptions: {
                 // Use the TypeScript parser for <script> blocks inside .svelte files.
                 parser: {ts: '@typescript-eslint/parser'},
-                project: 'tsconfig.json',
             },
             globals: {
                 ...globals.browser,

@@ -3,6 +3,8 @@ packages:
   - packages/*
 
 allowBuilds:
+  # Only needed for `sass --watch` (we use the JS API via Vite), so don't run its native build.
+  '@parcel/watcher': false
   '@swc/core': true
   '@threema/eslint-plugin-threema': true
   'argon2@https://codeload.github.com/threema-ch/node-argon2/tar.gz/d25269c471b3ece9831662fab366db531e9cfc90': true
@@ -16,51 +18,50 @@ allowBuilds:
   svelte-preprocess: true
 
 catalog:
-  '@badrap/valita': 0.4.6
-  '@eslint/js': ~9.34.0
-  '@playwright/test': 1.56.1
+  '@badrap/valita': 0.5.5
+  '@eslint/js': ~10.0.1
+  '@humanspeak/svelte-virtual-list': ~0.5.15
+  '@playwright/test': 1.65.1
   '@prettier/plugin-xml': 3.4.2
-  '@sveltejs/vite-plugin-svelte': 6.2.4
-  '@storybook/addon-docs': 10.3.4
-  '@storybook/addon-svelte-csf': 5.1.2
-  '@storybook/svelte-vite': 10.3.4
-  '@tailwindcss/vite': 4.2.1
-  '@types/debug': ~4.1.12
+  '@sveltejs/vite-plugin-svelte': 7.3.1
+  '@storybook/addon-docs': 10.6.7
+  '@storybook/addon-svelte-csf': 5.1.6
+  '@storybook/svelte-vite': 10.6.7
+  '@tailwindcss/vite': 4.3.5
+  '@types/debug': ~4.1.13
   '@types/node': ~24.19.2
-  '@typescript-eslint/eslint-plugin': ~8.42.0
-  '@typescript-eslint/parser': ~8.42.0
-  '@typescript-eslint/rule-tester': ~8.42.0
-  '@typescript-eslint/types': ~8.42.0
-  '@typescript-eslint/utils': ~8.42.0
-  '@vitest/browser-playwright': 4.1.10
-  '@vitest/coverage-istanbul': 4.1.10
-  'vitest-browser-svelte': ~2.0.2
-  debug: ~4.4.1
-  eslint-plugin-svelte: ~3.17.0
-  eslint-plugin-storybook: 10.3.4
-  eslint: ~9.34.0
-  globals: 16.3.0
-  i18next-cli: ~1.76.0
+  '@typescript-eslint/eslint-plugin': ~8.72.2
+  '@typescript-eslint/parser': ~8.72.2
+  '@typescript-eslint/rule-tester': ~8.72.2
+  '@typescript-eslint/types': ~8.72.2
+  '@typescript-eslint/utils': ~8.72.2
+  '@vitest/browser-playwright': 5.1.0
+  '@vitest/coverage-istanbul': 5.1.0
+  'vitest-browser-svelte': ~3.1.0
+  debug: ~4.4.3
+  eslint-plugin-svelte: ~3.24.1
+  eslint-plugin-storybook: 10.6.7
+  eslint: ~10.16.0
+  globals: 17.14.0
+  i18next-cli: ~1.97.0
   long: 5.3.2
-  playwright: 1.56.1
+  playwright: 1.65.1
   prettier-plugin-svelte: 3.5.1
   prettier-plugin-tailwindcss: 0.7.2
   prettier: 3.6.2
-  protobufjs: 7.6.5
-  storybook: 10.3.4
-  svelte-check: 4.4.6
-  svelte-eslint-parser: 1.6.0
-  svelte: 5.55.10
-  tailwind-merge: ~3.5.0
-  tailwind-variants: ~3.2.2
-  tailwindcss: 4.2.1
+  protobufjs: 8.8.1
+  storybook: 10.6.7
+  svelte-check: 4.7.8
+  svelte-eslint-parser: 1.10.1
+  svelte: 5.57.3
+  tailwind-variants: ~4.1.0
+  tailwindcss: 4.3.5
   tweetnacl: 1.0.3
-  typescript-eslint: ~8.42.0
+  typescript-eslint: ~8.72.2
   typescript: ~5.9.2
-  vite-plugin-istanbul: 7.1.0
-  vite-tsconfig-paths: 5.1.4
-  vite: 7.3.6
-  vitest: 4.1.10
+  vite-plugin-istanbul: 9.0.1
+  vite: 8.3.8
+  vitest: 5.1.0
 
 engineStrict: true
 
@@ -68,7 +69,6 @@ minimumReleaseAge: 10080
 
 minimumReleaseAgeExclude:
   - '@threema/*'
-  - electron@45.2.3
 
 minimumReleaseAgeStrict: true
 

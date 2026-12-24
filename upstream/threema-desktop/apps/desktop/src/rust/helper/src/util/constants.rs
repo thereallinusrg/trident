@@ -1,5 +1,8 @@
-use common::util::constants::determine_app_rdn;
+use common::util::constants::{determine_app_rdn, determine_helper_rdn};
 use const_format::formatcp;
+
+/// Version of the helper binary from `Cargo.toml`.
+pub const CF_BUNDLE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // Apple Team ID which this app is signed by. Important: Must be provided using the `APPLE_TEAM_ID`
 // environment variable at compile time, else defaults to a senseless string.
@@ -26,28 +29,27 @@ pub const SM_AUTHORIZED_CLIENTS: &str = formatcp!(
 /// macOS `Info.plist` to embed into the binary.
 ///
 /// Important: Keep `SMAuthorizedClients` complementary to the `SMPrivilegedExecutables` value
-/// defined in the launcher's `Info.plist` (in `dist-electron.cjs`).
+/// defined in the launcher's `Info.plist` (in `dist-electron.mjs`).
 pub const INFO_PLIST: &[u8] = formatcp!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0">
             <dict>
                 <key>CFBundleIdentifier</key>
-                <string>{0}-helper</string>
+                <string>{0}</string>
                 <key>CFBundleInfoDictionaryVersion</key>
                 <string>6.0</string>
                 <key>CFBundleName</key>
                 <string>Threema Update Helper</string>
                 <key>CFBundleVersion</key>
-                <string>1.0.0</string>
+                <string>{CF_BUNDLE_VERSION}</string>
                 <key>SMAuthorizedClients</key>
                 <array>
-                    <string>{1}</string>
+                    <string>{SM_AUTHORIZED_CLIENTS}</string>
                 </array>
             </dict>
         </plist>"#,
-        determine_app_rdn(),
-        SM_AUTHORIZED_CLIENTS
+        determine_helper_rdn(),
     ).as_bytes();
 
 /// macOS `launchd.plist` to embed into the binary.
@@ -57,31 +59,32 @@ pub const LAUNCHD_PLIST: &[u8] = formatcp!(
     <plist version="1.0">
         <dict>
             <key>Label</key>
-            <string>{0}-helper</string>
+            <string>{0}</string>
 
             <key>Program</key>
-            <string>/Library/PrivilegedHelperTools/{0}-helper</string>
+            <string>/Library/PrivilegedHelperTools/{0}</string>
 
             <key>StandardOutPath</key>
-            <string>/var/log/{0}-helper.log</string>
+            <string>/var/log/{0}.log</string>
 
             <key>StandardErrorPath</key>
-            <string>/var/log/{0}-helper.log</string>
+            <string>/var/log/{0}.log</string>
 
             <key>Sockets</key>
             <dict>
                 <key>Primary</key>
                 <dict>
                     <key>SockPathName</key>
-                    <string>/var/run/{0}-helper.sock</string>
+                    <string>/var/run/{0}.sock</string>
                 </dict>
             </dict>
 
             <key>AssociatedBundleIdentifiers</key>
             <array>
-                <string>{0}</string>
+                <string>{1}</string>
             </array>
         </dict>
     </plist>"#,
+    determine_helper_rdn(),
     determine_app_rdn(),
 ).as_bytes();

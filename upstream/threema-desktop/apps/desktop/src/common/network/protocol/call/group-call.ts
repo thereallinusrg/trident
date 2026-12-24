@@ -1,11 +1,12 @@
 import {GroupCallError, type GroupCallIdValue} from '@threema/call';
 import type {DirectoryErrorType} from '@threema/domain';
 import {byteEquals} from '@threema/ts-utils/byte/byte-equals';
+import {clamp} from '@threema/ts-utils/integer/clamp';
 import type {u53} from '@threema/ts-utils/integer/u53';
 import {AsyncLock} from '@threema/ts-utils/lock/async-lock';
-import {clamp} from '@threema/ts-utils/number/clamp';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 import {TIMER} from '@threema/ts-utils/timer/global-timer';
+import {TimeoutError} from '@threema/ts-utils/timer/timeout-error';
 import type {TimerCanceller} from '@threema/ts-utils/timer/timer-canceller';
 
 import type {PublicKey} from '~/common/crypto';
@@ -56,9 +57,27 @@ export {
     type ParticipantId,
 } from '@threema/call';
 
+/**
+ * The SFU token must be refreshed when running the Group Call Refresh Steps if it would expire
+ * within this amount of milliseconds.
+ */
+const SFU_TOKEN_MIN_REMAINING_VALIDITY_MS = 30_000;
+
+/** Maximum amount of time an SFU token refresh may take before it is considered failed. */
+const SFU_TOKEN_REFRESH_TIMEOUT_MS = 15_000;
+
 export type ServicesForGroupCall = Pick<
     ServicesForModel,
-    'db' | 'crypto' | 'device' | 'directory' | 'endpoint' | 'logging' | 'model' | 'sfu' | 'webrtc'
+    | 'db'
+    | 'crypto'
+    | 'device'
+    | 'directory'
+    | 'endpoint'
+    | 'logging'
+    | 'model'
+    | 'sfu'
+    | 'volatileProtocolState'
+    | 'webrtc'
 >;
 
 /**
@@ -203,6 +222,7 @@ export function deserializeRunningGroupCall(
 export type ChosenGroupCall = RunningGroupCall<'peeked' | 'ongoing'>;
 
 type GroupCallRunningContextAbort =
+    | 'device-dropped'
     | 'no-call-running'
     | 'group-left-kicked-or-removed'
     | 'unexpected-error';
@@ -357,7 +377,11 @@ class GroupCallRunningContext {
               readonly type: 'refreshed';
               readonly state: GroupCallState['peeked'] | GroupCallState['ongoing'];
           }
-        | {readonly type: 'invalid' | 'ended' | 'failed' | 'timeout'}
+        | {
+              readonly type: 'unsupported';
+              readonly state: GroupCallState['peeked'];
+          }
+        | {readonly type: 'invalid' | 'ended' | 'unauthorized' | 'failed' | 'timeout'}
     > {
         const log = services.logging.logger(
             `group-call-running.${context.group.ctx}.refresh.${call.base.derivations.callId.shortened}`,
@@ -405,75 +429,71 @@ class GroupCallRunningContext {
         }
 
         // Peek
-        for (let nTries = 0; ; ++nTries) {
-            try {
-                const state = await services.sfu.peek(call.base, token);
-                if (state === undefined) {
-                    log.info('Group call no longer considered running');
-                    return {type: 'ended'};
-                }
-
-                // Map and filter participants with a group membership check
-                const participants: GroupCallStateSnapshot['participants'] = state.participants
-                    ?.map(
-                        (identity) =>
-                            getGroupMember(services, context.group.get(), identity)?.contact,
-                    )
-                    .filter(
-                        (participant): participant is NonNullable<typeof participant> =>
-                            participant !== undefined,
-                    );
-
-                return {
-                    type: 'refreshed',
-                    state: {
-                        type: 'peeked',
-                        state: {
-                            startedAt: state.startedAt,
-                            maxParticipants: state.maxParticipants,
-                            participants: participants?.length === 0 ? undefined : participants,
-                        },
-                    },
-                };
-            } catch (error) {
-                // Check for unexpected error
-                if (!(error instanceof GroupCallError)) {
-                    log.error('Unexpected error when peeking group call', error);
-                    return {type: 'failed'};
-                }
-
-                // Check for timeout (this is not considered a failure because we may simply not
-                // have a sufficient network connection).
-                if (error.type.kind === 'sfu-timeout') {
-                    return {type: 'timeout'};
-                }
-
-                // Any non status code SFU error is a failure at this point
-                if (error.type.kind !== 'sfu-status-code') {
-                    return {type: 'failed'};
-                }
-
-                // Check if we need to fetch the SFU token again and retry or fail otherwise
-                if (error.type.status !== 401) {
-                    return {type: 'failed'};
-                }
+        try {
+            const state = await services.sfu.peek(call.base, token);
+            if (state === undefined) {
+                log.info('Group call no longer considered running');
+                return {type: 'ended'};
             }
 
-            // Fetch new SFU token and retry (exactly once)
-            if (nTries > 0) {
-                // Fallthrough case for another failure after re-refetching the SFU token
-                return {type: 'failed'};
-            }
-            try {
-                token = await services.directory.sfuToken(
-                    services.device.identity.string,
-                    services.device.csp.ck,
+            // Map and filter participants with a group membership check
+            const participants: GroupCallStateSnapshot['participants'] = state.participants
+                ?.map(
+                    (identity) => getGroupMember(services, context.group.get(), identity)?.contact,
+                )
+                .filter(
+                    (participant): participant is NonNullable<typeof participant> =>
+                        participant !== undefined,
                 );
-            } catch (error) {
-                const message = 'Unable to re-fetch SFU token from directory for group call';
-                log.warn(message, error);
+
+            const peeked: GroupCallState['peeked'] = {
+                type: 'peeked',
+                state: {
+                    startedAt: state.startedAt,
+                    maxParticipants: state.maxParticipants,
+                    participants: participants?.length === 0 ? undefined : participants,
+                },
+            };
+
+            // 6. If the protocol version of the `call` is not supported, abort these steps and
+            //    return the status _unsupported_.
+            //
+            // Note: This must happen after peeking so that an unsupported call which is no longer
+            // running on the SFU (`404`) is removed from the calls considered _running_.
+            if (call.base.protocolVersion !== 1) {
+                log.warn(
+                    `Refreshed group call's protocol version is currently unsupported (id=${call.base.derivations.callId.id}, protocol-version=${call.base.protocolVersion})`,
+                );
+                return {type: 'unsupported', state: peeked};
+            }
+
+            return {type: 'refreshed', state: peeked};
+        } catch (error) {
+            // Check for unexpected error
+            if (!(error instanceof GroupCallError)) {
+                log.error('Unexpected error when peeking group call', error);
                 return {type: 'failed'};
             }
+
+            // Check for timeout (this is not considered a failure because we may simply not have a
+            // sufficient network connection).
+            if (error.type.kind === 'sfu-timeout') {
+                return {type: 'timeout'};
+            }
+
+            // Any non status code SFU error is a failure at this point
+            if (error.type.kind !== 'sfu-status-code') {
+                return {type: 'failed'};
+            }
+
+            // An unauthorised peek means the call is no longer considered running.
+            //
+            // Note: The SFU token is now refreshed proactively before running the peeks, so no
+            // point in re-fetching it and retrying here.
+            if (error.type.status === 401) {
+                return {type: 'unauthorized'};
+            }
+            return {type: 'failed'};
         }
     }
 
@@ -488,7 +508,7 @@ class GroupCallRunningContext {
         running: readonly RunningGroupCall[],
         token: SfuToken,
     ): Promise<{
-        readonly running: RunningGroupCall<'failed' | 'peeked' | 'ongoing'>[];
+        readonly running: RunningGroupCall[];
         readonly chosen: ChosenGroupCall | undefined;
     }> {
         const {log} = context;
@@ -501,7 +521,12 @@ class GroupCallRunningContext {
 
             readonly ['not-selectable']: {
                 readonly type: 'not-selectable';
-                readonly call: RunningGroupCall<'failed' | 'peeked' | 'ongoing'>;
+
+                /**
+                 * Note: This may carry any state, including the unchanged state of a call whose
+                 * _peek_ yielded an _unknown_ status (i.e. timed out).
+                 */
+                readonly call: RunningGroupCall;
             };
 
             readonly ['not-running']: {
@@ -548,14 +573,6 @@ class GroupCallRunningContext {
                             ...result.state,
                         };
                         log.debug(`Refreshed group call (id=${id.id})`);
-
-                        // Only yield the call if its protocol version is supported
-                        if (refreshed.base.protocolVersion !== 1) {
-                            log.info(
-                                `Refreshed group call's protocol version is currently unsupported (id=${id.id}, protocol-version=${refreshed.base.protocolVersion})`,
-                            );
-                            return {type: 'not-selectable', call: refreshed};
-                        }
                         return {type: 'selectable', call: refreshed};
                     }
                     case 'invalid':
@@ -565,25 +582,38 @@ class GroupCallRunningContext {
                         // Remove call
                         log.debug(`Removed group call that ended (id=${id.id})`);
                         return {type: 'not-running', ended: current};
-                    case 'failed':
+                    case 'unauthorized':
+                        // Remove call
+                        log.warn(`Removed group call we are not authorised to peek (id=${id.id})`);
+                        return {type: 'not-running', ended: current};
+                    case 'unsupported': {
+                        // Reset the failed counter (by storing the peeked state) but don't yield
+                        // the call as a candidate.
+                        const refreshed: RunningGroupCall<'peeked'> = {
+                            base: current.base,
+                            ...result.state,
+                        };
+                        log.warn(`Refreshing unsupported group call (id=${id.id})`);
+                        return {type: 'not-selectable', call: refreshed};
+                    }
                     case 'timeout': {
-                        // Remove (if necessary) or increase failed counter
-                        let nFailed = current.type === 'failed' ? current.nFailed : 0;
-                        if (result.type === 'failed') {
-                            ++nFailed;
-                            if (nFailed < 3 || import.meta.env.VERBOSE_LOGGING.CALLS) {
-                                log.debug(
-                                    `Increased failed counter for group call (id=${id.id}, n-failed=${nFailed})`,
-                                );
-                            }
-                        } else {
-                            log.debug(
-                                `Refreshing group call timed out (id=${id.id}, n-failed=${nFailed})`,
-                            );
-                        }
+                        // The status is _unknown_, so the call is only dropped from the candidates
+                        // of this iteration.
+                        //
+                        // Note: The call deliberately retains its current state (including any
+                        // previously peeked state and its _failed_ counter) because a timeout may
+                        // simply mean that we currently don't have a sufficient network connection.
+                        const nFailed = current.type === 'failed' ? current.nFailed : 0;
+                        log.debug(
+                            `Refreshing group call timed out (id=${id.id}, n-failed=${nFailed})`,
+                        );
+                        return {type: 'not-selectable', call: current};
+                    }
+                    case 'failed': {
+                        const nFailed = current.type === 'failed' ? current.nFailed : 0;
 
-                        // The call is no longer considered running if the failed counter is >= 3
-                        // and the call was received more than 10h ago.
+                        // The call is no longer considered running if the failed counter is already
+                        // >= 3 and the call was received more than 10h ago.
                         if (
                             nFailed >= 3 &&
                             new Date().getTime() - current.base.startedAt.getTime() > 36_000_000
@@ -592,11 +622,17 @@ class GroupCallRunningContext {
                             return {type: 'not-running', ended: current};
                         }
 
+                        // Increase the failed counter
                         const refreshed: RunningGroupCall<'failed'> = {
                             type: 'failed',
                             base: current.base,
-                            nFailed,
+                            nFailed: nFailed + 1,
                         };
+                        if (refreshed.nFailed < 3 || import.meta.env.VERBOSE_LOGGING.CALLS) {
+                            log.debug(
+                                `Increased failed counter for group call (id=${id.id}, n-failed=${refreshed.nFailed})`,
+                            );
+                        }
                         return {type: 'not-selectable', call: refreshed};
                     }
                     default:
@@ -784,17 +820,38 @@ class GroupCallRunningContext {
             return undefined;
         }
 
-        // Fetch an SFU token, if necessary
+        // When this device was dropped from the multi-device group, end the ongoing call (if any)
+        // and no longer consider any group call running.
+        //
+        // Note: This intentionally skips the refresh steps, so that no _ended_ status messages are
+        // created for calls which may still be running.
+        if (this._services.volatileProtocolState.disconnectedState !== undefined) {
+            this._ongoing.get()?.abort.raise({origin: 'backend-worker', cause: 'device-dropped'});
+            this._running.update(() => new Map());
+            this._group.chosen.update(() => undefined);
+            this._abort.raise('device-dropped');
+            return undefined;
+        }
+
+        // Refresh the SFU token if it would expire within the next 30s
         if (token === undefined) {
             try {
-                token = await this._services.directory.sfuToken(
-                    this._services.device.identity.string,
-                    this._services.device.csp.ck,
+                token = await TIMER.waitFor(
+                    this._services.directory.sfuToken(
+                        this._services.device.identity.string,
+                        this._services.device.csp.ck,
+                        SFU_TOKEN_MIN_REMAINING_VALIDITY_MS,
+                    ),
+                    SFU_TOKEN_REFRESH_TIMEOUT_MS,
                 );
             } catch (error) {
+                // The token refresh failed or timed out, so we cannot peek any call. Signal that no
+                // group call is currently running within the group but keep all calls in the list of
+                // calls considered _running_, so they will be peeked again on the next iteration.
                 const message =
                     'Unable to refresh group calls because SFU token could not be acquired';
                 this._log.warn(message, error);
+                this._group.chosen.update(() => undefined);
                 this._maybeScheduleRefresh();
                 return undefined;
             }
@@ -843,9 +900,8 @@ class GroupCallRunningContext {
         this._cancel = TIMER.timeout(() => {
             // Refresh calls of this group
             //
-            // Note: The SFU token may be outdated at this point because of above fallthrough.
-            // This is considered okay. The important bit is that we reschedule the refresh
-            // again and don't bail out.
+            // Note: We reschedule the refresh even if a previous iteration was unable to acquire an
+            // SFU token. The important bit is that we don't bail out permanently.
             this._lock
                 .with(async () => await this._refresh(undefined), 'refresh')
                 .catch((error: unknown) => {
@@ -958,17 +1014,31 @@ export class GroupCallManager {
                 }
             });
 
-            // Fetch an SFU token
+            // Refresh the SFU token if it would expire within the next 30s
+            //
+            // Note: The token is subsequently used for the _Group Call Refresh Steps_, the _join_
+            // request and (for a new call) the `GroupCallStart` message, so it must not be about to
+            // expire.
             const startedAt = Date.now();
             let token;
             try {
-                token = await this._services.directory.sfuToken(
-                    this._services.device.identity.string,
-                    this._services.device.csp.ck,
+                token = await TIMER.waitFor(
+                    this._services.directory.sfuToken(
+                        this._services.device.identity.string,
+                        this._services.device.csp.ck,
+                        SFU_TOKEN_MIN_REMAINING_VALIDITY_MS,
+                    ),
+                    SFU_TOKEN_REFRESH_TIMEOUT_MS,
                 );
             } catch (error) {
-                const type: DirectoryErrorType =
-                    error instanceof DirectoryError ? error.type : 'fetch';
+                let type: DirectoryErrorType;
+                if (error instanceof DirectoryError) {
+                    type = error.type;
+                } else if (error instanceof TimeoutError) {
+                    type = 'timeout';
+                } else {
+                    type = 'fetch';
+                }
                 const message = 'Unable to fetch SFU token from directory';
                 throw new GroupCallError({kind: 'directory-error', type}, message, {
                     from: error,
@@ -1244,7 +1314,7 @@ export class GroupCallManager {
                 this._services,
                 // Note: This is fine because we only use it as a `IQueryableStore`. Only writing
                 // needs to be guarded by the lock.
-                this._ongoing.unwrap() as IQueryableStore<AnyOngoingCall>,
+                this._ongoing.unwrap(),
                 group,
                 abort,
             );

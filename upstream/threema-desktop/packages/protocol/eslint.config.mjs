@@ -5,14 +5,7 @@ import globals from 'globals';
 export default defineConfig(
     ...getCommonConfig(import.meta.dirname, {
         projectService: {
-            allowDefaultProject: [
-                'eslint.config.mjs',
-                // The project service doesn't discover the scripts because they are type checked
-                // through `tsconfig.scripts.json`, and are not included in the main
-                // `tsconfig.json`.
-                'scripts/*.mjs',
-                'scripts/*.cjs',
-            ],
+            allowDefaultProject: ['eslint.config.mjs'],
             defaultProject: 'tsconfig.json',
         },
     }),
@@ -51,14 +44,14 @@ export default defineConfig(
     {
         files: ['scripts/**/*.{mjs,cjs}', 'eslint.config.mjs'],
         rules: {
-            'import/no-extraneous-dependencies': [
+            'import-x/no-extraneous-dependencies': [
                 'error',
                 {
                     devDependencies: true,
                     packageDir: import.meta.dirname,
                 },
             ],
-            'import/no-unassigned-import': 'off',
+            'import-x/no-unassigned-import': 'off',
         },
     },
 );

@@ -7,7 +7,7 @@
  * For communication with the application, the contextBridge must be used.
  */
 import type {u53} from '@threema/ts-utils/integer/u53';
-// eslint-disable-next-line import/no-extraneous-dependencies
+// eslint-disable-next-line import-x/no-extraneous-dependencies
 import {contextBridge, ipcRenderer} from 'electron';
 
 import type {
@@ -68,6 +68,9 @@ contextBridge.exposeInMainWorld('consumeElectronApi', (): ElectronIpc | undefine
         getLatestProfilePath: () =>
             // eslint-disable-next-line @typescript-eslint/no-unsafe-return
             ipcRenderer.sendSync(ElectronIpcCommand.GET_LATEST_PROFILE_PATH),
+        checkProfileVersionCompatibility: () =>
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+            ipcRenderer.sendSync(ElectronIpcCommand.CHECK_PROFILE_VERSION_COMPATIBILITY),
         updateAppBadge: (totalUnreadMessageCount: u53) =>
             ipcRenderer.send(ElectronIpcCommand.UPDATE_APP_BADGE, totalUnreadMessageCount),
         updatePublicKeyPins: (publicKeyPins: DomainCertificatePin[]) =>
@@ -89,6 +92,9 @@ contextBridge.exposeInMainWorld('consumeElectronApi', (): ElectronIpc | undefine
             ipcRenderer.sendSync(
                 ElectronIpcCommand.GET_REMOTE_SECRET_SYSTEM_SUSPENSION_LAUNCH_PARAMETER,
             ),
+        getUpdateFailedLaunchParameter: () =>
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+            ipcRenderer.sendSync(ElectronIpcCommand.GET_UPDATE_FAILED_LAUNCH_PARAMETER),
         showScreenSharingReminder: (text: string, label: string) =>
             ipcRenderer.send(ElectronIpcCommand.SCREEN_SHARING_SHOW_REMINDER, text, label),
         closeScreenSharingReminder: () =>

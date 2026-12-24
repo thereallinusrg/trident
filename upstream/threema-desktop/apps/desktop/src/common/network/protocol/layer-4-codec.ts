@@ -9,9 +9,9 @@
  */
 import type {SyncTransformerCodec} from '@threema/ts-utils/codec/sync-transformer-codec';
 import {UTF8} from '@threema/ts-utils/codec/utf8';
+import {dateToUnixTimestampMs} from '@threema/ts-utils/conversion/date-to-unix-timestamp-ms';
 import type {Delayed} from '@threema/ts-utils/delayed/delayed';
 import type {u53} from '@threema/ts-utils/integer/u53';
-import {dateToUnixTimestampMs} from '@threema/ts-utils/number/date-to-unix-timestamp-ms';
 import {TIMER} from '@threema/ts-utils/timer/global-timer';
 import type {TimerCanceller} from '@threema/ts-utils/timer/timer-canceller';
 
@@ -183,6 +183,7 @@ export class Layer4Decoder implements SyncTransformerCodec<InboundL3Message, Inb
                     return;
                 }
                 if (payload.payload.canReconnect === 0) {
+                    this._services.volatileProtocolState.handleCloseError(text);
                     this._controller.connection.manager.disconnectAndDisableAutoConnect({
                         code: CloseCode.PROTOCOL_ERROR,
                         reason: `Closing connection due to CSP close-error message`,
@@ -199,7 +200,7 @@ export class Layer4Decoder implements SyncTransformerCodec<InboundL3Message, Inb
                         const result = await handle.closed;
                         // Confirmed here is a bit misleading, but it means that the user chose to
                         // try to reconnect.
-                        if (result.type === 'confirmed') {
+                        if (result.type === 'confirmed' && payload.payload.canReconnect !== 0) {
                             this._controller.connection.manager.enableAutoConnect();
                         }
                     })

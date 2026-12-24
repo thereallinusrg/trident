@@ -37,7 +37,7 @@ git commit -q -m "UPSTREAM: $TAG ($commit)" UPSTREAM
 # 2. flake.nix hashes for tool versions it does not know yet (same sources as the flake reads them from).
 #    First, because every `nix develop` below needs them.
 node_version="$(tr -d '[:space:]' < "$PREFIX/.nvmrc")"
-binaryen_version="$(sed -n 's/.*_BINARYEN_VERSION="\([0-9]*\)".*/\1/p' "$PREFIX/.devcontainer/start.sh" | head -n 1)"
+binaryen_version="$(sed -n 's/.*"binaryen": *"\([^"]*\)".*/\1/p' "$PREFIX/packages/libthreema-wasm/package.json" | head -n 1)"
 protoc_version="$(sed -n 's/.*"protoc": *"\([^"]*\)".*/\1/p' "$PREFIX/packages/protocol/package.json" | head -n 1)"
 add_hash() { # <kind> <version> <url>
     if grep -q "^ *$1\.\"$2\" = " flake.nix; then

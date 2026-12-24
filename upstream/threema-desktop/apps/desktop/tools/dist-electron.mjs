@@ -11,7 +11,7 @@ import {flipFuses, FuseVersion, FuseV1Options} from '@electron/fuses';
 import {FetchDownloader} from '@electron/get';
 import {packager} from '@electron/packager';
 import debug from 'debug';
-import fsExtra from 'fs-extra';
+import fsExtra from 'fs-extra/esm';
 
 import {
     BUILD_FLAVORS,
@@ -19,6 +19,7 @@ import {
     determineAppRdn,
     determineBinaryName,
     determineExtraBinaryName,
+    determineHelperRdn,
     isBuildPlatform,
 } from '../config/base.js';
 import {readCustomConfig} from '../config/custom-config.mjs';
@@ -139,7 +140,7 @@ const LoggingDownloader = {
      */
     download: (sourceUrl, targetFilePath, options) => {
         console.warn(
-            `dist-electron.cjs: @electron/get is downloading artifact: url=${sourceUrl}, path=${targetFilePath}`,
+            `dist-electron.mjs: @electron/get is downloading artifact: url=${sourceUrl}, path=${targetFilePath}`,
         );
 
         return new FetchDownloader().download(sourceUrl, targetFilePath, options);
@@ -400,30 +401,10 @@ async function packageApp(baseAppName, environment, mode, variant) {
 
             // Important: Keep this complementary to the `SMAuthorizedClients` value defined in the
             // helper's `Info.plist`.
-            let smPrivilegedExecutables;
-            switch (variant) {
-                case 'consumer':
-                    smPrivilegedExecutables = {
-                        'ch.threema.threema-desktop-helper': `identifier "ch.threema.threema-desktop-helper" and anchor apple generic and certificate leaf[subject.OU] = ${process.env.APPLE_TEAM_ID} and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */`,
-                    };
-                    break;
-
-                case 'work':
-                    smPrivilegedExecutables = {
-                        'ch.threema.threema-work-desktop-helper': `identifier "ch.threema.threema-work-desktop-helper" and anchor apple generic and certificate leaf[subject.OU] = ${process.env.APPLE_TEAM_ID} and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */`,
-                    };
-                    break;
-                // TODO(DESK-1809): Derive identifiers from custom config.
-                case 'custom':
-                    smPrivilegedExecutables = {
-                        'ch.threema.threema-work-desktop-helper': `identifier "ch.threema.threema-work-desktop-helper" and anchor apple generic and certificate leaf[subject.OU] = ${process.env.APPLE_TEAM_ID} and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */`,
-                    };
-                    break;
-                default:
-                    throw new Error(
-                        `SMPrivilegedExecutables cannot be determined for unknown variant: "${variant}"`,
-                    );
-            }
+            const helperIdentifier = determineHelperRdn(flavor, baseAppName);
+            const smPrivilegedExecutables = {
+                [helperIdentifier]: `identifier "${helperIdentifier}" and anchor apple generic and certificate leaf[subject.OU] = ${process.env.APPLE_TEAM_ID} and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */`,
+            };
 
             platformSpecificOptions = {
                 // Will be used as `CFBundleIdentifier` in Info.plist.
@@ -595,7 +576,7 @@ async function packageApp(baseAppName, environment, mode, variant) {
                 flavor,
                 outputPath,
                 'ThreemaDesktopHelper',
-                `${determineAppRdn(flavor, baseAppName)}-helper`,
+                determineHelperRdn(flavor, baseAppName),
                 true,
             );
         }

@@ -1,4 +1,4 @@
-import {u64ToHexLe} from '@threema/ts-utils/number/u64-to-hex-le';
+import {u64ToHexLe} from '@threema/ts-utils/conversion/u64-to-hex-le';
 
 import type {Logger} from '~/common/logging';
 import type * as protobuf from '~/common/network/protobuf';
@@ -58,7 +58,7 @@ export class ReflectOutgoingMessageUpdateTask
         return reflectDate;
     }
 
-    protected _getEnvelope(): protobuf.d2d.IEnvelope {
+    protected _getEnvelope(): protobuf.d2d.Envelope.$Properties {
         const validatedMessage = this._getValidatedSentMessage();
         const outgoingMessageUpdate = OutgoingMessageUpdate.serialize(validatedMessage);
         return {outgoingMessageUpdate};
@@ -116,7 +116,7 @@ export class ReflectIncomingMessageUpdateTask implements ActiveTask<void, 'persi
         }
     }
 
-    protected _getEnvelope(group: UniqueMessageId[]): protobuf.d2d.IEnvelope {
+    protected _getEnvelope(group: UniqueMessageId[]): protobuf.d2d.Envelope.$Properties {
         const validatedMessage = this._getValidatedSentMessage(group);
         const incomingMessageUpdate = IncomingMessageUpdate.serialize(validatedMessage);
         return {incomingMessageUpdate};

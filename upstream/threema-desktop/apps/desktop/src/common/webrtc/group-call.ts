@@ -1,17 +1,17 @@
 import {getMids} from '@threema/call';
 import {wrapRawKey} from '@threema/crypto';
 import type {ReadonlyUint8Array} from '@threema/ts-utils/array/readonly-uint8-array';
-import {u8aToBase64} from '@threema/ts-utils/base64/u8a-to-base64';
 import {byteEquals} from '@threema/ts-utils/byte/byte-equals';
-import {bytesToHex} from '@threema/ts-utils/byte/bytes-to-hex';
 import {UTF8} from '@threema/ts-utils/codec/utf8';
+import {bytesToHex} from '@threema/ts-utils/conversion/bytes-to-hex';
+import {dateToUnixTimestampMs} from '@threema/ts-utils/conversion/date-to-unix-timestamp-ms';
+import {u64ToBytesLe} from '@threema/ts-utils/conversion/u64-to-bytes-le';
+import {u64ToUnsignedLong} from '@threema/ts-utils/conversion/u64-to-unsigned-long';
+import {u8aToBase64} from '@threema/ts-utils/conversion/u8a-to-base64';
 import {Delayed} from '@threema/ts-utils/delayed/delayed';
 import type {u53} from '@threema/ts-utils/integer/u53';
 import {AsyncLock} from '@threema/ts-utils/lock/async-lock';
 import {tag} from '@threema/ts-utils/meta/newtype';
-import {dateToUnixTimestampMs} from '@threema/ts-utils/number/date-to-unix-timestamp-ms';
-import {intoUnsignedLong} from '@threema/ts-utils/number/into-unsigned-long';
-import {u64ToBytesLe} from '@threema/ts-utils/number/u64-to-bytes-le';
 import {ResolvablePromise} from '@threema/ts-utils/promise/resolvable-promise';
 import {SequenceNumberU53} from '@threema/ts-utils/sequence-number/sequence-number-u53';
 import {SequenceNumberU64} from '@threema/ts-utils/sequence-number/sequence-number-u64';
@@ -53,6 +53,7 @@ import {
     type RemoteParticipantSequenceNumberValue,
 } from '~/common/crypto/group-call';
 import {randomU8} from '~/common/crypto/random';
+import {ActivityState} from '~/common/enum';
 import {TRANSFER_HANDLER} from '~/common/index';
 import type {Logger} from '~/common/logging';
 import type {Contact} from '~/common/model';
@@ -274,7 +275,7 @@ export const CAMERA_ENCODINGS: readonly SdpRtpEncodingParameters[] = [
     },
 ] as const;
 
-// TODO(DESK-1880) Tweak this
+// TODO(DESK-1880): Tweak this
 export const SCREEN_ENCODINGS: readonly SdpRtpEncodingParameters[] = [
     {
         rid: 'l',
@@ -585,6 +586,7 @@ export interface BackendWorkerGroupCallContextAbort {
         | 'call-not-running'
         | 'call-full'
         | 'disconnected-due-to-inactivity'
+        | 'device-dropped'
         | 'unexpected-error';
 }
 export type AnyGroupCallContextAbort =
@@ -634,15 +636,18 @@ interface AuthenticatedRemoteParticipantInit {
     readonly contact: ModelStore<Contact> | 'me';
 
     /**
-     * Local PCMKs that have been created while the handshake has been ongoing that we still need to
-     * send.
-     *
-     * Note: An arbitrary amount of PCMKs could be queued if the handshake takes... forever. This is
-     * such an edge case that we simply don't care.
+     * The currently _applied_ PCMK plus any _pending_ PCMK, captured right after the ratchet was
+     * advanced in the _Participant Active Steps_. These are sent to the participant as the initial
+     * rekey.
      */
-    readonly queuedLocalPcmks: readonly ParticipantCallMediaKeyState[];
+    readonly initialLocalPcmks: readonly ParticipantCallMediaKeyState[];
 
-    /** Initial remote PCMKs gathered during the handshake. */
+    /**
+     * Initial remote PCMKs gathered during the handshake.
+     *
+     * Note: Empty for newer peers (which rekey after authentication) but may be populated by older
+     * peers that still send PCMKs in `Auth`/`GuestAuth`.
+     */
     readonly initialRemotePcmks: readonly ParticipantCallMediaKeyState[];
 
     /** Current local capture state. */
@@ -670,10 +675,9 @@ function createP2pEnvelopeFragment(
 ): ProtobufInstanceOf<typeof protobuf.group_call.ParticipantToParticipant.Envelope> {
     return protobuf.utils.creator(protobuf.group_call.ParticipantToParticipant.Envelope, {
         padding: new Uint8Array(randomU8(crypto)),
-        encryptedAdminEnvelope: undefined,
         rekey: undefined,
         captureState: undefined,
-        holdState: undefined,
+        moderatorEnvelope: undefined,
     });
 }
 
@@ -700,7 +704,7 @@ interface UnauthenticatedParticipantGroupCallHandle extends BaseGroupCallHandle 
      */
     readonly authenticate: (
         crypto: RemoteParticipantCryptoContext,
-        init: Omit<AuthenticatedRemoteParticipantInit, 'localCaptureState'>,
+        init: Omit<AuthenticatedRemoteParticipantInit, 'localCaptureState' | 'initialLocalPcmks'>,
     ) => void;
 }
 
@@ -755,9 +759,6 @@ interface BaseRemoteParticipant<TAuthentication extends RemoteParticipantAuthSta
 
     /** Handle a relayed message received from the remote participant. */
     readonly handleP2p: (encrypted: Uint8Array) => void;
-
-    /** Relay new PCMKs to the remote participant (or queue it if not yet authenticated). */
-    readonly sendLocalPcmks: (states: readonly ParticipantCallMediaKeyState[]) => void;
 }
 
 /**
@@ -767,7 +768,6 @@ class UnauthenticatedRemoteParticipant
     implements BaseRemoteParticipant<Exclude<RemoteParticipantAuthState, 'done'>>
 {
     private readonly _log: Logger;
-    private readonly _queuedLocalPcmks: ParticipantCallMediaKeyState[] = [];
     private readonly _contact = Delayed.simple<ModelStore<Contact> | 'me'>('ContactOrSelf');
     private readonly _crypto: {
         readonly gcnhak: Delayed<GroupCallNormalHandshakeAuthBox>;
@@ -844,14 +844,6 @@ class UnauthenticatedRemoteParticipant
         }
     }
 
-    /** @inheritdoc */
-    public sendLocalPcmks(states: readonly ParticipantCallMediaKeyState[]): void {
-        if (import.meta.env.VERBOSE_LOGGING.CALLS) {
-            this._log.debug(`Queuing #${states.length} Rekeys to be sent once authenticated`);
-        }
-        this._queuedLocalPcmks.push(...states);
-    }
-
     protected _handleHello(encrypted: Uint8Array): void {
         // Sanity-check
         assert(this._state === 'await-np-hello' || this._state === 'await-ep-hello');
@@ -887,10 +879,15 @@ class UnauthenticatedRemoteParticipant
                 const {identity} = envelope.hello;
                 ({pck, pcck} = envelope.hello);
 
-                // Check if the participant is a member of our group and get its public key.
+                // Check if the participant is a member of our group and get its public key (step
+                // 1.1).
                 //
-                // We need to backlog participants which are not a member of the group yet but
-                // become a member of the group later at which point we answer the hello.
+                // IMPORTANT: Desktop deliberately deviates from step 1.2 for unknown members: We
+                // backlog participants which are not a member of the group yet but become a member
+                // of the group later at which point we answer the hello. Dropping the participant
+                // instead would be unrecoverable because the SFU does not re-announce it via a
+                // subsequent `ParticipantJoined`, so a member that was added concurrently to
+                // joining the call would remain invisible for the remainder of the call.
                 const member = getGroupMember(
                     this._services,
                     this._call.data.group.get(),
@@ -911,6 +908,21 @@ class UnauthenticatedRemoteParticipant
                         this._handleHello(encrypted);
                     });
                     this.abort.subscribe(unsubscribe);
+                    return;
+                }
+
+                // Drop the participant if the associated contact is marked as _invalid_ (step 1.2).
+                //
+                // Note: Unlike an unknown member, an _invalid_ contact will not become valid again,
+                // so backlogging would be pointless here.
+                if (
+                    member.contact !== 'me' &&
+                    member.contact.get().view.activityState === ActivityState.INVALID
+                ) {
+                    this._log.warn(
+                        `Remote participant '${identity}' is marked as invalid, dropping it`,
+                    );
+                    this.abort.raise({origin: 'remote', cause: 'protocol-error'});
                     return;
                 }
 
@@ -1057,8 +1069,7 @@ class UnauthenticatedRemoteParticipant
             },
             {
                 contact: this._contact.unwrap(),
-                queuedLocalPcmks: this._queuedLocalPcmks,
-                initialRemotePcmks: envelope.auth.mediaKeys,
+                initialRemotePcmks: envelope.auth.deprecatedEarlyMediaKeys,
             },
         );
     }
@@ -1122,11 +1133,9 @@ class UnauthenticatedRemoteParticipant
             {
                 pck: pck as ReadonlyUint8Array as Uint8Array,
                 pcck: this._crypto.remote.pcck.unwrap() as ReadonlyUint8Array as Uint8Array,
-                mediaKeys: this._local.pcmk.all().map((state) => ({
-                    epoch: state.epoch,
-                    ratchetCounter: state.ratchetCounter,
-                    pcmk: state.pcmk.unwrap() as ReadonlyUint8Array as Uint8Array,
-                })),
+                // Newer implementations MUST send an empty list and follow up with a rekey after
+                // mutual authentication.
+                deprecatedEarlyMediaKeys: [],
             },
         );
         const encoded = tag<PlainData>(
@@ -1271,33 +1280,34 @@ class AuthenticatedRemoteParticipant implements BaseRemoteParticipant<'done'> {
             },
         });
 
-        // Add initial remote PCMKs
+        // Add initial remote PCMKs (only populated by older peers that still send PCMKs in `Auth`)
         this._handleRemotePcmk(init.initialRemotePcmks);
 
-        // Send new local PCMKs (if any and only those who haven't already been purged)
-        this.sendLocalPcmks(init.queuedLocalPcmks.filter((state) => !state.pcmk.purged));
+        // Send the applied + pending PCMK (_Participant Active Steps_ steps 4 and 5) before any
+        // capture states.
+        this.sendLocalPcmks(init.initialLocalPcmks.filter((state) => !state.pcmk.purged));
 
         // Send initial local capture states
-        this.localCaptureState({
-            state: init.localCaptureState.microphone.state,
-            device: 'microphone',
-        });
-        this.localCaptureState({
-            state: init.localCaptureState.camera.state,
-            device: 'camera',
-        });
-        this.localCaptureState(
-            init.localCaptureState.screen.state === 'off'
-                ? {
-                      state: init.localCaptureState.screen.state,
-                      device: 'screen',
-                  }
-                : {
-                      state: init.localCaptureState.screen.state,
-                      device: 'screen',
-                      timestamp: init.localCaptureState.screen.timestamp,
-                  },
-        );
+        // 6. Send a `CaptureState` message for each device whose capturing state is not _off_.
+        if (init.localCaptureState.microphone.state === 'on') {
+            this.localCaptureState({
+                state: init.localCaptureState.microphone.state,
+                device: 'microphone',
+            });
+        }
+        if (init.localCaptureState.camera.state === 'on') {
+            this.localCaptureState({
+                state: init.localCaptureState.camera.state,
+                device: 'camera',
+            });
+        }
+        if (init.localCaptureState.screen.state === 'on') {
+            this.localCaptureState({
+                state: init.localCaptureState.screen.state,
+                device: 'screen',
+                timestamp: init.localCaptureState.screen.timestamp,
+            });
+        }
 
         // Auto-subscribe remote microphone
         this.remoteMicrophone('subscribe');
@@ -1331,9 +1341,9 @@ class AuthenticatedRemoteParticipant implements BaseRemoteParticipant<'done'> {
 
         // Handle message
         switch (envelope.content) {
-            case 'encryptedAdminEnvelope':
-                // Ignored (for now))
-                this._log.warn('Discarding unsupported encrypted admin envelope message');
+            case 'moderatorEnvelope':
+                // Ignored (for now)
+                this._log.warn('Discarding unsupported moderator envelope message');
                 break;
             case 'rekey':
                 if (import.meta.env.VERBOSE_LOGGING.CALLS) {
@@ -1392,10 +1402,6 @@ class AuthenticatedRemoteParticipant implements BaseRemoteParticipant<'done'> {
                 });
                 break;
             }
-            case 'holdState':
-                // Ignored (for now)
-                this._log.warn('Discarding unsupported hold state message');
-                break;
             case undefined:
                 this._log.warn('Discarding unknown P2P envelope variant');
                 break;
@@ -1486,7 +1492,7 @@ class AuthenticatedRemoteParticipant implements BaseRemoteParticipant<'done'> {
                                           protobuf.group_call.ParticipantToParticipant.CaptureState
                                               .Screen.On,
                                           {
-                                              startedAt: intoUnsignedLong(
+                                              startedAt: u64ToUnsignedLong(
                                                   newCaptureState.timestamp,
                                               ),
                                           },
@@ -1942,14 +1948,14 @@ export class GroupCall {
             _services.logging.logger('com.bw.group-call-connection-handle'),
         );
 
-        // Start sending state updates to the SFU and start the lingering loner timer, if necessary.
-        // Stop sending state updates when aborting.
+        // Stop sending state updates when aborting and start the lingering loner timer, if
+        // necessary.
         //
-        // Note: Unwrap is fine here as the `assert` at the beginning ensures we're in the correct
-        // locking context.
+        // Note: The _Reschedule State Task Steps_ are deliberately not run here. `create` runs them
+        // once the participants announced by the SFU's `Hello` have been added, because the
+        // designation depends on their participant IDs.
         _abort.subscribe(() => this._cancelSendStateUpdate?.());
         if (nInitialParticipants === 0) {
-            this._maybeSendStateUpdates(remote.unwrap());
             this._updateLingeringLonerTimer(0);
         }
     }
@@ -2120,24 +2126,26 @@ export class GroupCall {
                 connection,
                 guardedRemote,
                 local,
-                s2pHello.participantIds.length,
+                s2pHello.participants.size,
             );
 
             // Add initial remote participants (if any)
-            if (s2pHello.participantIds.length > 0) {
-                log.debug(
-                    `Adding initial participants '${s2pHello.participantIds.join(', ')}' to call`,
-                );
+            if (s2pHello.participants.size > 0) {
+                const participantIds = [...s2pHello.participants.keys()];
+                log.debug(`Adding initial participants '${participantIds.join(', ')}' to call`);
                 await call._update(remote, {
                     removed: new Map(),
                     added: new Map(
-                        s2pHello.participantIds.map((participantId) => [
+                        participantIds.map((participantId) => [
                             participantId,
                             {handshake: 'local-initiated'},
                         ]),
                     ),
                 });
             }
+
+            // `SfuToParticipant.Hello` step 5: Run the _Reschedule State Task Steps_.
+            call._maybeSendStateUpdates(remote);
 
             log.info('Established');
             return call;
@@ -2310,20 +2318,24 @@ export class GroupCall {
             return;
         }
 
-        // Update PCMK (for outbound media frames) with a new ratchet round and apply it
-        // immediately.
+        // _Participant Joined Steps_
+        //
+        // Step 1: Add the participant with a _handshake state_ of `await-np-hello`.
+        //
+        // Note: The PCMK ratchet is no longer advanced here; this now happens in the _Participant
+        // Active Steps_ once the handshake with the participant reaches `done`.
         //
         // IMPORTANT: The surrounding async lock ensures that we cannot race with other add/remove
         // calls.
-        this._increaseRatchetCounter();
-
-        // Add participant
         this._log.debug(`Adding participant '${participantId}' to call`);
         await this._update(remote, {
             removed: new Map(),
             added: new Map([[participantId, {handshake: 'remote-initiated'}]]),
         });
         assert(remote.get().has(participantId));
+
+        // Step 2: Run the _Reschedule State Task Steps_.
+        this._maybeSendStateUpdates(remote);
 
         // Stop the lingering loner timer, if any
         this._updateLingeringLonerTimer(remote.get().size);
@@ -2469,6 +2481,19 @@ export class GroupCall {
                         // correct locking context.
                         assert(this._state.remote.context === 'incoming-p2s');
                         const remote_ = this._state.remote.unwrap();
+
+                        // _Participant Active Steps_
+                        //
+                        // Step 3: Advance and apply the ratchet once (keeping the MFSN). Aborts the
+                        // call via `nextRatchetCounter` if the ratchet counter would overflow
+                        // (step 2).
+                        this._increaseRatchetCounter();
+
+                        // Steps 4 and 5: Capture the now-applied PCMK plus any pending PCMK so the
+                        // newly authenticated participant is sent them via a rekey.
+                        const initialLocalPcmks = this._local.pcmk.all();
+
+                        // Step 7: Add the participant as an _active_ participant.
                         remote_.update((participants) => {
                             // Create a new _authenticated_ participant to replace the current instance
                             // with.
@@ -2485,13 +2510,18 @@ export class GroupCall {
                                 participantId,
                                 abort,
                                 crypto,
-                                {...init, localCaptureState: this._state.local.get().capture},
+                                {
+                                    ...init,
+                                    initialLocalPcmks,
+                                    localCaptureState: this._state.local.get().capture,
+                                },
                             );
                             participants.set(participantId, authenticated);
                             return participants;
                         });
 
-                        // Send state updates to the SFU, if designated
+                        // Send state updates to the SFU, if designated (_Reschedule State Task
+                        // Steps_).
                         this._maybeSendStateUpdates(remote_);
                     },
                 },
@@ -2638,9 +2668,13 @@ export class GroupCall {
             this._log.debug(`Replacing PCMK (epoch ${currentEpoch} -> ${pending.state.epoch})`);
         }
 
-        // Distribute the new PCMK to all (remaining) participants
+        // Distribute the new PCMK to all (remaining) participants whose _handshake state_ is
+        // `done`. Participants still handshaking receive the applied + pending PCMK once they reach
+        // `done` in the _Participant Active Steps_.
         for (const participant of remote.get().values()) {
-            participant.sendLocalPcmks([pending.state]);
+            if (participant.authentication === 'done') {
+                participant.sendLocalPcmks([pending.state]);
+            }
         }
 
         // Delay applying the PCMK by 2s to hopefully prevent our media frames from being dropped
@@ -2721,14 +2755,16 @@ export class GroupCall {
     private _maybeSendStateUpdates(
         remote: ReadableStore<Map<ParticipantId, AnyRemoteParticipant>>,
     ): void {
-        const authenticated = [...remote.get().values()].filter(
+        const all = [...remote.get().values()];
+        const authenticated = all.filter(
             (participant): participant is AuthenticatedRemoteParticipant =>
                 participant.authentication === 'done',
         );
 
-        // Only the participant with the lowest ID should send state updates to the SFU
+        // Only the participant with the lowest ID among *all* participants (in any handshake
+        // state) should send state updates to the SFU.
         this._cancelSendStateUpdate?.();
-        if (this._local.id > Math.min(...authenticated.map((participant) => participant.id))) {
+        if (this._local.id > Math.min(...all.map((participant) => participant.id))) {
             if (this._cancelSendStateUpdate !== undefined) {
                 this._log.debug('No longer responsible for sending state updates to the SFU');
             }
@@ -2749,6 +2785,11 @@ export class GroupCall {
                         [
                             this._local.id.toString(),
                             protobuf.utils.creator(protobuf.group_call.CallState.Participant, {
+                                // Group calls scoped to groups have no join policy, so every
+                                // participant is always actively participating.
+                                participationState:
+                                    protobuf.group_call.CallState.Participant.ParticipationState
+                                        .PARTICIPATING,
                                 threema: protobuf.utils.creator(
                                     protobuf.group_call.CallState.Participant.Normal,
                                     {
@@ -2772,6 +2813,9 @@ export class GroupCall {
                             ] => [
                                 participant.id.toString(),
                                 protobuf.utils.creator(protobuf.group_call.CallState.Participant, {
+                                    participationState:
+                                        protobuf.group_call.CallState.Participant.ParticipationState
+                                            .PARTICIPATING,
                                     threema: protobuf.utils.creator(
                                         protobuf.group_call.CallState.Participant.Normal,
                                         participant.state.run(({contact}) =>
@@ -2798,7 +2842,7 @@ export class GroupCall {
                 const callState = protobuf.utils.creator(protobuf.group_call.CallState, {
                     padding: new Uint8Array(randomU8(this._services.crypto)),
                     stateCreatedBy: this._local.id,
-                    stateCreatedAt: intoUnsignedLong(dateToUnixTimestampMs(new Date())),
+                    stateCreatedAt: u64ToUnsignedLong(dateToUnixTimestampMs(new Date())),
                     participants,
                 });
                 const encoded = tag<PlainData>(

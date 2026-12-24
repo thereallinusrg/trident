@@ -35,7 +35,10 @@
     "dev:desktop:work-sandbox": "TURBO_BUILD_ENVIRONMENT=sandbox TURBO_BUILD_VARIANT=work turbo run dev --filter=threema-desktop...",
     "dev:desktop:work-live": "TURBO_BUILD_ENVIRONMENT=live TURBO_BUILD_VARIANT=work turbo run dev --filter=threema-desktop...",
     "dev:desktop:work-onprem": "TURBO_BUILD_ENVIRONMENT=onprem TURBO_BUILD_VARIANT=work turbo run dev --filter=threema-desktop...",
-    "dist:conferencing": "GIT_REVISION=$(git rev-parse --short HEAD) turbo run dist --filter=threema-conferencing",
+    "dist:conferencing:custom-onprem": "TURBO_BUILD_ENVIRONMENT=onprem TURBO_BUILD_VARIANT=custom GIT_REVISION=$(git rev-parse --short HEAD) turbo run dist --filter=threema-conferencing",
+    "dist:conferencing:work-sandbox": "TURBO_BUILD_ENVIRONMENT=sandbox TURBO_BUILD_VARIANT=work GIT_REVISION=$(git rev-parse --short HEAD) turbo run dist --filter=threema-conferencing",
+    "dist:conferencing:work-onprem": "TURBO_BUILD_ENVIRONMENT=onprem TURBO_BUILD_VARIANT=work GIT_REVISION=$(git rev-parse --short HEAD) turbo run dist --filter=threema-conferencing",
+    "dist:conferencing:work-live": "TURBO_BUILD_ENVIRONMENT=live TURBO_BUILD_VARIANT=work GIT_REVISION=$(git rev-parse --short HEAD) turbo run dist --filter=threema-conferencing",
     "dist:desktop:consumer-live": "TURBO_BUILD_ENVIRONMENT=live TURBO_BUILD_VARIANT=consumer turbo run dist --filter=threema-desktop",
     "dist:desktop:consumer-live-testing": "TURBO_BUILD_ENVIRONMENT=live TURBO_BUILD_VARIANT=consumer TURBO_BUILD_MODE=testing turbo run dist --filter=threema-desktop",
     "dist:desktop:consumer-sandbox": "TURBO_BUILD_ENVIRONMENT=sandbox TURBO_BUILD_VARIANT=consumer turbo run dist --filter=threema-desktop",
@@ -63,6 +66,9 @@
     "generate:protocol:safe-enums": "turbo run generate:safe-enums --filter=@threema/protocol",
     "generate:protocol:structbuf": "turbo run generate:structbuf --filter=@threema/protocol",
     "generate:safe-enums": "turbo run generate:safe-enums",
+    "generate:desktop:screenshots:consumer-sandbox": "TURBO_BUILD_ENVIRONMENT=sandbox TURBO_BUILD_VARIANT=consumer TURBO_BUILD_MODE=testing PLAYWRIGHT_PROFILE=playwright PLAYWRIGHT_SCREENSHOTS=true turbo run test:playwright --filter=threema-desktop",
+    "generate:desktop:screenshots:work-sandbox": "TURBO_BUILD_ENVIRONMENT=sandbox TURBO_BUILD_VARIANT=work TURBO_BUILD_MODE=testing PLAYWRIGHT_PROFILE=playwright PLAYWRIGHT_SCREENSHOTS=true turbo run test:playwright --filter=threema-desktop",
+    "generate:desktop:screenshots": "pnpm generate:desktop:screenshots:consumer-sandbox && pnpm generate:desktop:screenshots:work-sandbox",
     "lint": "turbo run lint",
     "lint:fix": "turbo run lint:fix",
     "lint:eslint": "NODE_OPTIONS=\"--max_old_space_size=4096\" turbo run lint:eslint",
@@ -81,7 +87,6 @@
     "test:desktop:karma:consumer-sandbox": "TURBO_BUILD_ENVIRONMENT=sandbox TURBO_BUILD_VARIANT=consumer turbo run test:karma --filter=threema-desktop",
     "test:desktop:mocha:consumer-sandbox": "TURBO_BUILD_ENVIRONMENT=sandbox TURBO_BUILD_VARIANT=consumer turbo run test:mocha --filter=threema-desktop",
     "test:desktop:mocha:work-onprem": "TURBO_BUILD_ENVIRONMENT=onprem TURBO_BUILD_VARIANT=work turbo run test:mocha --filter=threema-desktop",
-    "test:desktop:playwright:consumer-live:screenshots": "TURBO_BUILD_ENVIRONMENT=live TURBO_BUILD_VARIANT=consumer TURBO_BUILD_MODE=testing PLAYWRIGHT_PROFILE=playwright PLAYWRIGHT_SCREENSHOTS=true turbo run test:playwright --filter=threema-desktop",
     "test:vitest": "turbo run test:vitest",
     "test:conferencing:playwright": "turbo run test:playwright --filter=threema-conferencing",
     "test:desktop:playwright:consumer-sandbox": "TURBO_BUILD_ENVIRONMENT=sandbox TURBO_BUILD_VARIANT=consumer TURBO_BUILD_MODE=testing PLAYWRIGHT_PROFILE=playwright turbo run test:playwright --filter=threema-desktop",
@@ -91,7 +96,7 @@
     "update:libthreema": "turbo run update --filter=@threema/libthreema-wasm",
     "update:protocol": "turbo run update --filter=@threema/protocol"
   },
-  "packageManager": "pnpm@11.26.0",
+  "packageManager": "pnpm@12.27.0",
   "engines": {
     "node": "24.22.1"
   },
@@ -100,7 +105,7 @@
     "prettier": "catalog:",
     "prettier-plugin-svelte": "catalog:",
     "prettier-plugin-tailwindcss": "catalog:",
-    "turbo": "2.9.18",
+    "turbo": "2.11.11",
     "typescript": "catalog:"
   }
 }

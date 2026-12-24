@@ -1,6 +1,12 @@
 import type {RemoteSecretMonitorError, RemoteSecretSetupError} from '@threema/libthreema-wasm';
 
 /**
+ * Whether the current build supports Remote Secret (i.e. is a Work build).
+ */
+export const SUPPORTS_REMOTE_SECRET =
+    import.meta.env.BUILD_VARIANT === 'work' || import.meta.env.BUILD_VARIANT === 'custom';
+
+/**
  * Error type emitted by the `libthreema` _Remote Secret Monitor / Activate / Deactivate Steps_.
  */
 export type RemoteSecretErrorType =
@@ -15,7 +21,7 @@ export function isRemoteSecretMonitorErrorType<
     TRemoteSecretErrorType extends RemoteSecretErrorType,
 >(raw: unknown): raw is TRemoteSecretErrorType {
     switch (raw) {
-        case 'invalid-state':
+        case 'contract-violation':
         case 'server-error':
         case 'timeout':
         case 'not-found':
@@ -24,6 +30,7 @@ export function isRemoteSecretMonitorErrorType<
         case 'network-error':
         case 'rate-limit-exceeded':
         case 'invalid-credentials':
+        case 'internal-error':
         case 'unknown':
             raw satisfies RemoteSecretErrorType;
             return true;

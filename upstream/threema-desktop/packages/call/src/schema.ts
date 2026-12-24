@@ -8,6 +8,8 @@ import {
 import {ensureIdentityString, ensureNickname} from '@threema/domain';
 import {group_call} from '@threema/protocol/protobuf';
 import {NULL_OR_UNDEFINED_SCHEMA, UNIT_SCHEMA, validator} from '@threema/protocol/protobuf/utils';
+import {unixTimestampToDateMs} from '@threema/ts-utils/conversion/unix-timestamp-to-date-ms';
+import {unsignedLongAsU64} from '@threema/ts-utils/conversion/unsigned-long-as-u64';
 import {ensureU16} from '@threema/ts-utils/integer/u16';
 import {ensureU53} from '@threema/ts-utils/integer/u53';
 import {ensureU8} from '@threema/ts-utils/integer/u8';
@@ -16,8 +18,6 @@ import {instanceOf} from '@threema/ts-utils/meta/instance-of';
 import {tag} from '@threema/ts-utils/meta/newtype';
 import {nullEmptyStringOptional} from '@threema/ts-utils/null/null-empty-string-optional';
 import {nullOptional} from '@threema/ts-utils/null/null-optional';
-import {unixTimestampToDateMs} from '@threema/ts-utils/number/unix-timestamp-to-date-ms';
-import {unsignedLongAsU64} from '@threema/ts-utils/number/unsigned-long-as-u64';
 import {
     ensureDtlsFingerprint,
     ensureIcePassword,
@@ -31,7 +31,7 @@ import type {
     RemoteParticipantCallKey,
     RemoteParticipantCookie,
 } from './participant-channel.js';
-import {ensureParticipantId} from './participant.js';
+import {ensureParticipantId, type ParticipantId} from './participant.js';
 import {SfuSupportedFeatures} from './sfu.js';
 
 export const CALL_STATE_SNAPSHOT_SCHEMA = validator(
@@ -46,6 +46,14 @@ export const CALL_STATE_SNAPSHOT_SCHEMA = validator(
                     group_call.CallState.Participant,
                     v
                         .object({
+                            // Ignored for group calls scoped to groups (only relevant for
+                            // conference calls with a moderator-approval join policy).
+                            //
+                            // Note: Deliberately not validated against the enum. An unknown variant
+                            // from a future client must not reject the whole `CallState`. A mapping
+                            // (with a `PARTICIPATING` fallback, matching the protobuf default) is to
+                            // be added when conference calls actually consume this.
+                            participationState: v.number(),
                             threema: nullOptional(
                                 validator(
                                     group_call.CallState.Participant.Normal,
@@ -95,6 +103,11 @@ export const JOIN_RESPONSE_SCHEMA = validator(
             startedAt: unsignedLongAsU64().map(unixTimestampToDateMs),
             maxParticipants: v.number().map(ensureU53),
             participantId: v.number().map(ensureParticipantId),
+            // Present since SFU v1.4.0 (empty otherwise). Unused for group calls scoped to
+            // groups; required for conference calls.
+            participantUid: instanceOf(Uint8Array).map((uid) =>
+                uid.byteLength > 0 ? uid : undefined,
+            ),
             addresses: v.array(
                 validator(
                     group_call.SfuHttpResponse.Join.Address,
@@ -135,7 +148,7 @@ export const JOIN_RESPONSE_SCHEMA = validator(
                         })
                         .rest(v.unknown()),
                 ),
-            ).default({
+            ).optional(() => ({
                 mid: ensureRtpHeaderExtensionId(1),
                 rtpStreamId: ensureRtpHeaderExtensionId(2),
                 repairedRtpStreamId: ensureRtpHeaderExtensionId(3),
@@ -144,24 +157,55 @@ export const JOIN_RESPONSE_SCHEMA = validator(
                 transportWideCongestionControl_01: ensureRtpHeaderExtensionId(5),
                 videoOrientation: ensureRtpHeaderExtensionId(11),
                 timeOffset: ensureRtpHeaderExtensionId(12),
-            }),
+            })),
 
             supportedFeatures: unsignedLongAsU64()
                 .map(SfuSupportedFeatures.fromBitmask)
-                .default(SfuSupportedFeatures.base()),
+                .optional(() => SfuSupportedFeatures.base()),
         })
         .rest(v.unknown()),
 );
 export type JoinResponse = Readonly<v.Infer<typeof JOIN_RESPONSE_SCHEMA>>;
 
+/** Normalised information about a single participant announced by the SFU. */
+export interface S2pHelloParticipant {
+    /** Participant UID (16 bytes), or `undefined` if not provided by the SFU. */
+    readonly participantUid: Uint8Array | undefined;
+}
+const S2P_HELLO_PARTICIPANT_SCHEMA = validator(
+    group_call.SfuToParticipant.Hello.Participant,
+    v
+        .object({
+            participantUid: instanceOf(Uint8Array),
+        })
+        .rest(v.unknown()),
+);
 const S2P_HELLO_SCHEMA = validator(
     group_call.SfuToParticipant.Hello,
     v
         .object({
-            participantIds: v.array(v.number().map(ensureParticipantId)),
+            deprecatedParticipantIds: v.array(v.number().map(ensureParticipantId)),
+            participants: v.record(S2P_HELLO_PARTICIPANT_SCHEMA),
         })
         .rest(v.unknown()),
-);
+).map(({deprecatedParticipantIds, participants}) => {
+    // Prefer the `participants` map (SFU >= v1.4.0). Fall back to the deprecated
+    // `deprecated_participant_ids` array for group calls scoped to groups towards older SFUs
+    // that don't provide the map.
+    const entries = Object.entries(participants);
+    const normalized = new Map<ParticipantId, S2pHelloParticipant>(
+        entries.length > 0
+            ? entries.map(([participantId, {participantUid}]) => [
+                  ensureParticipantId(ensureU53(Number.parseInt(participantId, 10))),
+                  {participantUid: participantUid.byteLength > 0 ? participantUid : undefined},
+              ])
+            : deprecatedParticipantIds.map((participantId) => [
+                  participantId,
+                  {participantUid: undefined},
+              ]),
+    );
+    return {participants: normalized};
+});
 export type S2pHello = Readonly<v.Infer<typeof S2P_HELLO_SCHEMA>>;
 const P2P_OUTER_ENVELOPE_SCHEMA = validator(
     group_call.ParticipantToParticipant.OuterEnvelope,
@@ -179,6 +223,9 @@ const S2P_PARTICIPANT_JOINED_SCHEMA = validator(
     v
         .object({
             participantId: v.number().map(ensureParticipantId),
+            participantUid: instanceOf(Uint8Array).map((uid) =>
+                uid.byteLength > 0 ? uid : undefined,
+            ),
         })
         .rest(v.unknown()),
 );
@@ -311,7 +358,7 @@ const P2P_HANDSHAKE_AUTH_SCHEMA = validator(
         .object({
             pck: instanceOf(Uint8Array).map(ensurePublicKey),
             pcck: instanceOf(Uint8Array).map(ensureCookie<LocalParticipantCookie>),
-            mediaKeys: v.array(P2P_MEDIA_KEY_SCHEMA),
+            deprecatedEarlyMediaKeys: v.array(P2P_MEDIA_KEY_SCHEMA),
         })
         .rest(v.unknown()),
 );
@@ -484,10 +531,9 @@ const P2P_CAPTURE_STATE_SCHEMA = validator(
 
 const P2P_ENVELOPE_BASE_SCHEMA = {
     padding: v.unknown(),
-    encryptedAdminEnvelope: NULL_OR_UNDEFINED_SCHEMA,
     rekey: NULL_OR_UNDEFINED_SCHEMA,
     captureState: NULL_OR_UNDEFINED_SCHEMA,
-    holdState: NULL_OR_UNDEFINED_SCHEMA,
+    moderatorEnvelope: NULL_OR_UNDEFINED_SCHEMA,
 } as const;
 export const P2P_ENVELOPE_SCHEMA = validator(
     group_call.ParticipantToParticipant.Envelope,
@@ -495,8 +541,8 @@ export const P2P_ENVELOPE_SCHEMA = validator(
         v
             .object({
                 ...P2P_ENVELOPE_BASE_SCHEMA,
-                content: v.literal('encryptedAdminEnvelope'),
-                encryptedAdminEnvelope: v.unknown(),
+                content: v.literal('moderatorEnvelope'),
+                moderatorEnvelope: v.unknown(),
             })
             .rest(v.unknown()),
         v
@@ -511,13 +557,6 @@ export const P2P_ENVELOPE_SCHEMA = validator(
                 ...P2P_ENVELOPE_BASE_SCHEMA,
                 content: v.literal('captureState'),
                 captureState: P2P_CAPTURE_STATE_SCHEMA,
-            })
-            .rest(v.unknown()),
-        v
-            .object({
-                ...P2P_ENVELOPE_BASE_SCHEMA,
-                content: v.literal('holdState'),
-                holdState: v.unknown(),
             })
             .rest(v.unknown()),
         v
