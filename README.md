@@ -88,7 +88,7 @@ choice are in [`docs/decisions/`](docs/decisions), the plan in [`docs/PLAN.md`](
 ## Install
 
 You need a Sailfish OS 5.2 phone (aarch64) for Trident and Threema on an Android or iOS phone.
-You might be able, by taking a screenshot of the paring QR code and displaying it somewhere else, to use the official Threema App in AAS as main app and link it to Trident. 
+You might be able, by taking a screenshot of the pairing QR code and displaying it somewhere else, to use the official Threema App in Android App Support (AAS) as main app and link it to Trident. 
 
 ### With Harpoon (recommended)
 
@@ -214,7 +214,7 @@ Everything the AI was told and learned is in the repository: [CLAUDE.md](CLAUDE.
 their evidence, and [docs/dev-setup.md](docs/dev-setup.md) how to build.
 
 ```sh
-scripts/assemble.sh                     # build/ from upstream + patches + backend/
+scripts/assemble.sh                     # build/ from upstream + backend/
 (cd build && pnpm install --frozen-lockfile)
 scripts/build-backend.sh                # the backend bundle
 scripts/build-addons.sh && scripts/build-rpm.sh   # the aarch64 RPM, in the Sailfish SDK container
