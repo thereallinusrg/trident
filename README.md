@@ -21,7 +21,7 @@ under a native Silica UI.
   new ID
 
 > [!IMPORTANT]
-> Trident is **alpha**, **made with AI**, **comes with no warranty** and is **not affiliated with Threema**.
+> Trident is **beta grade**, **made with AI**, **comes with no warranty** and is **not affiliated with Threema**.
 > Please read the [disclaimer](#disclaimer) before you use it.
 
 ## How it works
@@ -87,7 +87,7 @@ choice are in [`docs/decisions/`](docs/decisions), the plan in [`docs/PLAN.md`](
 
 ## Install
 
-You need a Sailfish OS 5.2 phone (aarch64) for Trident and Threema on an Android or iOS phone.
+You need a Sailfish OS 5.2 phone (aarch64) for Trident and Threema on an Android or iOS phone (the Threema primary device).
 You might be able, by taking a screenshot of the pairing QR code and displaying it somewhere else, to use the official Threema App in Android App Support (AAS) as main app and link it to Trident. 
 
 ### With Harpoon (recommended)
@@ -114,11 +114,11 @@ tarball.
 ### Link it to your phone
 
 1. Open Trident. It shows a QR code.
-2. On your phone, open Threema, add a linked device and scan the code.
-3. Check that both phones show the same three emojis, and confirm on your phone.
+2. On your primary device, open Threema, add a linked device "Threema 2.0 for Desktop (Beta)" and scan the code.
+3. Check that both phones show the same three emojis, and confirm on your primary device.
 4. Choose a password for Trident's data on the Sailfish phone. Trident can keep it in Sailfish's secret storage,
    so after a restart you only enter the phone's lock code.
-5. Your phone sends your contacts, groups and chats. That's it.
+5. Your primary device sends your contacts, groups and chats to Trident. That's it.
 
 ## Features
 
