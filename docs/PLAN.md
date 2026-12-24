@@ -6,7 +6,7 @@ running Threema. Trident is never a standalone Threema client and never creates 
 
 Distribution target: **own CI on GitHub → GitHub Releases in the public repo.** Threema AG approved an
 unadvertised test build that is shown to them first (#4). No OpenRepos upload until Threema has reviewed it.
-Not targeting Chum for now; Harbour is ruled out (`docs/decisions/0013-no-harbour.md`).
+Harbour and Chum are ruled out (`docs/decisions/0013-no-harbour.md`, `docs/decisions/0014-no-chum.md`).
 
 Device target: **Jolla Phone (2026), Sailfish OS 5.2.x, aarch64**. Qt is 5.6 on Sailfish.
 
