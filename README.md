@@ -9,6 +9,7 @@ under a native Silica UI.
 [![Sailfish OS 5.2](https://img.shields.io/badge/Sailfish%20OS-5.2-1b9ac2)](#install)
 [![Linked device only](https://img.shields.io/badge/Threema-linked%20device%20only-555555)](#link-it-to-your-phone)
 [![Get it with Harpoon](https://img.shields.io/badge/get%20it%20with-Harpoon-2e7d32)](#with-harpoon-recommended)
+[![Made with AI](https://img.shields.io/badge/made%20with-AI-orange)](#disclaimer)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 - 💬 **Threema on your Sailfish phone**, linked to your Threema for Android or iOS: chats, groups, media, voice
@@ -31,14 +32,35 @@ and puts a native Sailfish UI in front of it.
 
 ```mermaid
 flowchart LR
-    ui["Trident app<br/>Silica UI (QML, C++)"] <-- "JSON-RPC over<br/>a local socket" --> bridge["Bridge and host<br/>(Trident's code)"]
-    bridge <--> backend["Threema Desktop's backend<br/>unmodified, under Node.js"]
-    backend <--> servers["Threema's servers"]
+    subgraph jolla["Your Sailfish phone"]
+        subgraph jail["Sailjail sandbox"]
+            ui["Trident app<br/>Silica UI (QML, C++)"]
+            subgraph node["Node.js, started by the app"]
+                bridge["Bridge and host<br/>Trident's code"]
+                backend["Threema Desktop's backend<br/>unmodified"]
+            end
+        end
+    end
+    subgraph net["Internet"]
+        servers["Threema's servers<br/>mediator, rendezvous,<br/>directory, blobs"]
+    end
+    subgraph primary["Your Android or iOS phone"]
+        threema["Threema<br/>primary device"]
+    end
+    ui <-- "JSON-RPC over<br/>a local socket" --> bridge
+    bridge <--> backend
+    backend <-- "TLS, messages<br/>end-to-end encrypted" --> servers
+    threema <--> servers
 ```
 
 - **Zero patches.** Threema Desktop's code is vendored in [`upstream/`](upstream/threema-desktop) at a pinned
-  release (now `v2.0-beta69`, see [`UPSTREAM`](UPSTREAM)) and never edited. Any change would have to be a numbered
-  patch in [`patches/`](patches), and there are none.
+  release (see [`UPSTREAM`](UPSTREAM)) and never edited: its git tree is identical to Threema's tag. Check it
+  yourself:
+
+  ```sh
+  git fetch --depth 1 https://github.com/threema-ch/threema-desktop.git tag "$(sed -n 's/^tag=//p' UPSTREAM)"
+  git rev-parse 'FETCH_HEAD^{tree}' HEAD:upstream/threema-desktop   # prints the same hash twice
+  ```
 - **Trident's own code is small.** The Silica UI in [`app/`](app), and in [`backend/`](backend) a host that gives
   the backend the environment it expects from Electron, and a bridge that serves a small, versioned
   [JSON-RPC API](backend/rpc-schema/v1.md) to the UI.
