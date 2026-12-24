@@ -8,8 +8,9 @@ list (§4) and risks. Work through §4 in order and stop at every ⏸ to report 
 
 ## Hard rules
 
-- **Never edit `upstream/threema-desktop/`.** Changes to upstream go in `patches/` as numbered patch
-  files. Keep the patch count at zero unless there is no alternative, and explain each one in the patch header.
+- **Never edit or patch `upstream/threema-desktop/`.** The build uses it unmodified, so its git tree must stay
+  identical to the upstream tag in `UPSTREAM`. If a change ever becomes unavoidable, write a decision record first;
+  there is no patch mechanism (0001).
 - Build in `build/` via `scripts/assemble.sh`. Never run pnpm inside `upstream/`.
 - Reuse upstream's `catalog:` dependency versions. New deps must be ≥7 days old (upstream pnpm policy).
 - Node version = `upstream/threema-desktop/.nvmrc`. Re-read it; don't hardcode.
@@ -27,7 +28,7 @@ list (§4) and risks. Work through §4 in order and stop at every ⏸ to report 
 ## Commands
 
 ```sh
-scripts/assemble.sh                 # create build/ from upstream + patches + backend/
+scripts/assemble.sh                 # create build/ from upstream + backend/
 cd build && pnpm install --frozen-lockfile
 scripts/build-backend.sh            # JS bundle + libthreema .wasm
 scripts/build-rpm.sh                # inside the Sailfish SDK container only

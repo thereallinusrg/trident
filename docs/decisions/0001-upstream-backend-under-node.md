@@ -15,7 +15,13 @@ planning was `v2.0-beta66`. A pure Rust client on libthreema was the alternative
 Trident runs upstream's backend worker unmodified under plain Node.js on the phone and puts a Silica UI in front of
 it (architecture: PLAN §1). `backend/src/host/` emulates the Electron renderer worker the backend expects,
 `backend/src/bridge/` does the job of upstream's `app.ts` and serves a small versioned JSON-RPC API
-(`backend/rpc-schema/`). Upstream changes only as numbered patches in `patches/`, with zero as the goal.
+(`backend/rpc-schema/`). Upstream is never changed.
+
+**Amended 2026-12-24:** the `patches/` mechanism (numbered patches applied in `build/`, zero as the goal) is removed.
+It never held a patch, and without it the claim "unmodified" is checkable in one step: the tree of
+`upstream/threema-desktop` equals the tree of the tag in `UPSTREAM`, and `scripts/assemble.sh` copies it as it is. If
+a change ever becomes unavoidable (the most likely one: a client identity Threema asks for,
+`docs/research/threema-tos.md`), bring the mechanism back with a decision record saying why.
 
 ## Evidence
 
